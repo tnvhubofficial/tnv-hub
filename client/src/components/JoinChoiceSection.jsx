@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { ENABLE_TNV_365_BANNER } from '../lib/membershipConfig.js';
 
-const FREE_BULLETS = [
+export const FREE_BULLETS = [
   'Participate in social initiatives',
   'Volunteer in district-level activities',
   'Access general volunteering opportunities'
 ];
 
-const SUPPORTING_BULLETS = [
+export const SUPPORTING_BULLETS = [
   'Exclusive Supporting Member ID',
   'Annual Membership Certificate',
   "A tree will be planted in your name (or a loved one's name)",

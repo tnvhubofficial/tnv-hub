@@ -20,7 +20,7 @@ import SearchableCombobox from '../components/form/SearchableCombobox.jsx';
 import DepartmentSelect from '../components/form/DepartmentSelect.jsx';
 import ModeOfWorkSelect from '../components/form/ModeOfWorkSelect.jsx';
 import PhoneInput from '../components/form/PhoneInput.jsx';
-import JoinChoiceSection from '../components/JoinChoiceSection.jsx';
+import { FREE_BULLETS, SUPPORTING_BULLETS } from '../components/JoinChoiceSection.jsx';
 import TreeDedicationFields, {
   EMPTY_TREE_DEDICATION,
   validateTreeDedicationClient
@@ -31,7 +31,6 @@ import Spinner from '../components/Spinner.jsx';
 import REGISTRATION from '../data/registrationOptions.json';
 import { INDIAN_STATES, COUNTRIES, NATIONALITIES } from '../data/places.js';
 import { EMPTY_PHONE } from '../lib/phone.js';
-import { TREE_PLANTATION_COPY } from '../lib/membershipConfig.js';
 import {
   REQUIRE_MOTIVATION_FOR_FRESHER,
   MAX_EXPERIENCE_WORDS,
@@ -73,8 +72,8 @@ const VOLUNTEER_FIELD_ORDER = [
   'affiliation', 'occupation', 'organization_name', 'study_standard', 'degree', 'year_of_study', 'subject', 'employer_name', 'qualification',
   'company_area',
   'past_field_work', 'previous_works', 'motivation', 'skills', 'wing_to_join', 'department', 'mode_of_work', 'availability_days', 'availability_hours',
-  'willing_to_lead', 'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative', 'participation_type',
-  'password', 'confirm_password'
+  'willing_to_lead', 'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative',
+  'password', 'confirm_password', 'participation_type'
 ];
 
 const CLUB_FIELD_ORDER = [
@@ -110,16 +109,20 @@ const VOLUNTEERING_STEP = {
   fields: [
     'past_field_work', 'previous_works', 'motivation', 'skills', 'wing_to_join', 'department',
     'mode_of_work', 'availability_days', 'availability_hours',
-    'willing_to_lead', 'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative',
-    'participation_type'
+    'willing_to_lead', 'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative'
   ]
 };
 const SECURITY_STEP = {
   title: 'Account security',
   fields: ['password', 'confirm_password']
 };
+// Free or paid membership is asked last; the payment page follows only for membership
+const JOIN_STEP = {
+  title: 'How you join',
+  fields: ['participation_type']
+};
 
-const VOLUNTEER_STEPS = [PERSONAL_STEP, WHERE_YOU_LIVE_STEP, AFFILIATION_STEP, VOLUNTEERING_STEP, SECURITY_STEP];
+const VOLUNTEER_STEPS = [PERSONAL_STEP, WHERE_YOU_LIVE_STEP, AFFILIATION_STEP, VOLUNTEERING_STEP, SECURITY_STEP, JOIN_STEP];
 const LAST_STEP = VOLUNTEER_STEPS.length - 1;
 
 // "About this question" text behind the (i) icon on each question
@@ -171,7 +174,7 @@ const FIELD_ABOUT = {
   confirm_password: 'Type the same password again to make sure there is no typo.'
 };
 
-// 1 — 2 — 3 — 4 — 5 progress bar. Finished steps can be clicked to go back.
+// Numbered progress bar. Finished steps can be clicked to go back.
 function StepProgress({ current, steps, onSelect }) {
   return (
     <nav aria-label="Registration progress">
@@ -1309,7 +1312,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const TYPES = ['individual', 'club', 'institution'];
   const qTypeParam = searchParams.get('type');
   const qPlanParam = searchParams.get('plan');
-  const showJoinLanding = !adminMode && !TYPES.includes(qTypeParam) && !qPlanParam;
   const initialType = !adminMode && TYPES.includes(qTypeParam) ? qTypeParam : 'individual';
   const [regType, setRegType] = useState(initialType);
   const [treeDedication, setTreeDedication] = useState(EMPTY_TREE_DEDICATION);
@@ -1317,9 +1319,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
   useEffect(() => {
     const qType = searchParams.get('type');
-    if (!adminMode && TYPES.includes(qType)) {
-      setRegType(qType);
-    }
+    // Plain /register is the volunteer form, also when coming from another tab of this page
+    if (!adminMode) setRegType(TYPES.includes(qType) ? qType : 'individual');
   }, [searchParams]);
 
   const handleSwitchType = type => {
@@ -1786,7 +1787,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
       setTreeErrors(nextTreeErrors);
       const firstTreeKey = ['honoree_name', 'custom_occasion', 'dedication_note'].find(k => nextTreeErrors[k]);
       if (firstTreeKey) {
-        setStep(3);
+        setStep(LAST_STEP);
         setTimeout(() => {
           document.getElementById(`reg-tree-${firstTreeKey}`)?.focus();
           document.getElementById(`reg-tree-${firstTreeKey}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1933,14 +1934,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     }
     handleSubmit(onSubmit, onInvalid)(e);
   };
-
-  if (showJoinLanding) {
-    return (
-      <div className="bg-neutral-bg min-h-[75vh]">
-        <JoinChoiceSection showSecondaryLinks />
-      </div>
-    );
-  }
 
   return (
     <section className="bg-neutral-bg pt-8 pb-24 sm:pt-12 sm:pb-28 antialiased">
@@ -3298,86 +3291,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   </FormField>
                 </div>
               )}
-
-              {/* Volunteer vs Membership Choice (Volunteer Registration only) */}
-              {isVolunteer && (
-                <div className="col-span-full space-y-4">
-                  <fieldset className="min-w-0" aria-describedby={errors.participation_type ? 'participation_type-error' : undefined}>
-                    <legend className="mb-2 block text-sm font-semibold text-neutral-ink">
-                      Choose How You Want to Join *
-                    </legend>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="flex min-h-tap cursor-pointer items-center gap-3 rounded-xl border-2 border-neutral-200 bg-white p-4 transition-all hover:border-brand-green/60 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
-                        <input
-                          type="radio"
-                          id="participation_type"
-                          value="volunteer"
-                          className="h-4 w-4 shrink-0 accent-brand-green"
-                          {...register('participation_type')}
-                        />
-                        <span className="block text-base font-bold text-brand-green-dark">Volunteer (Free)</span>
-                      </label>
-
-                      <label className="flex min-h-tap cursor-pointer items-center gap-3 rounded-xl border-2 border-neutral-200 bg-white p-4 transition-all hover:border-brand-green/60 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
-                        <input
-                          type="radio"
-                          value="membership"
-                          className="h-4 w-4 shrink-0 accent-brand-green"
-                          {...register('participation_type')}
-                        />
-                        <span className="block text-base font-bold text-brand-green-dark">Membership (₹365 / year)</span>
-                      </label>
-                    </div>
-                    {errors.participation_type && (
-                      <p id="participation_type-error" role="alert" className="mt-1.5 text-sm font-medium text-status-no-answer">
-                        {errors.participation_type.message}
-                      </p>
-                    )}
-                  </fieldset>
-
-                  {/* Yellow Info Box modeled on Screenshot 2 */}
-                  <div className="bg-brand-yellow-tint/40 border border-brand-yellow rounded-xl p-4 text-sm text-neutral-800 shadow-sm">
-                    <h4 className="font-bold mb-3 flex items-center gap-2 text-brand-green-dark font-display text-base">
-                      <svg className="w-5 h-5 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      About your selection
-                    </h4>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className={`bg-white/75 p-3.5 rounded-lg border transition-all ${watchedParticipationType === 'volunteer' ? 'border-brand-green ring-1 ring-brand-green/30' : 'border-brand-green/10'}`}>
-                        <p className="font-bold text-brand-green-dark mb-1">Volunteer — Free Event Participation</p>
-                        <p className="text-neutral-700 leading-relaxed text-xs sm:text-sm">
-                          Take part in local TNV events, awareness drives, blood donation camps, and community service projects across your district. No membership payment needed — you go straight to your volunteer portal after registering.
-                        </p>
-                      </div>
-
-                      <div className={`bg-white/75 p-3.5 rounded-lg border transition-all ${watchedParticipationType === 'membership' ? 'border-brand-green ring-1 ring-brand-green/30' : 'border-brand-green/10'}`}>
-                        <p className="font-bold text-brand-green-dark mb-1">Membership — Tree Plantation &amp; Official ID</p>
-                        <p className="text-neutral-700 leading-relaxed text-xs sm:text-sm">
-                          As an official TNV Supporting Member (₹365/year), {TREE_PLANTATION_COPY.en} {TREE_PLANTATION_COPY.subtext} You also receive your verified Volunteer ID Card, official Appointment Letter, priority leadership opportunities, and full member portal benefits.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {watchedParticipationType === 'membership' && (
-                    <TreeDedicationFields
-                      idPrefix="reg-tree"
-                      value={treeDedication}
-                      onChange={next => {
-                        setTreeDedication(next);
-                        setTreeErrors({});
-                      }}
-                      errors={treeErrors}
-                      onBlurField={key => {
-                        const nextErrs = validateTreeDedicationClient(treeDedication);
-                        setTreeErrors(prev => ({ ...prev, [key]: nextErrs[key] || undefined }));
-                      }}
-                    />
-                  )}
-                </div>
-              )}
             </Section>
 
             {/* 5. ACCOUNT SECURITY */}
@@ -3449,6 +3362,93 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
             </Section>
 
+            {/* 6. FREE OR MEMBERSHIP (payment follows only for membership) */}
+            <Section
+              active={step === LAST_STEP}
+              title="6. How You Join"
+              subtitle="Volunteering is free. Membership is optional, and you pay on the next page."
+            >
+              <div className="col-span-full space-y-5">
+                <fieldset className="min-w-0" aria-describedby={errors.participation_type ? 'participation_type-error' : undefined}>
+                  <legend className="mb-3 block text-sm font-semibold text-neutral-ink">Choose how you want to join *</legend>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <label className="flex cursor-pointer flex-col rounded-2xl border-2 border-neutral-200 bg-white p-5 transition-colors hover:border-brand-green/60 focus-within:ring-2 focus-within:ring-brand-green/40 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold border-brand-green/25 bg-brand-green-tint text-brand-green-dark">Open to everyone</span>
+                        <input
+                          type="radio"
+                          id="participation_type"
+                          value="volunteer"
+                          aria-invalid={Boolean(errors.participation_type)}
+                          className="h-5 w-5 shrink-0 accent-brand-green"
+                          {...register('participation_type')}
+                        />
+                      </span>
+                      <span className="mt-3 font-display text-xl font-extrabold text-neutral-ink">Volunteer</span>
+                      <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-display text-2xl font-black text-brand-green-dark tabular-nums">FREE</span>
+                        <span className="text-sm font-semibold text-neutral-700">No registration fee</span>
+                      </span>
+                      <span className="mt-4 block space-y-2 text-sm font-medium text-neutral-ink">
+                        {FREE_BULLETS.map(item => (
+                          <span key={item} className="flex items-start gap-2">
+                            <span aria-hidden="true" className="font-bold text-brand-green">✓</span>
+                            <span>{item}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer flex-col rounded-2xl border-2 border-neutral-200 bg-white p-5 transition-colors hover:border-brand-green/60 focus-within:ring-2 focus-within:ring-brand-green/40 has-[:checked]:border-[#D4B055] has-[:checked]:bg-[#FFFCF5]">
+                      <span className="flex items-start justify-between gap-3">
+                        <span className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold border-[#D4B055] bg-[#FBF2D8] text-[#6A4D00]">Annual supporting membership</span>
+                        <input
+                          type="radio"
+                          value="membership"
+                          aria-invalid={Boolean(errors.participation_type)}
+                          className="h-5 w-5 shrink-0 accent-brand-green"
+                          {...register('participation_type')}
+                        />
+                      </span>
+                      <span className="mt-3 font-display text-xl font-extrabold text-neutral-ink">Supporting Member</span>
+                      <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                        <span className="font-display text-2xl font-black text-brand-green-dark tabular-nums">₹365 / year</span>
+                        <span className="text-sm font-semibold text-neutral-700">Just ₹1 per day</span>
+                      </span>
+                      <span className="mt-4 block space-y-2 text-sm font-medium text-neutral-ink">
+                        {SUPPORTING_BULLETS.map(item => (
+                          <span key={item} className="flex items-start gap-2">
+                            <span aria-hidden="true" className="font-bold text-[#8A6300]">✓</span>
+                            <span>{item}</span>
+                          </span>
+                        ))}
+                      </span>
+                    </label>
+                  </div>
+                  {errors.participation_type && (
+                    <p id="participation_type-error" role="alert" className="mt-2 text-sm font-medium text-status-no-answer">
+                      {errors.participation_type.message}
+                    </p>
+                  )}
+                </fieldset>
+
+                {watchedParticipationType === 'membership' && (
+                  <TreeDedicationFields
+                    idPrefix="reg-tree"
+                    value={treeDedication}
+                    onChange={next => {
+                      setTreeDedication(next);
+                      setTreeErrors({});
+                    }}
+                    errors={treeErrors}
+                    onBlurField={key => {
+                      const nextErrs = validateTreeDedicationClient(treeDedication);
+                      setTreeErrors(prev => ({ ...prev, [key]: nextErrs[key] || undefined }));
+                    }}
+                  />
+                )}
+              </div>
+            </Section>
+
             {/* Form Error Banner */}
             {formError && (
               <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold flex items-center gap-2">
@@ -3492,7 +3492,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     disabled={isSubmitting}
                   >
                     {isSubmitting && <Spinner />}
-                    {isSubmitting ? 'Verifying & Registering…' : 'Complete Registration'}
+                    {isSubmitting ? 'Verifying & Registering…' : watchedParticipationType === 'membership' && !adminMode ? 'Register & Continue to Payment' : 'Complete Registration'}
                   </button>
                 )}
               </div>

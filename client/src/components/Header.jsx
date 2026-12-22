@@ -104,7 +104,7 @@ export default function Header() {
 
           <div className="hidden shrink-0 items-center gap-3 md:flex">
             <Link
-              to="/register"
+              to="/register?type=individual"
               className="btn rounded-full bg-brand-yellow px-6 text-neutral-ink hover:bg-[#dba604]"
             >
               Register as Volunteer
@@ -155,7 +155,7 @@ export default function Header() {
                 <NavItem key={item.label} item={item} onClick={close} className={mobileLink} />
               ))}
               <div className="mt-2 grid gap-2 md:hidden">
-                <Link to="/register" onClick={close} className="btn-register w-full rounded-full">
+                <Link to="/register?type=individual" onClick={close} className="btn-register w-full rounded-full">
                   Register as Volunteer
                 </Link>
                 <Link
