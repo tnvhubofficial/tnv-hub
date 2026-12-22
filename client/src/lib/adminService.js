@@ -45,48 +45,12 @@ export async function getQuestions(active_only = false) {
   return await api(`/api/admin/questions${query}`);
 }
 
-export async function saveQuestion(question) {
-  const token = getToken();
-  const method = question.id ? 'PUT' : 'POST';
-  return await api('/api/admin/questions', {
-    method,
-    token,
-    body: question
-  });
-}
-
-export async function setActiveQuestions(question_ids) {
-  const token = getToken();
-  return await api('/api/admin/questions/set-active', {
-    method: 'POST',
-    token,
-    body: { active_ids: question_ids, question_ids }
-  });
-}
-
-export async function toggleQuestionActive(id, active) {
-  const token = getToken();
-  return await api('/api/admin/questions/toggle-active', {
-    method: 'PATCH',
-    token,
-    body: { id, active }
-  });
-}
-
-export async function deleteQuestion(id) {
-  const token = getToken();
-  return await api(`/api/admin/questions?id=${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    token
-  });
-}
-
 export async function getScores(profile_id) {
   const token = getToken();
   return await api(`/api/admin/scores?profile_id=${encodeURIComponent(profile_id)}`, { token });
 }
 
-export async function saveScores({ profile_id, scores, notes = {}, total_score, suggested_role }) {
+export async function saveScores({ profile_id, scores, notes = {}, tie_breaker, total_score, suggested_role }) {
   const token = getToken();
   let formattedScores = scores;
   if (!Array.isArray(scores) && typeof scores === 'object' && scores !== null) {
@@ -99,7 +63,7 @@ export async function saveScores({ profile_id, scores, notes = {}, total_score, 
   return await api('/api/admin/save-scores', {
     method: 'POST',
     token,
-    body: { profile_id, scores: formattedScores, total_score, suggested_role }
+    body: { profile_id, scores: formattedScores, tie_breaker, total_score, suggested_role }
   });
 }
 
@@ -135,7 +99,7 @@ export async function deleteMember(profile_id) {
   });
 }
 
-// Collaboration & partnership applications (separate workflow from volunteers)
+// Portfolio & partnership applications (separate workflow from volunteers)
 export async function getCollabApplications() {
   const token = getToken();
   return await api('/api/admin/collab', { token });

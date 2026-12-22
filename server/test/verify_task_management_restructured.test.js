@@ -95,7 +95,7 @@ async function registerTestVolunteer(usernamePrefix, fullName, department, admin
   // Save interview scores (1 to 10)
   const scorePayload = {
     profile_id: volunteerId,
-    scores: Array.from({ length: 10 }, (_, i) => ({ question_id: i + 1, score: 1 }))
+    scores: Array.from({ length: 16 }, (_, i) => ({ question_id: i + 1, score: 1 }))
   };
   await mockRequest('POST', '/api/admin/save-scores', scorePayload, adminToken);
 

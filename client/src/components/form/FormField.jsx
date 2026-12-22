@@ -35,7 +35,7 @@ export default function FormField({ id, label, hint, error, status, children, cl
       )}
       {error && (
         <p id={errorId} className="mt-1.5 text-sm font-medium text-status-no-answer" role="alert">
-          {error}
+          {error} {typeof label === "string" && label.includes(" / ") && <span lang="ta">இந்தத் தகவலைச் சரிபார்க்கவும்.</span>}
         </p>
       )}
       {status && !error && (

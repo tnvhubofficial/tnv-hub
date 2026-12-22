@@ -863,7 +863,8 @@ async function getAdminQueue(jwt) {
     }
   } catch (_e) {}
 
-  return queue;
+  const summary = new Map((await adminRows("interview_summary", "?select=*")).map(row => [row.id, row]));
+  return queue.map(row => ({ ...row, ...summary.get(row.id) }));
 }
 
 
@@ -1048,46 +1049,9 @@ async function approveApplicant(jwt, { profile_id, role, wing_id }) {
   try {
     const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
 
-    // Normalize UI role string to valid PostgreSQL app_role enum
-    let dbRole = 'volunteer';
-    if (role) {
-      const r = String(role).toLowerCase().replace(/[\s-]+/g, '_');
-      if (['volunteer', 'district_coordinator', 'wing_lead', 'dept_admin', 'master_admin'].includes(r)) {
-        dbRole = r;
-      } else if (r.includes('coordinator')) {
-        dbRole = 'district_coordinator';
-      } else if (r.includes('lead') || r.includes('secretary') || r.includes('executive')) {
-        dbRole = 'wing_lead';
-      } else if (r.includes('admin')) {
-        dbRole = 'dept_admin';
-      }
-    }
-
-    // Ensure wing_id is an integer or null for PostgreSQL
-    let cleanWingId = parseInt(wing_id, 10);
-    if (isNaN(cleanWingId)) cleanWingId = null;
-
-    try {
-      const efRes = await fetch(`${SUPABASE_URL}/functions/v1/approve_applicant`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ profile_id, role: dbRole, wing_id: cleanWingId })
-      });
-      if (efRes.ok) return await efRes.json();
-      if (efRes.status === 400) {
-        const err = await efRes.json().catch(() => ({}));
-        return { error: err.error || 'All interview questions must be scored', missing_question_ids: err.missing_question_ids, status: 400 };
-      }
-    } catch (_e) {}
-
-    const rpcRes = await fetch(`${SUPABASE_URL}/rest/v1/rpc/approve_applicant_tx`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        p_profile_id: profile_id,
-        p_role: dbRole,
-        p_wing_id: cleanWingId
-      })
+    const rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/appoint_candidate', {
+      method: 'POST', headers,
+      body: JSON.stringify({p_profile_id:profile_id,p_title:role,p_wing_id:parseInt(wing_id,10)||null})
     });
     if (!rpcRes.ok) {
       const err = await rpcRes.json().catch(() => ({}));
@@ -1421,3 +1385,15 @@ module.exports = {
   SUPABASE_ANON_KEY,
   SUPABASE_SERVICE_ROLE_KEY
 };
+
+
+// Only called with server-owned tables, filters and allowlisted fields after admin checks.
+async function adminRows(table, query, method = 'GET', data) {
+  const res = await fetch(SUPABASE_URL + '/rest/v1/' + table + query, {
+    method, headers: { ...getServiceHeaders(), Prefer: 'return=representation' },
+    body: data && JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error('Directory request failed. Check migration and permissions.');
+  return res.json();
+}
+module.exports.adminRows = adminRows;

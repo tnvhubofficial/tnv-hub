@@ -47,10 +47,14 @@ const PHONE_RE = /^[6-9]\d{9}$/;
 const NGO_TOKEN_PREFIX = 'tnvngo.';
 const NGO_TOKEN_TTL_MS = 7 * 24 * 3600 * 1000;
 
-function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, secretKey, events, tasks, certificates, districts = [], notify = async () => {}, latestPaidAt = async () => null, generateCollaborationLetterPdf = null }) {
+function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, secretKey, events, tasks, certificates, districts = [], notify = async () => {}, latestPaidAt = async () => null, generateCollaborationLetterPdf = null }) {
   // ---------------------------------------------------------------------------
   // Storage helpers
   // ---------------------------------------------------------------------------
+  async function designations() {
+    const stored = await loadList('sync_designations');
+    return stored.length ? stored : require('../data/designations.json');
+  }
   const versions = new Map();
   const read = key => supabaseBridge.getSupabaseSnapshot(key, { versions, strict: true, bypassCache: writing });
   async function saveList(key, list) {
@@ -158,7 +162,7 @@ function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, 
   // What an NGO (or an admin) may see of an application: never the password hash
   function publicOrg(item) {
     if (!item) return null;
-    const { password_hash: _, ...rest } = item;
+    const { password_hash: _, calls: privateCalls, ...rest } = item;
     const verified = Boolean(rest.status === 'approved' && rest.is_verified !== false);
     return {
       ...rest,
@@ -755,7 +759,7 @@ function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, 
       full_name: p.full_name,
       tnv_id: p.tnv_id,
       photo_path: p.photo_path || p.photo_url || null,
-      role: ROLE_NAMES[p.role] || p.role || p.preferred_designation || 'Volunteer',
+      role: p.appointment_title || ROLE_NAMES[p.role] || p.role || p.preferred_designation || 'Volunteer',
       preferred_designation: p.preferred_designation || null,
       wing: p.wing_name || (p.wing_to_join ? String(p.wing_to_join).split('—')[0].trim() : null),
       department: p.department || null,
@@ -898,7 +902,7 @@ function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, 
             // A suspended card shows who it belongs to and nothing more
             ...(status === 'suspended' ? {} : {
               photo_path: p.photo_path || p.photo_url || null,
-              role: ROLE_NAMES[p.role] || p.preferred_designation || 'Volunteer',
+              role: p.appointment_title || ROLE_NAMES[p.role] || p.preferred_designation || 'Volunteer',
               district_name: districtName(p),
               wing: p.wing_name || (p.wing_to_join ? String(p.wing_to_join).split('—')[0].trim() : null),
               member_since: period.iso.joined,
@@ -1334,19 +1338,108 @@ function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, 
       }
 
       // Everything below needs a signed-in admin
-      const isAdminRoute = pathname.startsWith('/api/admin/collab') || pathname.startsWith('/api/admin/access') ||
+      const isAdminRoute = pathname.startsWith('/api/admin/directory/') || pathname.startsWith('/api/admin/collab') || pathname.startsWith('/api/admin/access') ||
         pathname === '/api/admin/my-access' || pathname.startsWith('/api/admin/messages') || pathname === '/api/admin/member-programme';
       if (isAdminRoute) {
         const user = await getAuthUser(req);
         if (!isAdmin(user)) return fail(403, 'Admin sign-in required.'), true;
         const isMaster = user.role === 'master_admin';
 
-        // ---- Collaboration applications ----
+        if (pathname.startsWith('/api/admin/directory/')) {
+          const resource = pathname.split('/').pop();
+          const ok = (data = {}) => { sendJson(res, 200, { ok: true, ...data }); return true; };
+          const roles = await designations();
+          if (resource === 'roles' && method === 'GET') return ok({ roles });
+          const newCall = resource === 'portfolio-calls' && method === 'POST';
+          if (!isMaster && !newCall) return fail(403, 'Master Admin required.'), true;
+          const body = await readJson(req, 32000);
+          const id = str(body.id);
+          const remove = method === 'DELETE';
+          if (resource === 'roles' && ['POST','PATCH','DELETE'].includes(method)) {
+            const next = roles.filter(r => r.id !== id);
+            if (method !== 'POST' && next.length === roles.length) return fail(404,'Designation not found.'), true;
+            if (method === 'POST' && id) return fail(400,'Unexpected identifier.'), true;
+            if (!remove) {
+              const label = str(body.label);
+              const min = body.min;
+              if (!label || label.length > 120 || /admin/i.test(label) || !Number.isInteger(min*2) ||
+                  typeof min !== 'number' || min < 0 || min > 16.5 ||
+                  next.some(r => r.min === min || r.label.toLowerCase() === label.toLowerCase())) {
+                return fail(400,'Use a unique title and half-mark threshold.'), true;
+              }
+              next.push({ id: id || crypto.randomUUID(), label, min });
+            }
+            if (!next.some(r => r.min === 0)) return fail(409,'Keep a designation for zero marks.'), true;
+            next.sort((a,b) => b.min-a.min);
+            await saveList('sync_designations', next);
+            return ok({ roles: next });
+          }
+          const portfolio = ['portfolio','portfolio-calls'].includes(resource);
+          const list = portfolio ? await loadCollabList() : [];
+          const parent = portfolio ? list.find(x => x.id === id) : id && await findMember(id);
+          if (!parent || parent.role === 'master_admin') return fail(404,'Record not found.'), true;
+          const live = supabaseBridge.isConfigured();
+          const filter = '?profile_id=eq.' + encodeURIComponent(id);
+          if (resource === 'scores' && remove) {
+            if (live) await supabaseBridge.adminRows('interview_scores', filter, 'DELETE');
+            else for (let i=inMemoryScores.length-1;i>=0;i--) {
+              if (inMemoryScores[i].profile_id === id) inMemoryScores.splice(i,1);
+            }
+            return ok();
+          }
+          if (resource === 'portfolio' && remove) {
+            const extras = await loadMap(KEYS.extras);
+            const links = [...Object.values(extras), ...await loadList(KEYS.orgRequests), ...await loadList(KEYS.orgActivities)];
+            if (links.some(x => x?.ngo_id === id || x?.org_id === id)) return fail(409,'Remove linked members, requests and activities first.'), true;
+            await saveList(KEYS.collab, list.filter(x => x.id !== id));
+            return ok();
+          }
+          if (['portfolio','member'].includes(resource) && method === 'PATCH') {
+            const fields = portfolio ? ['organisation_name','poc_name'] : ['full_name','address'];
+            const patch = Object.fromEntries(fields.map(key => [key, str(body[key])]));
+            if (!patch[fields[0]] || Object.values(patch).some(v => v.length > 250) || (portfolio && !patch.poc_name)) return fail(400,'Check required names and field lengths.'), true;
+            if (!portfolio && body.appointment_title !== undefined) {
+              if (body.appointment_title && !roles.some(r => r.label === body.appointment_title)) return fail(400,'Choose a designation.'), true;
+              patch.appointment_title = body.appointment_title || null;
+            }
+            if (!portfolio && live) await supabaseBridge.adminRows('profiles','?id=eq.'+encodeURIComponent(id),'PATCH',patch);
+            else Object.assign(parent,patch);
+            if (portfolio) await saveList(KEYS.collab,list);
+            return ok();
+          }
+          if (['member-calls','portfolio-calls'].includes(resource) && (newCall || remove || method === 'PATCH')) {
+            const calls = portfolio ? (parent.calls ||= []) : inMemoryCallLogs;
+            const callId = str(body.call_id);
+            if (!newCall && !callId) return fail(400,'Select a call.'), true;
+            const status = str(body.status);
+            const notes = str(body.notes);
+            const callback_at = body.callback_at || null;
+            const created_at = body.created_at || new Date().toISOString();
+            if (!remove && (!['Attending','Not Attending','Postponed','No Answer'].includes(status) ||
+                notes.length > 1000 || !Number.isFinite(Date.parse(created_at)) ||
+                (callback_at && !(Date.parse(callback_at)>Date.parse(created_at))))) return fail(400,'Check outcome, date and follow-up time.'), true;
+            const patch = { status, notes, callback_at, created_at };
+            if (!portfolio && live) {
+              const rows = await supabaseBridge.adminRows('call_logs',filter+'&id=eq.'+encodeURIComponent(callId),method,remove ? undefined : patch);
+              if (!rows.length) return fail(404,'Call not found.'), true;
+              return ok();
+            }
+            const index = calls.findIndex(c => c.id === callId && (portfolio || c.profile_id === id));
+            if (newCall) calls.push({ ...patch, id: crypto.randomUUID(), admin_id:user.id, caller:user.full_name || user.username });
+            else if (index < 0) return fail(404,'Call not found.'), true;
+            else if (remove) calls.splice(index,1);
+            else Object.assign(calls[index],patch,{ outcome:status, note:notes });
+            if (portfolio) await saveList(KEYS.collab,list);
+            return ok();
+          }
+          return fail(405,'Unsupported operation.'), true;
+        }
+
         if (method === 'GET' && pathname === '/api/admin/collab') {
           const [list, extras] = await Promise.all([loadCollabList(), loadMap(KEYS.extras)]);
           const counts = {};
           Object.values(extras).forEach(e => { if (e && e.ngo_id) counts[e.ngo_id] = (counts[e.ngo_id] || 0) + 1; });
-          return sendJson(res, 200, { ok: true, applications: list.map(x => ({ ...publicOrg(x), member_count: counts[x.id] || 0 })) }), true;
+          return sendJson(res, 200, { ok: true, applications: list.map(x => ({ ...publicOrg(x), calls: x.calls || [], member_count: counts[x.id] || 0 })) }), true;
         }
 
         if (method === 'POST' && pathname === '/api/admin/collab/decision') {
@@ -1632,6 +1725,7 @@ function createPhase1({ writing = false, supabaseBridge, getAuthUser, sendJson, 
     tryNgoLogin,
     validateRegistrationExtras,
     saveRegistrationExtras,
+    designations,
     recordApproval,
     paymentDecisions,
     recordPaymentDecision,

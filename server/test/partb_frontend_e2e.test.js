@@ -141,6 +141,78 @@ async function runTest() {
   const applicantToken = regRes.data.session ? regRes.data.session.access_token : null;
   pass(`Applicant registered successfully (ID: ${applicantId}, status: ${applicantProfile.status})`);
 
+const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const validPayload = (overrides = {}) => ({
+  organisation_name: '  <script>alert(1)</script> Cauvery   Youth Trust  ',
+  category: 'NGO / Trust',
+  is_registered: 'yes',
+  reg_number: 'TN/2020/123.A-1',
+  starting_year: '2020',
+  website: 'cauverytrust.org',
+  volunteer_strength: '250',
+  logo: LOGO,
+  org_email: '  Office@CauveryTrust.org  ',
+  org_phone: '919087293339',
+  authority_persons: [
+    { name: "Dr. A. P. O'Connor", designation: 'Managing Trustee', phone: '+91 98400 11111', email: 'Chair@CauveryTrust.org' }
+  ],
+  same_as_authority: false,
+  pocs: [
+    { name: 'S. Meenakshi', designation: 'Program Coordinator', phone: '9840022222', email: 'poc@cauverytrust.org' }
+  ],
+  residency: 'tamil_nadu',
+  country: 'India',
+  state: 'Tamil Nadu',
+  district_id: 3,
+  district_name: 'Chennai',
+  zone: 13,
+  ward: 170,
+  assembly_constituency: 'Velachery',
+  panchayat: 'Guindy',
+  city: 'Chennai',
+  pincode: '600032',
+  address: 'No. 12, Anna Salai,\nGuindy, Chennai',
+  interests: ['Mega Tree Plantation (1 Crore Palm Mission)'],
+  proposal: 'Organising urban tree planting and youth civic workshops across Chennai.',
+  participation_type: 'volunteer',
+  password: 'Password@123',
+  ...overrides
+});
+  async function operation(resource,method,body,token=adminToken,expected=200) {
+    const res=await fetch(BASE_URL+'/api/admin/directory/'+resource,{
+      method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:body && JSON.stringify(body)
+    });
+    const result=await res.json();
+    assert.strictEqual(res.status,expected,result.error);
+    return result;
+  }
+  const org=await post('/api/collab/register',validPayload());
+  assert.strictEqual(org.statusCode,201,org.data.error);
+  const portfolio=async()=> (await get('/api/admin/collab',adminHeaders)).data.applications[0];
+  const {id}=await portfolio();
+  await operation('portfolio','PATCH',{id,organisation_name:'Test organisation',poc_name:'Contact'});
+  await operation('portfolio-calls','POST',{id,status:'No Answer',notes:'Call tomorrow',callback_at:new Date(Date.now()+86400000)});
+  const call_id=(await portfolio()).calls[0].id;
+  await operation('portfolio-calls','DELETE',{id,call_id},applicantToken,403);
+  await operation('portfolio-calls','PATCH',{id,call_id,status:'Attending',notes:'Confirmed'});
+  assert.strictEqual((await portfolio()).calls[0].notes,'Confirmed');
+  await operation('portfolio-calls','DELETE',{id,call_id});
+  assert.strictEqual((await portfolio()).calls.length,0);
+  await operation('portfolio','DELETE',{id});
+  const role=(await operation('roles','POST',{min:3,label:'Test role'})).roles.find(r=>r.min===3);
+  await operation('roles','PATCH',{...role,label:'Edited title'});
+  await operation('roles','DELETE',role,applicantToken,403);
+  assert.strictEqual((await operation('roles','DELETE',role)).roles.length,7);
+  const scores=Array.from({length:16},(_,i)=>({question_id:i+1,score:1,note:'Answer '+i}));
+  assert.strictEqual((await post('/api/admin/save-scores',{profile_id:applicantId,scores,tie_breaker:true},adminHeaders)).statusCode,200);
+  const saved=(await get('/api/admin/scores?profile_id='+applicantId,adminHeaders)).data.scores;
+  assert.strictEqual(saved.length,16);
+  assert.strictEqual(saved[15].note,'Answer 15');
+  assert.strictEqual((await get('/api/admin/queue',adminHeaders)).data.queue.find(a=>a.id===applicantId).total_score,16.5);
+  await operation('scores','DELETE',{id:applicantId},applicantToken,403);
+  await operation('scores','DELETE',{id:applicantId});
+  pass('Portfolio, calls, designations, score round trip and restricted deletes');
   // 4. Master Admin Queue Inspection (Task T5 / Step 7)
   console.log('\n[STEP 4] Master Admin inspecting queue (Task T5)...');
   const queueRes = await get('/api/admin/queue', adminHeaders);
@@ -214,12 +286,19 @@ async function runTest() {
   assert(historyRes.data.logs.length >= 3, 'Must record all call attempts in history');
   pass(`Unlimited attempts supported: ${historyRes.data.logs.length} call logs recorded in history timeline`);
 
+  const memberCall = {id:applicantId,call_id:historyRes.data.logs[0].id};
+  await operation('member-calls','DELETE',memberCall,applicantToken,403);
+  await operation('member-calls','PATCH',{...memberCall,status:'Attending',notes:'Revised'});
+  await operation('member-calls','DELETE',memberCall);
+  await operation('member','PATCH',{id:applicantId,full_name:regPayload.full_name,address:'Updated address'});
+  assert.equal((await get('/api/admin/call-logs?profile_id='+applicantId,adminHeaders)).data.logs.length,2);
+
   // 7. Leadership Interview Scoring (Task T7 / Step 10)
   console.log('\n[STEP 7] Testing Leadership Interview Scoring (Task T7)...');
   const questionsRes = await get('/api/admin/questions?active_only=true', adminHeaders);
   assert.strictEqual(questionsRes.statusCode, 200, 'Questions fetch must succeed');
   const questions = questionsRes.data.questions;
-  assert.strictEqual(questions.length, 10, 'Must have exactly 10 evaluation questions');
+  assert.strictEqual(questions.length, 16, 'Must have exactly 16 evaluation questions');
   pass(`Loaded all ${questions.length} active leadership interview questions`);
 
   // 7a. Reject non-standard score (e.g. 0.75)
@@ -241,7 +320,7 @@ async function runTest() {
     scores: partialScores
   }, adminHeaders);
   assert.strictEqual(savePartialRes.statusCode, 200, 'Partial scores save should succeed');
-  pass('Saved partial interview scores (8 of 10 questions scored)');
+  pass('Saved partial interview scores (8 of 16 questions scored)');
 
   // 8. Approval Completeness Guard (Task T8 / Step 11)
   console.log('\n[STEP 8] Testing Approval Completeness Guard (Task T8)...');
@@ -253,7 +332,7 @@ async function runTest() {
   assert(prematureApproval.data.missing_question_ids && prematureApproval.data.missing_question_ids.length > 0, 'Must report missing question IDs');
   pass(`Approval Guard Enforced: Approval refused when active questions remain unscored (Missing: [${prematureApproval.data.missing_question_ids}])`);
 
-  // 8a. Complete remaining questions (Questions 9 and 10)
+  // 8a. Complete remaining questions (Questions 9 to 16)
   const remainingScores = questions.slice(8).map(q => ({
     question_id: q.id,
     score: 0.5,
@@ -263,7 +342,7 @@ async function runTest() {
     profile_id: applicantId,
     scores: remainingScores
   }, adminHeaders);
-  pass('Completed scoring for all 10 questions (Total: 9.0 / 10.0)');
+  pass('Completed scoring for all 16 questions (Total: 12.0 / 16.0)');
 
   // 9. Final Approval & Verification (Task T8 / Step 11)
   console.log('\n[STEP 9] Executing Mark Verified & Approval (Task T8)...');
@@ -290,7 +369,7 @@ async function runTest() {
   const myProfileRes = await get('/api/my-profile', memberHeaders);
   assert.strictEqual(myProfileRes.statusCode, 200, 'Applicant profile query should succeed');
   assert.strictEqual(myProfileRes.data.profile.status, 'approved', 'Dashboard status unlocked to approved');
-  assert.strictEqual(myProfileRes.data.profile.role, 'District Coordinator / Additional District Coordinator', 'Official role unlocked');
+  assert.strictEqual(myProfileRes.data.profile.appointment_title, 'District Coordinator / Additional District Coordinator', 'Official role unlocked');
   pass('Step 12: Member Dashboard status transitions from "Under Review" to "Verified & Approved"');
 
   const linksRes = await get('/api/my-links', memberHeaders);

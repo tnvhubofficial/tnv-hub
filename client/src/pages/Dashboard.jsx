@@ -3926,7 +3926,7 @@ export default function Dashboard() {
                 <div>
                   <h4 className="font-bold text-xs sm:text-sm text-emerald-950">Registration Successful</h4>
                   <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                    Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
+                    உங்கள் தன்னார்வலர் பதிவு முடிந்தது. தமிழ்நாடு தன்னார்வலர்கள் அமைப்புக்கு வரவேற்கிறோம்! Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
                   </p>
                 </div>
               </div>
@@ -4627,7 +4627,7 @@ export default function Dashboard() {
                             {profile.full_name}
                           </h3>
                           <p className="font-sans font-bold text-[0.5938rem] leading-tight text-[#873a10] uppercase tracking-wider mt-0.5 truncate">
-                            {profile.role || profile.preferred_designation || 'Volunteer'}
+                            {profile.appointment_title || profile.role || profile.preferred_designation || 'Volunteer'}
                           </p>
                         </div>
 
@@ -6015,7 +6015,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
     { label: 'Registration saved', done: true, note: formatDate(profile.created_at) },
     { label: 'Membership fee', done: isPaid, note: isPaid ? 'Paid' : paymentPending ? 'Awaiting admin approval' : 'Not paid yet', separate: true },
     { label: 'Admin call and interview', done: isApproved || called, note: isApproved || called ? 'Done' : 'Our team will call you' },
-    { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.role || 'Approved') : 'Pending' },
+    { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.appointment_title || profile.role || 'Approved') : 'Pending' },
     { label: 'ID card and appointment letter', done: isApproved, note: isApproved ? 'Issued' : 'After approval' }
   ];
   return (

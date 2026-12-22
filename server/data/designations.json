@@ -1,0 +1,37 @@
+[
+  {
+    "id": "district-coord",
+    "label": "District Coordinator / Additional District Coordinator",
+    "min": 15
+  },
+  {
+    "id": "dist-dept-coord",
+    "label": "District Department Coordinator / Additional District Department Coordinator",
+    "min": 13
+  },
+  {
+    "id": "district-committee",
+    "label": "District Committee Member",
+    "min": 11
+  },
+  {
+    "id": "constituency-coord",
+    "label": "Constituency Coordinator / Additional Constituency Coordinator",
+    "min": 9
+  },
+  {
+    "id": "taluka-coord",
+    "label": "Taluka Coordinator / Additional Taluka Coordinator",
+    "min": 7
+  },
+  {
+    "id": "village-coord",
+    "label": "Village Coordinator / Additional Village Coordinator",
+    "min": 5
+  },
+  {
+    "id": "volunteer-pool",
+    "label": "Volunteer / Lead Volunteer",
+    "min": 0
+  }
+]

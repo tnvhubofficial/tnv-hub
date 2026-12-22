@@ -154,7 +154,7 @@ function ngoDecision({ organisation_name, org_code, decision, remarks }) {
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">${ok ? 'Your application is approved' : 'Your application was not approved'}</h1>
 ${org_code ? `<p style="margin:0 0 10px;font-size:13px;color:#374151">Organisation ID: <strong>${esc(org_code)}</strong></p>` : ''}
 <p style="margin:0 0 12px">${ok
-  ? `${esc(organisation_name)} is now a Tamil Nadu Volunteers collaboration partner. Your official Collaboration Letter is ready in the Partner Portal.`
+  ? `${esc(organisation_name)} is now a Tamil Nadu Volunteers collaboration partner. Your official Portfolio Letter is ready in the Partner Portal.`
   : `Thank you for your interest in partnering with Tamil Nadu Volunteers. We are unable to approve the application for ${esc(organisation_name)} at this time.`}</p>
 ${remarks ? `<p style="margin:0 0 12px;padding:12px;background:#F9FAFB;border-radius:6px"><strong>Note from TNV:</strong> ${esc(remarks)}</p>` : ''}
 ${button(portalUrl('/ngo'), 'Open your organisation portal')}`
@@ -165,13 +165,13 @@ ${button(portalUrl('/ngo'), 'Open your organisation portal')}`
 
 function collaborationLetter({ organisation_name, org_code, reference_id, status_label, location, is_verified, issued_at }) {
   const subject = is_verified
-    ? `Partner of Tamil Nadu Volunteers — Collaboration Letter (${org_code})`
-    : `Provisional Collaboration Acknowledgment — ${organisation_name} (${org_code})`;
+    ? `Partner of Tamil Nadu Volunteers — Portfolio Letter (${org_code})`
+    : `Provisional Portfolio Acknowledgment — ${organisation_name} (${org_code})`;
   const html = layout({
-    preheader: `Collaboration Letter for ${organisation_name} (${org_code}).`,
+    preheader: `Portfolio Letter for ${organisation_name} (${org_code}).`,
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">Partner of Tamil Nadu Volunteers</h1>
 <p style="margin:0 0 14px">${is_verified
-  ? `Your official Collaboration Letter recognising <strong>${esc(organisation_name)}</strong> as a Verified Partner is enclosed below.`
+  ? `Your official Portfolio Letter recognising <strong>${esc(organisation_name)}</strong> as a Verified Partner is enclosed below.`
   : `This is a provisional acknowledgment for <strong>${esc(organisation_name)}</strong> while TNV completes partner verification.`}</p>
 <table role="presentation" width="100%" style="background:#F8FAF9;border:1px solid #D1FAE5;border-radius:8px;padding:12px;margin:0 0 16px;font-size:13px">
 <tr><td style="padding:4px 8px;color:#6B7280">Organisation ID</td><td style="padding:4px 8px;font-weight:700">${esc(org_code)}</td></tr>
@@ -180,7 +180,7 @@ function collaborationLetter({ organisation_name, org_code, reference_id, status
 ${location ? `<tr><td style="padding:4px 8px;color:#6B7280">Location</td><td style="padding:4px 8px">${esc(location)}</td></tr>` : ''}
 ${issued_at ? `<tr><td style="padding:4px 8px;color:#6B7280">Issued On</td><td style="padding:4px 8px">${esc(new Date(issued_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }))}</td></tr>` : ''}
 </table>
-${button(portalUrl('/ngo'), 'Open Collaboration Letter in Portal')}`
+${button(portalUrl('/ngo'), 'Open Portfolio Letter in Portal')}`
   });
   const text = `Partner of Tamil Nadu Volunteers\n\nOrganisation: ${organisation_name}\nOrganisation ID: ${org_code}\nStatus: ${status_label}\nReference: ${reference_id}\n${location ? `Location: ${location}\n` : ''}\nPortal: ${portalUrl('/ngo')}`;
   return { subject, html, text };
