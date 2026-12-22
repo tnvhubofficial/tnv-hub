@@ -93,19 +93,19 @@ const CLUB_FIELD_ORDER = [
 // The volunteer form is filled in one box at a time. Each step lists the fields
 // it holds, so "Next" only checks those and an error can open the right step.
 const WHERE_YOU_LIVE_STEP = {
-  title: 'Where you live / வசிப்பிடம்',
+  title: 'Where you live',
   fields: ['country', 'custom_country', 'nationality', 'state', 'home_district', 'district_id', 'native_same_as_volunteering', 'native_state', 'native_district', 'zone', 'ward', 'assembly_constituency', 'panchayat', 'city', 'address', 'pincode']
 };
 const PERSONAL_STEP = {
-  title: 'Personal / தனிப்பட்ட தகவல்கள்',
+  title: 'Personal',
   fields: ['photo_path', 'full_name', 'phone', 'email', 'dob', 'gender', 'marital_status', 'blood_group', 'aadhaarNumber', 'aadhaar', 'passport_number', 'id_consent']
 };
 const AFFILIATION_STEP = {
-  title: 'Affiliation / சார்பு',
+  title: 'Affiliation',
   fields: ['affiliation', 'organization_name', 'ngo_id', 'work_study_status', 'occupation', 'study_standard', 'degree', 'year_of_study', 'subject', 'employer_name', 'qualification', 'company_area']
 };
 const VOLUNTEERING_STEP = {
-  title: 'Volunteering / தன்னார்வப் பணி',
+  title: 'Volunteering',
   fields: [
     'past_field_work', 'previous_works', 'motivation', 'skills', 'wing_to_join', 'department',
     'mode_of_work', 'availability_days', 'availability_hours',
@@ -113,7 +113,7 @@ const VOLUNTEERING_STEP = {
   ]
 };
 const SECURITY_STEP = {
-  title: 'Account security / கணக்குப் பாதுகாப்பு',
+  title: 'Account security',
   fields: ['password', 'confirm_password']
 };
 // Free or paid membership is asked last; the payment page follows only for membership
@@ -714,7 +714,7 @@ function InstitutionForm({ districts }) {
   };
 
   const errorText = name => errors[name] && (
-    <p id={`collab-${name}-error`} role="alert" className="mt-1 text-xs font-medium text-status-no-answer">{errors[name]} / இந்தத் தகவலைச் சரிபார்க்கவும்.</p>
+    <p id={`collab-${name}-error`} role="alert" className="mt-1 text-xs font-medium text-status-no-answer">{errors[name]}</p>
   );
 
   const label = (name, text, required) => (
@@ -788,10 +788,10 @@ function InstitutionForm({ districts }) {
     entry,
     onUpdate,
     onRemove,
-    designationLabel = 'Designation / பதவி',
+    designationLabel = 'Designation',
     designationPlaceholder = 'e.g. President, Secretary',
-    phoneLabel = 'Mobile number / கைபேசி எண்',
-    emailLabel = 'Email / மின்னஞ்சல்',
+    phoneLabel = 'Mobile number',
+    emailLabel = 'Email',
     disabled = false,
     title
   }) => (
@@ -881,7 +881,7 @@ function InstitutionForm({ districts }) {
     <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
       <section className={section}>
         <div>
-          <h2 className={heading}>Organisation details / அமைப்பின் விவரங்கள்</h2>
+          <h2 className={heading}>Organisation details</h2>
           <p className="text-sm font-medium text-neutral-700 mt-0.5">For institutions, NGOs, trusts, companies and community organisations.</p>
         </div>
 
@@ -895,8 +895,8 @@ function InstitutionForm({ districts }) {
             )}
           </div>
           <div className="min-w-0 space-y-1.5">
-            <p className="text-sm font-bold text-brand-green-dark">Organisation logo / அமைப்பின் சின்னம்<span className="text-status-no-answer"> *</span></p>
-            <p className="text-sm font-medium text-neutral-700">A clear square image works best. PNG, JPG or WEBP, under 5 MB. / 5 எம்பிக்கு உட்பட்ட தெளிவான சதுரப் படத்தைப் பதிவேற்றவும்.</p>
+            <p className="text-sm font-bold text-brand-green-dark">Organisation logo<span className="text-status-no-answer"> *</span></p>
+            <p className="text-sm font-medium text-neutral-700">A clear square image works best. PNG, JPG or WEBP, under 5 MB.</p>
             <div className="flex items-center gap-3 pt-1">
               <input ref={logoInputRef} id="collab-logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLogo} className="hidden" />
               <button
@@ -906,7 +906,7 @@ function InstitutionForm({ districts }) {
                 aria-invalid={Boolean(errors.logo)}
                 className="inline-flex min-h-tap items-center rounded-lg border border-brand-green/40 bg-white px-3 text-xs font-bold text-brand-green hover:bg-brand-green-tint"
               >
-                {logo ? 'Change logo / சின்னத்தை மாற்றவும்' : 'Upload logo / சின்னத்தைப் பதிவேற்றவும்'}
+                {logo ? 'Change logo' : 'Upload logo'}
               </button>
               {logo && (
                 <button
@@ -926,9 +926,9 @@ function InstitutionForm({ districts }) {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-          {field('organisation_name', 'Organisation name / அமைப்பின் பெயர்', { wide: true, maxLength: 150 }, true)}
-          {select('category', 'Type of organisation / அமைப்பின் வகை', ORG_TYPES, true)}
-          {select('starting_year', 'Starting year / தொடங்கிய ஆண்டு', startingYears, true, { placeholder: 'Select starting year… / தேர்ந்தெடுக்கவும்' })}
+          {field('organisation_name', 'Organisation name', { wide: true, maxLength: 150 }, true)}
+          {select('category', 'Type of organisation', ORG_TYPES, true)}
+          {select('starting_year', 'Starting year', startingYears, true, { placeholder: 'Select starting year…' })}
           {yearsRunning !== null && (
             <div className="sm:col-span-2 rounded-xl border border-neutral-300 bg-neutral-50 px-4 py-2.5">
               <p className="text-sm font-bold text-neutral-950">
@@ -939,10 +939,10 @@ function InstitutionForm({ districts }) {
 
           <div className="sm:col-span-2">
             <span className="mb-1.5 block text-sm font-semibold text-neutral-ink">
-              Is your organisation registered? / உங்கள் அமைப்பு பதிவு செய்யப்பட்டுள்ளதா? <span className="text-status-no-answer">*</span>
+              Is your organisation registered? <span className="text-status-no-answer">*</span>
             </span>
             <div id="collab-is_registered" className="grid gap-3 sm:grid-cols-2">
-              {[['yes', 'Registered / பதிவு செய்யப்பட்டது'], ['no', 'Not Registered / பதிவு செய்யப்படவில்லை']].map(([val, text]) => (
+              {[['yes', 'Registered'], ['no', 'Not Registered']].map(([val, text]) => (
                 <label key={val} className="flex min-h-tap cursor-pointer items-center gap-2.5 rounded-lg border border-neutral-muted/40 px-3.5 py-2 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
                   <input
                     type="radio"
@@ -960,12 +960,12 @@ function InstitutionForm({ districts }) {
             {errorText('is_registered')}
           </div>
 
-          {form.is_registered === 'yes' && field('reg_number', 'Registration number / பதிவு எண்', { wide: true, maxLength: 50, placeholder: 'e.g. REG/TN/2010/4455' }, true)}
+          {form.is_registered === 'yes' && field('reg_number', 'Registration number', { wide: true, maxLength: 50, placeholder: 'e.g. REG/TN/2010/4455' }, true)}
 
-          {field('org_email', 'Organisation email / அமைப்பின் மின்னஞ்சல்', { type: 'email', autoComplete: 'off', placeholder: 'office@organisation.org', hint: 'This is also your sign-in email. It cannot be changed later. / உள்நுழைவுக்கான இந்த மின்னஞ்சலைப் பின்னர் மாற்ற முடியாது.' }, true)}
+          {field('org_email', 'Organisation email', { type: 'email', autoComplete: 'off', placeholder: 'office@organisation.org', hint: 'This is also your sign-in email. It cannot be changed later.' }, true)}
 
           <div className="min-w-0">
-            {label('org_phone', 'Organisation phone / அமைப்பின் தொலைபேசி', true)}
+            {label('org_phone', 'Organisation phone', true)}
             <PhoneInput
               id="collab-org_phone"
               value={form.org_phone}
@@ -977,8 +977,8 @@ function InstitutionForm({ districts }) {
             {errorText('org_phone')}
           </div>
 
-          {field('website', 'Website / இணையதளம்', { type: 'url', placeholder: 'https://organisation.org', wide: true })}
-          {field('volunteer_strength', 'People who could take part / பங்கேற்கக்கூடியவர்களின் எண்ணிக்கை', {
+          {field('website', 'Website', { type: 'url', placeholder: 'https://organisation.org', wide: true })}
+          {field('volunteer_strength', 'People who could take part', {
             type: 'text',
             inputMode: 'numeric',
             wide: true,
@@ -991,7 +991,7 @@ function InstitutionForm({ districts }) {
 
       <section className={section}>
         <div>
-          <h2 className={heading}>Authority Person Details / அதிகாரம் பெற்றவரின் விவரங்கள்</h2>
+          <h2 className={heading}>Authority Person Details</h2>
           <p className="text-sm font-medium text-neutral-700 mt-0.5">
             Chairperson, Trustee, President, Secretary, Principal, CSR Head, or any authorised signatory of your organisation.
           </p>
@@ -1006,10 +1006,10 @@ function InstitutionForm({ districts }) {
                 entry: person,
                 onUpdate: (k, v) => updateAuthority(idx, k, v),
                 onRemove: idx > 0 ? () => removeAuthority(idx) : null,
-                designationLabel: 'Position / Designation / பொறுப்பு / பதவி',
+                designationLabel: 'Position / Designation',
                 designationPlaceholder: 'e.g. Chairperson, Trustee, Principal, CSR Head',
-                phoneLabel: 'Phone Number / தொலைபேசி எண்',
-                emailLabel: 'Email ID / மின்னஞ்சல் முகவரி',
+                phoneLabel: 'Phone Number',
+                emailLabel: 'Email ID',
                 title: idx > 0 ? `Additional Authority Person / Trustee #${idx + 1}` : null
               })}
             </div>
@@ -1023,7 +1023,7 @@ function InstitutionForm({ districts }) {
               onClick={() => setAuthorityPersons(prev => [...prev, EMPTY_CONTACT_ENTRY()])}
               className="inline-flex min-h-tap items-center rounded-lg border border-brand-green/40 bg-white px-3.5 py-2 text-xs font-bold text-brand-green hover:bg-brand-green-tint"
             >
-              + Add another Authority Person / Trustee / மற்றொரு பொறுப்பாளரைச் சேர்க்கவும்
+              + Add another Authority Person / Trustee
             </button>
           </div>
         )}
@@ -1031,7 +1031,7 @@ function InstitutionForm({ districts }) {
 
       <section className={section}>
         <div>
-          <h2 className={heading}>Point of Contact / தொடர்பு நபர்</h2>
+          <h2 className={heading}>Point of Contact</h2>
           <p className="text-sm font-medium text-neutral-700 mt-0.5">
             Day-to-day coordinator or nodal person for TNV events and verification calls. Can be the same person as the Authority Person if they handle coordination too.
           </p>
@@ -1044,7 +1044,7 @@ function InstitutionForm({ districts }) {
             onChange={e => setSameAsAuthority(e.target.checked)}
             className="h-4 w-4 accent-brand-green"
           />
-          <span>Same as Authority Person / அதிகாரம் பெற்றவரே தொடர்பு நபர்</span>
+          <span>Same as Authority Person</span>
         </label>
 
         <div className="space-y-4">
@@ -1056,10 +1056,10 @@ function InstitutionForm({ districts }) {
                 entry: poc,
                 onUpdate: (k, v) => updatePoc(idx, k, v),
                 onRemove: idx > 0 ? () => removePoc(idx) : null,
-                designationLabel: 'Designation / பதவி',
+                designationLabel: 'Designation',
                 designationPlaceholder: idx === 0 ? 'e.g. Coordinator, Secretary' : 'e.g. Nodal Officer, Faculty Advisor',
-                phoneLabel: 'Mobile Number / கைபேசி எண்',
-                emailLabel: 'Email / மின்னஞ்சல்',
+                phoneLabel: 'Mobile Number',
+                emailLabel: 'Email',
                 disabled: idx === 0 && sameAsAuthority,
                 title: idx > 0 ? `Nodal Person / Secondary Contact #${idx + 1}` : null
               })}
@@ -1074,7 +1074,7 @@ function InstitutionForm({ districts }) {
               onClick={() => setPocs(prev => [...prev, EMPTY_CONTACT_ENTRY()])}
               className="inline-flex min-h-tap items-center rounded-lg border border-brand-green/40 bg-white px-3.5 py-2 text-xs font-bold text-brand-green hover:bg-brand-green-tint"
             >
-              + Add Nodal Person / Secondary Contact / கூடுதல் தொடர்பு நபரைச் சேர்க்கவும்
+              + Add Nodal Person / Secondary Contact
             </button>
           </div>
         )}
@@ -1089,30 +1089,30 @@ function InstitutionForm({ districts }) {
 
       <section className={section}>
         <div>
-          <h2 className={heading}>Location / இடம்</h2>
+          <h2 className={heading}>Location</h2>
           <p className="text-sm font-medium text-neutral-700 mt-0.5">
-            {inTN ? 'Location mapping for taluk and district coordination / வட்டம் மற்றும் மாவட்ட ஒருங்கிணைப்புக்கான விவரங்கள்' : 'Your address, and the Tamil Nadu district you would like to collaborate with'}
+            {inTN ? 'Location mapping for taluk and district coordination' : 'Your address, and the Tamil Nadu district you would like to collaborate with'}
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-          {select('country', 'Country / நாடு', COUNTRIES, true, { placeholder: 'Select country / நாடு தேர்ந்தெடுக்கவும்' })}
-          {form.country === 'Other' && field('custom_country', 'Specify Country / நாட்டைக் குறிப்பிடவும்', { placeholder: 'Type your country / நாட்டின் பெயரை உள்ளிடவும்' }, true)}
+          {select('country', 'Country', COUNTRIES, true, { placeholder: 'Select country' })}
+          {form.country === 'Other' && field('custom_country', 'Specify Country', { placeholder: 'Type your country' }, true)}
 
           {form.country === 'India' ? (
             <>
-              {select('state', 'State / Union Territory / மாநிலம் / ஒன்றியப் பகுதி', INDIAN_STATES, true, { placeholder: 'Select your state / தேர்ந்தெடுக்கவும்' })}
-              {!inTN && field('home_district', 'District / மாவட்டம்', { autoComplete: 'address-level2' }, true)}
+              {select('state', 'State / Union Territory', INDIAN_STATES, true, { placeholder: 'Select your state' })}
+              {!inTN && field('home_district', 'District', { autoComplete: 'address-level2' }, true)}
             </>
           ) : (
             <>
-              {select('nationality', 'Nationality / தேசியம்', NATIONALITIES, true, { placeholder: 'Select nationality / தேசியம் தேர்ந்தெடுக்கவும்' })}
-              {field('state', 'State / Province / Region / மாநிலம் / மாகாணம் / பகுதி', { placeholder: 'Type your state or province / மாநிலத்தை உள்ளிடவும்' })}
-              {field('home_district', 'District / County / மாவட்டம் / வட்டாரம்', { placeholder: 'Type your district or county / மாவட்டத்தை உள்ளிடவும்' })}
+              {select('nationality', 'Nationality', NATIONALITIES, true, { placeholder: 'Select nationality' })}
+              {field('state', 'State / Province / Region', { placeholder: 'Type your state or province' })}
+              {field('home_district', 'District / County', { placeholder: 'Type your district or county' })}
             </>
           )}
 
           <div className="min-w-0">
-            {label('district_id', inTN ? 'Volunteering District / தன்னார்வப் பணி செய்யும் மாவட்டம்' : 'Tamil Nadu volunteering district / தமிழ்நாட்டில் பணியாற்ற விரும்பும் மாவட்டம்', true)}
+            {label('district_id', inTN ? 'Volunteering District' : 'Tamil Nadu volunteering district', true)}
             <DistrictSelect
               id="collab-district_id"
               invalid={Boolean(errors.district_id)}
@@ -1124,30 +1124,30 @@ function InstitutionForm({ districts }) {
             {errorText('district_id')}
           </div>
 
-          {inChennai && select('zone', 'Chennai Corporation zone / சென்னை மாநகராட்சி மண்டலம்', CHENNAI_ZONES.map(z => ({ value: String(z.no), label: zoneLabel(z) })), true)}
-          {inChennai && select('ward', 'Ward / வார்டு', wards.map(w => ({ value: String(w), label: `Ward ${w}` })), true, { disabled: !form.zone, placeholder: form.zone ? 'Choose a ward… / தேர்ந்தெடுக்கவும்' : 'Choose a zone first / தேர்ந்தெடுக்கவும்' })}
+          {inChennai && select('zone', 'Chennai Corporation zone', CHENNAI_ZONES.map(z => ({ value: String(z.no), label: zoneLabel(z) })), true)}
+          {inChennai && select('ward', 'Ward', wards.map(w => ({ value: String(w), label: `Ward ${w}` })), true, { disabled: !form.zone, placeholder: form.zone ? 'Choose a ward…' : 'Choose a zone first' })}
 
           {inTN && (
             <>
-              {select('assembly_constituency', 'Assembly Constituency / சட்டமன்றத் தொகுதி', availableConstituencies, false, {
+              {select('assembly_constituency', 'Assembly Constituency', availableConstituencies, false, {
                 disabled: !form.district_id || availableConstituencies.length === 0,
-                placeholder: form.district_id ? 'Select Constituency / தேர்ந்தெடுக்கவும்' : 'Select a district first / முதலில் மாவட்டத்தைத் தேர்ந்தெடுக்கவும்'
+                placeholder: form.district_id ? 'Select Constituency' : 'Select a district first'
               })}
-              {field('panchayat', 'Area / Village / Locality / பகுதி / கிராமம் / ஊர்', { hint: AREA_LOCALITY_HELPER, maxLength: 120 })}
+              {field('panchayat', 'Area / Village / Locality', { hint: AREA_LOCALITY_HELPER, maxLength: 120 })}
             </>
           )}
 
-          {field('city', 'Town / City / ஊர் / நகரம்', { placeholder: 'Enter your town or city / ஊர் அல்லது நகரத்தை உள்ளிடவும்', autoComplete: 'address-level2', maxLength: 80 }, true)}
-          {field('pincode', abroad ? 'Postal Code / அஞ்சல் குறியீடு' : 'PIN Code / அஞ்சல் குறியீடு', {
+          {field('city', 'Town / City', { placeholder: 'Enter your town or city', autoComplete: 'address-level2', maxLength: 80 }, true)}
+          {field('pincode', abroad ? 'Postal Code' : 'PIN Code', {
             inputMode: abroad ? 'text' : 'numeric',
             maxLength: abroad ? 10 : 6,
             autoComplete: 'postal-code',
-            hint: abroad ? 'As used in your country.' : 'Exactly 6 digits (numbers only). / 6 இலக்கங்கள் மட்டும்.',
+            hint: abroad ? 'As used in your country.' : 'Exactly 6 digits (numbers only).',
             warning: pincodeWarning,
             transform: abroad ? undefined : (v => v.replace(/\D/g, '').slice(0, 6))
           }, true)}
           <div className="sm:col-span-2 min-w-0">
-            {label('address', 'Street Address / தெரு முகவரி', true)}
+            {label('address', 'Street Address', true)}
             <textarea
               id="collab-address"
               rows={2}
@@ -1158,7 +1158,7 @@ function InstitutionForm({ districts }) {
               aria-invalid={Boolean(errors.address)}
               aria-describedby={errors.address ? 'collab-address-error' : undefined}
               autoComplete="street-address"
-              placeholder="Door No., Street Name, Landmark / கதவு எண், தெரு, அடையாளம்"
+              placeholder="Door No., Street Name, Landmark"
               className={inputClass(errors.address)}
             />
             {errorText('address')}
@@ -1167,7 +1167,7 @@ function InstitutionForm({ districts }) {
       </section>
 
       <section className={section}>
-        <h2 className={heading}>Portfolio interests / பங்கேற்க விரும்பும் துறைகள்<span className="text-status-no-answer"> *</span></h2>
+        <h2 className={heading}>Portfolio interests<span className="text-status-no-answer"> *</span></h2>
         <div id="collab-interests" tabIndex={-1} className="grid gap-2 sm:grid-cols-2">
           {COLLAB_INTERESTS.map(interest => (
             <label key={interest} className="flex min-h-tap cursor-pointer items-start gap-2.5 rounded-xl border border-neutral-200 p-3 text-sm hover:border-brand-green">
@@ -1184,7 +1184,7 @@ function InstitutionForm({ districts }) {
         {errorText('interests')}
 
         <div>
-          {label('proposal', 'Proposed initiative / முன்மொழியப்படும் திட்டம்', true)}
+          {label('proposal', 'Proposed initiative', true)}
           <textarea
             id="collab-proposal"
             rows={5}
@@ -1194,7 +1194,7 @@ function InstitutionForm({ districts }) {
             onBlur={() => validateSingle('proposal')}
             aria-invalid={Boolean(errors.proposal)}
             aria-describedby={errors.proposal ? 'collab-proposal-error' : undefined}
-            placeholder="What would you like to do with Tamil Nadu Volunteers, where, and with how many people? / என்ன பணி, எங்கு, எத்தனை பேருடன் செய்ய விரும்புகிறீர்கள்?"
+            placeholder="What would you like to do with Tamil Nadu Volunteers, where, and with how many people?"
             className={inputClass(errors.proposal)}
           />
           {errorText('proposal')}
@@ -1218,7 +1218,7 @@ function InstitutionForm({ districts }) {
                   aria-invalid={Boolean(errors.participation_type)}
                   className="h-4 w-4 shrink-0 accent-brand-green"
                 />
-                <span className="block text-base font-bold text-brand-green-dark">Volunteer (Free) / தன்னார்வலர் (இலவசம்)</span>
+                <span className="block text-base font-bold text-brand-green-dark">Volunteer (Free)</span>
               </label>
 
               <label className="flex min-h-tap cursor-pointer items-center gap-3 rounded-xl border-2 border-neutral-200 bg-white p-4 transition-all hover:border-brand-green/60 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
@@ -1231,7 +1231,7 @@ function InstitutionForm({ districts }) {
                   aria-invalid={Boolean(errors.participation_type)}
                   className="h-4 w-4 shrink-0 accent-brand-green"
                 />
-                <span className="block text-base font-bold text-brand-green-dark">Membership (₹365 / year) / உறுப்பினர் கட்டணம் (ஆண்டுக்கு ₹365)</span>
+                <span className="block text-base font-bold text-brand-green-dark">Membership (₹365 / year)</span>
               </label>
             </div>
             {errorText('participation_type')}
@@ -1246,7 +1246,7 @@ function InstitutionForm({ districts }) {
             </h4>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className={`bg-white/75 p-3.5 rounded-lg border transition-all ${form.participation_type === 'volunteer' ? 'border-brand-green ring-1 ring-brand-green/30' : 'border-brand-green/10'}`}>
-                <p className="font-bold text-brand-green-dark mb-1">Volunteer — Free Event Participation / நிகழ்ச்சிகளில் இலவசமாகப் பங்கேற்கலாம்</p>
+                <p className="font-bold text-brand-green-dark mb-1">Volunteer — Free Event Participation</p>
                 <p className="text-neutral-700 leading-relaxed text-xs sm:text-sm">
                   Collaborate on local TNV events, awareness drives, medical camps, and community service initiatives at no registration cost. You go straight to your organisation portal after registering.
                 </p>
@@ -1264,12 +1264,12 @@ function InstitutionForm({ districts }) {
 
       <section className={section}>
         <div>
-          <h2 className={heading}>Sign-in details / உள்நுழைவு விவரங்கள்</h2>
+          <h2 className={heading}>Sign-in details</h2>
           <p className="text-xs text-neutral-muted mt-0.5">You'll sign in with the organisation email to follow your application and see the volunteers who join through your organisation.</p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="sm:col-span-2 min-w-0">
-            <p className="mb-1.5 block font-semibold text-neutral-ink" id="collab-signin-label">Sign-in email / உள்நுழைவு மின்னஞ்சல்</p>
+            <p className="mb-1.5 block font-semibold text-neutral-ink" id="collab-signin-label">Sign-in email</p>
             <div aria-labelledby="collab-signin-label" className="flex min-h-tap items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-neutral-700">
               <svg aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
               <span className="truncate">{sanitizeSingleLine(form.org_email).toLowerCase() || 'Same as the organisation email above'}</span>
@@ -1277,12 +1277,12 @@ function InstitutionForm({ districts }) {
             <p className="mt-1 text-xs text-neutral-muted">Fixed to the organisation email and cannot be changed.</p>
           </div>
           <div className="min-w-0">
-            {label('password', 'Password / கடவுச்சொல்', true)}
+            {label('password', 'Password', true)}
             <PasswordInput id="collab-password" value={form.password} onChange={e => set('password', e.target.value)} onBlur={() => validateSingle('password')} invalid={Boolean(errors.password)} autoComplete="new-password" />
             {errorText('password')}
           </div>
           <div className="min-w-0">
-            {label('confirm_password', 'Confirm password / கடவுச்சொல்லை உறுதிப்படுத்தவும்', true)}
+            {label('confirm_password', 'Confirm password', true)}
             <PasswordInput id="collab-confirm_password" value={form.confirm_password} onChange={e => set('confirm_password', e.target.value)} onBlur={() => validateSingle('confirm_password')} invalid={Boolean(errors.confirm_password)} autoComplete="new-password" />
             {errorText('confirm_password')}
           </div>
@@ -1299,7 +1299,7 @@ function InstitutionForm({ districts }) {
 
       <button type="submit" disabled={loading} className="btn-register min-h-tap w-full text-base font-semibold">
         {loading ? <Spinner className="mr-2 h-5 w-5" /> : null}
-        Submit Application / விண்ணப்பத்தைச் சமர்ப்பிக்கவும்
+        Submit Application
       </button>
     </form>
   );
@@ -1950,7 +1950,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             <span>Official Tamil Nadu Volunteers Portal</span>
           </span>
           <h1 className="text-2xl font-extrabold text-brand-green-dark sm:text-3xl lg:text-4xl font-display">
-            {adminMode ? 'Add Member' : regType === 'institution' ? 'Institution / NGO / Organization Registration / நிறுவனம் / தொண்டு அமைப்பு பதிவு' : isClub ? 'Register with a TNV Club / TNV மன்றத்தில் பதிவு செய்யவும்' : 'Register as Volunteer / தன்னார்வலராகப் பதிவு செய்யவும்'}
+            {adminMode ? 'Add Member' : regType === 'institution' ? 'Institution / NGO / Organization Registration' : isClub ? 'Register with a TNV Club' : 'Register as Volunteer'}
           </h1>
           <p className="mt-2 text-sm sm:text-base text-neutral-muted max-w-prose">
             {adminMode ? (
@@ -1978,7 +1978,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 }`}
             >
               <span className="text-base">👤</span>
-              <span>Volunteer / தன்னார்வலர்</span>
+              <span>Volunteer</span>
             </button>
             <button
               type="button"
@@ -1989,7 +1989,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 }`}
             >
               <span className="text-base">🏛️</span>
-              <span>Institution / NGO / Organization / நிறுவனம் / தொண்டு அமைப்பு</span>
+              <span>Institution / NGO / Organization</span>
             </button>
             <button
               type="button"
@@ -2000,7 +2000,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 }`}
             >
               <span className="text-base">🤝</span>
-              <span>TNV Clubs / TNV மன்றங்கள்</span>
+              <span>TNV Clubs</span>
             </button>
           </div>
         </div>
@@ -2021,8 +2021,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             {/* 1. PERSONAL INFORMATION */}
             <Section
               active={step === 0}
-              title="1. Personal Information / 1. தனிப்பட்ட தகவல்கள்"
-              subtitle="Basic details for volunteer verification and identity records / அடையாளச் சரிபார்ப்புக்கான அடிப்படை விவரங்கள்"
+              title="1. Personal Information"
+              subtitle="Basic details for volunteer verification and identity records"
             >
               {/* Volunteer ID Portrait Photo Upload */}
               <div className="sm:col-span-2 flex flex-col sm:flex-row items-start sm:items-center gap-5 p-4 rounded-xl border border-brand-green-tint/80 bg-neutral-bg/60">
@@ -2034,14 +2034,14 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       <svg className="w-7 h-7 mx-auto mb-1 text-emerald-500/70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                       </svg>
-                      <span className="text-[0.625rem] block leading-tight font-medium text-neutral-500">Portrait Photo / முகப் படம்</span>
+                      <span className="text-[0.625rem] block leading-tight font-medium text-neutral-500">Portrait Photo</span>
                     </div>
                   )}
                 </div>
                 <div className="space-y-1.5 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-sm font-bold text-brand-green-dark">Volunteer ID Portrait Photo / அடையாள அட்டைக்கான புகைப்படம்</label>
-                    <span className="text-[0.6875rem] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">For Official ID Card / அதிகாரப்பூர்வ அடையாள அட்டைக்கு</span>
+                    <label className="text-sm font-bold text-brand-green-dark">Volunteer ID Portrait Photo</label>
+                    <span className="text-[0.6875rem] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">For Official ID Card</span>
                     <AboutTip text={FIELD_ABOUT.photo_path} label="the portrait photo" />
                   </div>
                   <p className="text-sm font-medium text-neutral-700">
@@ -2063,7 +2063,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                       </svg>
-                      {photoPreview ? 'Change Photo / படத்தை மாற்றவும்' : 'Upload Portrait Photo / புகைப்படத்தைப் பதிவேற்றவும்'}
+                      {photoPreview ? 'Change Photo' : 'Upload Portrait Photo'}
                     </label>
                     {photoPreview && (
                       <>
@@ -2098,7 +2098,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 }}
               />
 
-              <FormField id="full_name" label="Full Name * / முழுப் பெயர்" error={errors.full_name?.message} className="sm:col-span-2">
+              <FormField id="full_name" label="Full Name *" error={errors.full_name?.message} className="sm:col-span-2">
                 {a => (
                   <input
                     {...a}
@@ -2112,8 +2112,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               <FormField
                 id="phone"
-                label={abroad ? 'Mobile Number with country code * / நாட்டுக் குறியீட்டுடன் கைபேசி எண்' : 'Mobile Number * / கைபேசி எண்'}
-                hint={abroad ? 'Start with + and the country code, for example +971501234567. We will call or WhatsApp this number. / நாட்டுக் குறியீட்டுடன் எண்ணை உள்ளிடவும். அழைப்பு அல்லது வாட்ஸ்அப் மூலம் தொடர்புகொள்வோம்.' : '10 digits starting with 6, 7, 8 or 9. We will call this number for screening. / 6, 7, 8 அல்லது 9 இல் தொடங்கும் 10 இலக்க எண் தேவை. நேர்காணலுக்கு இந்த எண்ணில் அழைப்போம்.'}
+                label={abroad ? 'Mobile Number with country code *' : 'Mobile Number *'}
+                hint={abroad ? 'Start with + and the country code, for example +971501234567. We will call or WhatsApp this number.' : '10 digits starting with 6, 7, 8 or 9. We will call this number for screening.'}
                 error={errors.phone?.message}
               >
                 {a => {
@@ -2125,7 +2125,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       inputMode={abroad ? 'tel' : 'numeric'}
                       // In India the number is cleaned as it is typed, so "+91 …" is not cut short.
                       maxLength={abroad ? 16 : undefined}
-                      placeholder={abroad ? '+971 50 123 4567' : '10-digit mobile number / 10 இலக்கக் கைபேசி எண்'}
+                      placeholder={abroad ? '+971 50 123 4567' : '10-digit mobile number'}
                       autoComplete={abroad ? 'tel' : 'tel-national'}
                       className={inputClass(errors.phone)}
                       {...phoneField}
@@ -2140,8 +2140,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               <FormField
                 id="email"
-                label="Email Address * / மின்னஞ்சல் முகவரி"
-                hint="You'll sign in with this email. Your membership ID and receipts are sent here too. / உள்நுழைவுக்கான இந்த மின்னஞ்சலுக்கு உறுப்பினர் எண்ணும் ரசீதுகளும் அனுப்பப்படும்."
+                label="Email Address *"
+                hint="You'll sign in with this email. Your membership ID and receipts are sent here too."
                 error={errors.email?.message}
                 status={statusText('email')}
               >
@@ -2159,7 +2159,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* Date of Birth with live age */}
               <FormField
                 id="dob"
-                label="Date of Birth / பிறந்த தேதி"
+                label="Date of Birth"
                 hint={
                   isVolunteer
                     ? (calculatedAge === null ? 'Volunteers must be 18 years or older.' : undefined)
@@ -2193,10 +2193,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
 
               {/* Blood Group - MANDATORY */}
-              <FormField id="blood_group" label="Blood Group * / இரத்த வகை" hint="Used for district emergency blood donor network. / அவசர இரத்த தானத்திற்குப் பயன்படும்." error={errors.blood_group?.message}>
+              <FormField id="blood_group" label="Blood Group *" hint="Used for district emergency blood donor network." error={errors.blood_group?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.blood_group)} {...register('blood_group')}>
-                    <option value="">Select Blood Group / இரத்த வகை தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select Blood Group</option>
                     {options.blood_groups.map(bg => (
                       <option key={bg} value={bg}>{bg}</option>
                     ))}
@@ -2205,10 +2205,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
 
               {/* Gender */}
-              <FormField id="gender" label="Gender / பாலினம்" error={errors.gender?.message}>
+              <FormField id="gender" label="Gender" error={errors.gender?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.gender)} {...register('gender')}>
-                    <option value="">Select gender / பாலினம் தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select gender</option>
                     {options.genders.map(g => (
                       <option key={g} value={g}>{g}</option>
                     ))}
@@ -2217,10 +2217,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
 
               {/* Marital Status */}
-              <FormField id="marital_status" label="Marital Status / திருமண நிலை" error={errors.marital_status?.message}>
+              <FormField id="marital_status" label="Marital Status" error={errors.marital_status?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.marital_status)} {...register('marital_status')}>
-                    <option value="">Select marital status / திருமண நிலை தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select marital status</option>
                     {options.marital_statuses.map(m => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -2232,8 +2232,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {abroad ? (
                 <FormField
                   id="passport_number"
-                  label="Passport Number * / கடவுச்சீட்டு எண்"
-                  hint="Stored encrypted. Only the last 4 characters are shown to the admin team. / குறியாக்கிச் சேமிக்கப்படும். நிர்வாகிகளுக்குக் கடைசி 4 எழுத்துகள் மட்டுமே தெரியும்."
+                  label="Passport Number *"
+                  hint="Stored encrypted. Only the last 4 characters are shown to the admin team."
                   error={errors.passport_number?.message}
                   className="sm:col-span-2"
                 >
@@ -2243,7 +2243,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       invalid={!!errors.passport_number}
                       autoComplete="off"
                       maxLength={12}
-                      placeholder="Passport number / கடவுச்சீட்டு எண்"
+                      placeholder="Passport number"
                       {...register('passport_number', {
                         onChange: e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); }
                       })}
@@ -2253,8 +2253,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               ) : (
                 <FormField
                   id="aadhaarNumber"
-                  label="Aadhaar Card Number * / ஆதார் அட்டை எண்"
-                  hint="Stored strictly encrypted under AES-256. Masked from all public views. / குறியாக்கிச் சேமிக்கப்படும். பொதுவில் மறைக்கப்படும்."
+                  label="Aadhaar Card Number *"
+                  hint="Stored strictly encrypted under AES-256. Masked from all public views."
                   error={errors.aadhaarNumber?.message}
                   className="sm:col-span-2"
                 >
@@ -2265,7 +2265,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       inputMode="numeric"
                       autoComplete="off"
                       maxLength={12}
-                      placeholder="12-digit Aadhaar card number / 12 இலக்க ஆதார் எண்"
+                      placeholder="12-digit Aadhaar card number"
                       {...register('aadhaarNumber', {
                         onChange: e => {
                           const clean = e.target.value.replace(/\D/g, '').slice(0, 12);
@@ -2294,9 +2294,9 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     aria-describedby={errors.id_consent ? 'id_consent-error' : undefined}
                     {...register('id_consent')}
                   />
-                  <span>தன்னார்வலராக எனது அடையாளத்தைச் சரிபார்க்க மட்டும், எனது அடையாள எண்ணைக் குறியாக்கம் செய்து சேமிக்கத் தமிழ்நாடு தன்னார்வலர்களுக்கு ஒப்புதல் அளிக்கிறேன். இது யாருடனும் பகிரப்படாது. நிர்வாகிகளுக்குக் கடைசி நான்கு எழுத்துகள் மட்டுமே காட்டப்படும். இதை நீக்கக் கோரலாம்.<br/>I agree that Tamil Nadu Volunteers may store my ID number, encrypted, only to verify my identity as a volunteer. It is not shared with anyone, only the last 4 characters are shown to admins, and I can ask for it to be deleted.</span>
+                  <span>I agree that Tamil Nadu Volunteers may store my ID number, encrypted, only to verify my identity as a volunteer. It is not shared with anyone, only the last 4 characters are shown to admins, and I can ask for it to be deleted.</span>
                 </label>
-                {errors.id_consent && <p id="id_consent-error" role="alert" className="mt-1.5 text-sm font-medium text-status-no-answer">{errors.id_consent.message} / அடையாளச் சரிபார்ப்புக்கு ஒப்புதல் தேவை.</p>}
+                {errors.id_consent && <p id="id_consent-error" role="alert" className="mt-1.5 text-sm font-medium text-status-no-answer">{errors.id_consent.message}</p>}
               </div>
 
             </Section>
@@ -2304,14 +2304,14 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             {/* 3. AFFILIATION & OCCUPATION */}
             <Section
               active={step === 2}
-              title="3. Affiliation & Occupation / 3. சார்பு மற்றும் தொழில்"
-              subtitle="Your institutional background and professional status / கல்வி மற்றும் தொழில் விவரங்கள்"
+              title="3. Affiliation & Occupation"
+              subtitle="Your institutional background and professional status"
             >
               {/* Affiliation Dropdown (Trust excluded for Volunteer registration) */}
-              <FormField id="affiliation" label="Affiliation / Category * / சார்பு / வகை" error={errors.affiliation?.message}>
+              <FormField id="affiliation" label="Affiliation / Category *" error={errors.affiliation?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.affiliation)} {...register('affiliation')}>
-                    <option value="">Select affiliation / சார்பு தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select affiliation</option>
                     {(isVolunteer ? options.affiliations.filter(aff => aff !== 'Trust') : options.affiliations).map(aff => (
                       <option key={aff} value={aff}>{aff}</option>
                     ))}
@@ -2322,7 +2322,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {isVolunteer ? (
                 <>
                   {/* Occupation / Field in place of Work / Study Status (searchable + custom typing) */}
-                  <FormField id="occupation" label="Occupation / Field * / தொழில் / துறை" error={errors.occupation?.message}>
+                  <FormField id="occupation" label="Occupation / Field *" error={errors.occupation?.message}>
                     {a => (
                       <>
                         <input type="hidden" {...register('occupation')} />
@@ -2331,7 +2331,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                           describedBy={a['aria-describedby']}
                           options={options.occupations.filter(occ => occ !== 'Student')}
                           value={watchedOccupation}
-                          placeholder="Select or type occupation / field / தேர்ந்தெடுக்கவும்"
+                          placeholder="Select or type occupation / field"
                           invalid={Boolean(errors.occupation)}
                           onChange={val => setValue('occupation', val, { shouldValidate: Boolean(errors.occupation), shouldDirty: true })}
                         />
@@ -2343,7 +2343,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {watchedAffiliation && watchedAffiliation !== 'Individual' && (
                     <FormField
                       id="organization_name"
-                      label="Organization / College Name * / அமைப்பு / கல்லூரியின் பெயர்"
+                      label="Organization / College Name *"
                       hint={watchedNgoId
                         ? 'Linked: your profile will show under this organisation and locality area was filled automatically.'
                         : 'Pick your organisation from the list if it is registered with TNV, or type its name.'}
@@ -2374,7 +2374,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
                   {/* Category 1: School Student */}
                   {isSchoolStudent && (
-                    <FormField id="study_standard" label="Standard Studying * / படிக்கும் வகுப்பு" error={errors.study_standard?.message}>
+                    <FormField id="study_standard" label="Standard Studying *" error={errors.study_standard?.message}>
                       {a => (
                         <>
                           <input type="hidden" {...register('study_standard')} />
@@ -2383,7 +2383,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                             describedBy={a['aria-describedby']}
                             options={SCHOOL_STANDARDS}
                             value={watch('study_standard') || ''}
-                            placeholder="Select or type standard (e.g. 10th Standard) / தேர்ந்தெடுக்கவும்"
+                            placeholder="Select or type standard (e.g. 10th Standard)"
                             invalid={Boolean(errors.study_standard)}
                             onChange={val => setValue('study_standard', val, { shouldValidate: Boolean(errors.study_standard), shouldDirty: true })}
                           />
@@ -2395,7 +2395,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {/* Category 2: College Student */}
                   {isCollegeStudent && (
                     <>
-                      <FormField id="degree" label="Degree * / பட்டம்" error={errors.degree?.message}>
+                      <FormField id="degree" label="Degree *" error={errors.degree?.message}>
                         {a => (
                           <>
                             <input type="hidden" {...register('degree')} />
@@ -2404,7 +2404,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                               describedBy={a['aria-describedby']}
                               options={DEGREE_OPTIONS}
                               value={watch('degree') || ''}
-                              placeholder="Select or type degree (e.g. B.E., B.Sc.) / தேர்ந்தெடுக்கவும்"
+                              placeholder="Select or type degree (e.g. B.E., B.Sc.)"
                               invalid={Boolean(errors.degree)}
                               onChange={val => setValue('degree', val, { shouldValidate: Boolean(errors.degree), shouldDirty: true })}
                             />
@@ -2412,10 +2412,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                         )}
                       </FormField>
 
-                      <FormField id="year_of_study" label="Year of Study * / படிக்கும் ஆண்டு" error={errors.year_of_study?.message}>
+                      <FormField id="year_of_study" label="Year of Study *" error={errors.year_of_study?.message}>
                         {a => (
                           <select {...a} className={inputClass(errors.year_of_study)} {...register('year_of_study')}>
-                            <option value="">Select year of study / படிக்கும் ஆண்டு தேர்ந்தெடுக்கவும்</option>
+                            <option value="">Select year of study</option>
                             {YEAR_OF_STUDY_OPTIONS.map(yr => (
                               <option key={yr} value={yr}>{yr}</option>
                             ))}
@@ -2423,12 +2423,12 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                         )}
                       </FormField>
 
-                      <FormField id="subject" label="Subject * / பாடம்" error={errors.subject?.message}>
+                      <FormField id="subject" label="Subject *" error={errors.subject?.message}>
                         {a => (
                           <input
                             {...a}
                             type="text"
-                            placeholder="Type your subject / major / பாடத்தை உள்ளிடவும்"
+                            placeholder="Type your subject / major"
                             className={inputClass(errors.subject)}
                             {...register('subject')}
                           />
@@ -2440,19 +2440,19 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {/* Category 3: Working / Other options */}
                   {isWorkingOrOther && (
                     <>
-                      <FormField id="employer_name" label="Company / Workplace Name / நிறுவனம் / பணியிடத்தின் பெயர்" error={errors.employer_name?.message}>
+                      <FormField id="employer_name" label="Company / Workplace Name" error={errors.employer_name?.message}>
                         {a => (
                           <input
                             {...a}
                             type="text"
-                            placeholder="Enter company or workplace name / பணியிடத்தின் பெயரை உள்ளிடவும்"
+                            placeholder="Enter company or workplace name"
                             className={inputClass(errors.employer_name)}
                             {...register('employer_name')}
                           />
                         )}
                       </FormField>
 
-                      <FormField id="qualification" label="Qualification * / கல்வித் தகுதி" error={errors.qualification?.message}>
+                      <FormField id="qualification" label="Qualification *" error={errors.qualification?.message}>
                         {a => (
                           <input
                             {...a}
@@ -2469,7 +2469,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {/* Work / College / Locality Area */}
                   <FormField
                     id="company_area"
-                    label="Work / College / Locality Area * / பணியிடம் / கல்லூரி / பகுதி"
+                    label="Work / College / Locality Area *"
                     hint="Neighbourhood or area of your workplace, college or home (auto-filled with full organisation location when you pick a registered organisation)."
                     error={errors.company_area?.message}
                     className="sm:col-span-2"
@@ -2487,10 +2487,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               ) : (
                 <>
                   {/* TNV Club: original Work / Study Status flow */}
-                  <FormField id="work_study_status" label="Work / Study Status * / வேலை / கல்வி நிலை" error={errors.work_study_status?.message}>
+                  <FormField id="work_study_status" label="Work / Study Status *" error={errors.work_study_status?.message}>
                     {a => (
                       <select {...a} className={inputClass(errors.work_study_status)} {...register('work_study_status')}>
-                        <option value="">Select work / study status / வேலை / கல்வி நிலை தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select work / study status</option>
                         {options.work_study_statuses.map(wss => (
                           <option key={wss} value={wss}>{wss}</option>
                         ))}
@@ -2501,7 +2501,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {watchedAffiliation && watchedAffiliation !== 'Individual' && (
                     <FormField
                       id="organization_name"
-                      label="Organization / Trust / College Name * / அமைப்பு / அறக்கட்டளை / கல்லூரியின் பெயர்"
+                      label="Organization / Trust / College Name *"
                       hint={watchedNgoId
                         ? 'Linked: your profile will show under this organisation.'
                         : 'Pick your organisation from the list if it is registered with TNV, or type its name.'}
@@ -2530,7 +2530,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {!hideStudentEmployerField && (
                     <FormField
                       id="employer_name"
-                      label={watchedWorkStatus === 'Student' ? 'College / University Name / கல்லூரி / பல்கலைக்கழகத்தின் பெயர்' : 'Company / Workplace Name / நிறுவனம் / பணியிடத்தின் பெயர்'}
+                      label={watchedWorkStatus === 'Student' ? 'College / University Name' : 'Company / Workplace Name'}
                       error={errors.employer_name?.message}
                     >
                       {a => (
@@ -2546,8 +2546,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
                   <FormField
                     id="company_area"
-                    label="Work / College / Locality Area * / பணியிடம் / கல்லூரி / பகுதி"
-                    hint="Neighbourhood or area of your workplace, college or home. / பணியிடம், கல்லூரி அல்லது வீடு அமைந்துள்ள பகுதி."
+                    label="Work / College / Locality Area *"
+                    hint="Neighbourhood or area of your workplace, college or home."
                     error={errors.company_area?.message}
                   >
                     {a => (
@@ -2560,10 +2560,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     )}
                   </FormField>
 
-                  <FormField id="occupation" label="Occupation / Field / தொழில் / துறை" error={errors.occupation?.message}>
+                  <FormField id="occupation" label="Occupation / Field" error={errors.occupation?.message}>
                     {a => (
                       <select {...a} className={inputClass(errors.occupation)} {...register('occupation')}>
-                        <option value="">Select occupation / தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select occupation</option>
                         {options.occupations.map(occ => (
                           <option key={occ} value={occ}>{occ}</option>
                         ))}
@@ -2577,26 +2577,26 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             {/* 2. WHERE YOU LIVE */}
             <Section
               active={step === 1}
-              title="2. Where You Live / 2. வசிப்பிடம்"
-              subtitle={inTN ? 'Location mapping for taluk and district coordination / வட்டம் மற்றும் மாவட்ட ஒருங்கிணைப்புக்கான விவரங்கள்' : 'Your address, and the Tamil Nadu district you would like to volunteer with'}
+              title="2. Where You Live"
+              subtitle={inTN ? 'Location mapping for taluk and district coordination' : 'Your address, and the Tamil Nadu district you would like to volunteer with'}
             >
               {/* Progressive: Country first */}
-              <FormField id="country" label="Country * / நாடு" error={errors.country?.message}>
+              <FormField id="country" label="Country *" error={errors.country?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.country)} {...register('country')}>
-                    <option value="">Select country / நாடு தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select country</option>
                     {COUNTRIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 )}
               </FormField>
 
               {watchedCountry === 'Other' && (
-                <FormField id="custom_country" label="Specify Country * / நாட்டைக் குறிப்பிடவும்" error={errors.custom_country?.message}>
+                <FormField id="custom_country" label="Specify Country *" error={errors.custom_country?.message}>
                   {a => (
                     <input
                       {...a}
                       type="text"
-                      placeholder="Type your country / நாட்டின் பெயரை உள்ளிடவும்"
+                      placeholder="Type your country"
                       className={inputClass(errors.custom_country)}
                       {...register('custom_country')}
                     />
@@ -2606,36 +2606,36 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               {watchedCountry === 'India' ? (
                 <>
-                  <FormField id="state" label="State / Union Territory * / மாநிலம் / ஒன்றியப் பகுதி" error={errors.state?.message}>
+                  <FormField id="state" label="State / Union Territory *" error={errors.state?.message}>
                     {a => (
                       <select {...a} className={inputClass(errors.state)} {...register('state')}>
-                        <option value="">Select your state / தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select your state</option>
                         {INDIAN_STATES.map(st => <option key={st} value={st}>{st}</option>)}
                       </select>
                     )}
                   </FormField>
 
                   {!inTN && (
-                    <FormField id="home_district" label="District * / மாவட்டம்" error={errors.home_district?.message}>
+                    <FormField id="home_district" label="District *" error={errors.home_district?.message}>
                       {a => <input {...a} type="text" autoComplete="address-level2" className={inputClass(errors.home_district)} {...register('home_district')} />}
                     </FormField>
                   )}
                 </>
               ) : (
                 <>
-                  <FormField id="nationality" label="Nationality * / தேசியம்" hint="Choose Indian if you are an Indian citizen living abroad. / தேர்ந்தெடுக்கவும்" error={errors.nationality?.message}>
+                  <FormField id="nationality" label="Nationality *" hint="Choose Indian if you are an Indian citizen living abroad." error={errors.nationality?.message}>
                     {a => (
                       <select {...a} className={inputClass(errors.nationality)} {...register('nationality')}>
-                        <option value="">Select nationality / தேசியம் தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select nationality</option>
                         {NATIONALITIES.map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     )}
                   </FormField>
-                  <FormField id="state" label="State / Province / Region / மாநிலம் / மாகாணம் / பகுதி" error={errors.state?.message}>
-                    {a => <input {...a} type="text" autoComplete="address-level1" placeholder="Type your state or province / மாநிலத்தை உள்ளிடவும்" className={inputClass(errors.state)} {...register('state')} />}
+                  <FormField id="state" label="State / Province / Region" error={errors.state?.message}>
+                    {a => <input {...a} type="text" autoComplete="address-level1" placeholder="Type your state or province" className={inputClass(errors.state)} {...register('state')} />}
                   </FormField>
-                  <FormField id="home_district" label="District / County / மாவட்டம் / வட்டாரம்" error={errors.home_district?.message}>
-                    {a => <input {...a} type="text" autoComplete="address-level2" placeholder="Type your district or county / மாவட்டத்தை உள்ளிடவும்" className={inputClass(errors.home_district)} {...register('home_district')} />}
+                  <FormField id="home_district" label="District / County" error={errors.home_district?.message}>
+                    {a => <input {...a} type="text" autoComplete="address-level2" placeholder="Type your district or county" className={inputClass(errors.home_district)} {...register('home_district')} />}
                   </FormField>
                 </>
               )}
@@ -2643,7 +2643,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* Primary district: where the volunteer plans to participate */}
               <FormField
                 id="district_id"
-                label="Volunteering District * / தன்னார்வப் பணி செய்யும் மாவட்டம்"
+                label="Volunteering District *"
                 hint="Where you plan to volunteer — determines your profile district and district volunteer WhatsApp chapter."
                 error={errors.district_id?.message}
               >
@@ -2658,12 +2658,12 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     className="h-4 w-4 shrink-0 accent-brand-green"
                     {...register('native_same_as_volunteering')}
                   />
-                  <span>My native district is the same as my volunteering district / என் சொந்த மாவட்டத்திலேயே பணியாற்றுகிறேன்</span>
+                  <span>My native district is the same as my volunteering district</span>
                 </label>
 
                 {watchedNativeSame === false && (
                   <div className="grid gap-4 sm:grid-cols-2 pt-1 [&>*]:min-w-0">
-                    <FormField id="native_state" label="Native State / UT / சொந்த மாநிலம் / ஒன்றியப் பகுதி" error={errors.native_state?.message}>
+                    <FormField id="native_state" label="Native State / UT" error={errors.native_state?.message}>
                       {a => (
                         <select {...a} className={inputClass(errors.native_state)} {...register('native_state')}>
                           <option value="">Same state / Select state (optional)</option>
@@ -2672,10 +2672,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       )}
                     </FormField>
 
-                    <FormField id="native_district" label="Native District / சொந்த மாவட்டம்" hint="Optional — select or enter your home district." error={errors.native_district?.message}>
+                    <FormField id="native_district" label="Native District" hint="Optional — select or enter your home district." error={errors.native_district?.message}>
                       {a => (!watchedNativeState || watchedNativeState === 'Tamil Nadu') ? (
                         <select {...a} className={inputClass(errors.native_district)} {...register('native_district')}>
-                          <option value="">Select native district (optional) / தேர்ந்தெடுக்கவும்</option>
+                          <option value="">Select native district (optional)</option>
                           {TN_DISTRICT_NAMES.map(name => (
                             <option key={name} value={name}>{name}</option>
                           ))}
@@ -2685,7 +2685,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                           {...a}
                           type="text"
                           maxLength={120}
-                          placeholder="Enter your native district / சொந்த மாவட்டத்தை உள்ளிடவும்"
+                          placeholder="Enter your native district"
                           className={inputClass(errors.native_district)}
                           {...register('native_district')}
                         />
@@ -2698,10 +2698,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* Chennai only: Greater Chennai Corporation zone and ward */}
               {inChennai && (
                 <>
-                  <FormField id="zone" label="Chennai Corporation Zone * / சென்னை மாநகராட்சி மண்டலம்" error={errors.zone?.message}>
+                  <FormField id="zone" label="Chennai Corporation Zone *" error={errors.zone?.message}>
                     {a => (
                       <select {...a} className={inputClass(errors.zone)} {...register('zone')}>
-                        <option value="">Select zone / தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select zone</option>
                         {CHENNAI_ZONES.map(z => (
                           <option key={z.no} value={String(z.no)}>{zoneLabel(z)}</option>
                         ))}
@@ -2711,13 +2711,13 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
                   <FormField
                     id="ward"
-                    label="Ward * / வார்டு"
-                    hint={watchedZone ? `${chennaiWards.length} wards in this zone` : 'Select a zone first / முதலில் மண்டலத்தைத் தேர்ந்தெடுக்கவும்'}
+                    label="Ward *"
+                    hint={watchedZone ? `${chennaiWards.length} wards in this zone` : 'Select a zone first'}
                     error={errors.ward?.message}
                   >
                     {a => (
                       <select {...a} className={inputClass(errors.ward)} disabled={!watchedZone} {...register('ward')}>
-                        <option value="">Select ward / வார்டு தேர்ந்தெடுக்கவும்</option>
+                        <option value="">Select ward</option>
                         {chennaiWards.map(w => (
                           <option key={w} value={String(w)}>Ward {w}</option>
                         ))}
@@ -2731,8 +2731,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {inTN && (<>
                 <FormField
                   id="assembly_constituency"
-                  label="Assembly Constituency / சட்டமன்றத் தொகுதி"
-                  hint={watchedDistrictId ? `${availableConstituencies.length} constituencies in this district` : 'Select a district first / முதலில் மாவட்டத்தைத் தேர்ந்தெடுக்கவும்'}
+                  label="Assembly Constituency"
+                  hint={watchedDistrictId ? `${availableConstituencies.length} constituencies in this district` : 'Select a district first'}
                   error={errors.assembly_constituency?.message}
                 >
                   {a => (
@@ -2742,7 +2742,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       disabled={!watchedDistrictId || availableConstituencies.length === 0}
                       {...register('assembly_constituency')}
                     >
-                      <option value="">Select Constituency / தேர்ந்தெடுக்கவும்</option>
+                      <option value="">Select Constituency</option>
                       {availableConstituencies.map(c => (
                         <option key={c} value={c}>{c}</option>
                       ))}
@@ -2751,7 +2751,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 </FormField>
 
                 {/* Area / Village / Locality (optional) */}
-                <FormField id="panchayat" label="Area / Village / Locality / பகுதி / கிராமம் / ஊர்" hint={AREA_LOCALITY_HELPER} error={errors.panchayat?.message}>
+                <FormField id="panchayat" label="Area / Village / Locality" hint={AREA_LOCALITY_HELPER} error={errors.panchayat?.message}>
                   {a => (
                     <input
                       {...a}
@@ -2767,14 +2767,14 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </>)}
 
               {/* Town / City - Mandatory for all */}
-              <FormField id="city" label="Town / City * / ஊர் / நகரம்" error={errors.city?.message}>
+              <FormField id="city" label="Town / City *" error={errors.city?.message}>
                 {a => (
                   <input
                     {...a}
                     type="text"
                     maxLength={80}
                     autoComplete="address-level2"
-                    placeholder="Enter your town or city / ஊர் அல்லது நகரத்தை உள்ளிடவும்"
+                    placeholder="Enter your town or city"
                     className={inputClass(errors.city)}
                     {...register('city')}
                   />
@@ -2784,8 +2784,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* PIN code in India, postal code abroad - Mandatory for all */}
               <FormField
                 id="pincode"
-                label={abroad ? 'Postal Code * / அஞ்சல் குறியீடு' : 'PIN Code * / அஞ்சல் குறியீடு'}
-                hint={abroad ? 'As used in your country.' : 'Exactly 6 digits (numbers only). / 6 இலக்கங்கள் மட்டும்.'}
+                label={abroad ? 'Postal Code *' : 'PIN Code *'}
+                hint={abroad ? 'As used in your country.' : 'Exactly 6 digits (numbers only).'}
                 error={errors.pincode?.message}
               >
                 {a => (
@@ -2813,14 +2813,14 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
 
               {/* Street Address - Mandatory for all */}
-              <FormField id="address" label="Street Address * / தெரு முகவரி" error={errors.address?.message} className="sm:col-span-2">
+              <FormField id="address" label="Street Address *" error={errors.address?.message} className="sm:col-span-2">
                 {a => (
                   <textarea
                     {...a}
                     rows={2}
                     maxLength={300}
                     autoComplete="street-address"
-                    placeholder="Door No., Street Name, Landmark / கதவு எண், தெரு, அடையாளம்"
+                    placeholder="Door No., Street Name, Landmark"
                     className={inputClass(errors.address)}
                     {...register('address')}
                   />
@@ -2831,8 +2831,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             {/* 4. VOLUNTEERING PREFERENCES & WINGS */}
             <Section
               active={step === 3}
-              title="4. Volunteering Preferences & Wings / 4. பணி விருப்பங்கள் மற்றும் பிரிவுகள்"
-              subtitle="Share your past experience, skills, and preferred organizational wing and department / அனுபவம், திறன்கள், விரும்பும் பிரிவு மற்றும் துறையைக் குறிப்பிடவும்"
+              title="4. Volunteering Preferences & Wings"
+              subtitle="Share your past experience, skills, and preferred organizational wing and department"
             >
               {/* 1. Past Field Work Experience FIRST */}
               <div className="col-span-full min-w-0">
@@ -2863,7 +2863,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {!isFresherSelected && (
                 <FormField
                   id="previous_works"
-                  label={isVolunteer ? 'Previous Experience / முந்தைய அனுபவம்' : 'Additional Field Work Details (Optional) / கூடுதல் களப்பணி விவரங்கள் (விருப்பம்)'}
+                  label={isVolunteer ? 'Previous Experience' : 'Additional Field Work Details (Optional)'}
                   error={errors.previous_works?.message}
                   className="col-span-full"
                 >
@@ -2871,7 +2871,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     <ExpandableWordTextarea
                       id={a.id}
                       name="previous_works"
-                      label={isVolunteer ? 'Previous Experience / முந்தைய அனுபவம்' : 'Additional Field Work Details / கூடுதல் களப்பணி விவரங்கள்'}
+                      label={isVolunteer ? 'Previous Experience' : 'Additional Field Work Details'}
                       value={watchedPrevWorks}
                       maxWords={MAX_EXPERIENCE_WORDS}
                       placeholder={isVolunteer ? 'e.g., volunteered at campus eco-club, flood relief camp' : 'Optional: mention past organizations, NSS units, or specific campaigns.'}
@@ -2888,7 +2888,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* Motivation: Required for Fresher, optional for experienced volunteers */}
               <FormField
                 id="motivation"
-                label={isFresherSelected && REQUIRE_MOTIVATION_FOR_FRESHER ? 'Why do you want to volunteer? * / ஏன் தன்னார்வப் பணி செய்ய விரும்புகிறீர்கள்?' : 'Why do you want to volunteer? / ஏன் தன்னார்வப் பணி செய்ய விரும்புகிறீர்கள்?'}
+                label={isFresherSelected && REQUIRE_MOTIVATION_FOR_FRESHER ? 'Why do you want to volunteer? *' : 'Why do you want to volunteer?'}
                 error={errors.motivation?.message}
                 className="col-span-full"
               >
@@ -2896,10 +2896,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   <ExpandableWordTextarea
                     id={a.id}
                     name="motivation"
-                    label="Why do you want to volunteer? / ஏன் தன்னார்வப் பணி செய்ய விரும்புகிறீர்கள்?"
+                    label="Why do you want to volunteer?"
                     value={watchedMotivation}
                     maxWords={MAX_MOTIVATION_WORDS}
-                    placeholder="What inspired you, or what impact would you like to create? / உங்கள் ஊக்கம் அல்லது உருவாக்க விரும்பும் மாற்றம் என்ன?"
+                    placeholder="What inspired you, or what impact would you like to create?"
                     error={errors.motivation?.message}
                     helperText="What inspired you, or what impact would you like to create? (max 150 words)"
                     describedBy={a['aria-describedby']}
@@ -2913,7 +2913,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               <div className="col-span-full min-w-0">
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="skills-input" className="block text-sm font-semibold text-neutral-ink">
-                    Skills <span className="font-medium text-sm text-neutral-700">(Type any skill and press Enter, or pick from suggestions) / திறனை உள்ளிடவும் அல்லது பட்டியலில் தேர்வு செய்யவும்</span>
+                    Skills <span className="font-medium text-sm text-neutral-700">(Type any skill and press Enter, or pick from suggestions)</span>
                   </label>
                   <span className="text-xs font-semibold text-neutral-500 tabular-nums">
                     {watchedSkills.length} / {MAX_SKILLS} selected
@@ -2975,7 +2975,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                         setShowSkillDropdown(false);
                       }
                     }}
-                    placeholder="Type any skill (e.g. Community Outreach, First Aid, Teaching, Coding)... / திறனை உள்ளிடவும்"
+                    placeholder="Type any skill (e.g. Community Outreach, First Aid, Teaching, Coding)..."
                     className={inputClass(Boolean(skillError || errors.skills))}
                   />
                   <button
@@ -3035,7 +3035,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                         </div>
                       ))}
                       {!showCustomAddOption && filteredSkillGroups.length === 0 && (
-                        <p className="px-4 py-3 text-sm text-neutral-600">Type a skill (2–40 chars) and press Enter or click Add. / திறனை உள்ளிட்டு Enter அல்லது Add ஐ அழுத்தவும்.</p>
+                        <p className="px-4 py-3 text-sm text-neutral-600">Type a skill (2–40 chars) and press Enter or click Add.</p>
                       )}
                     </div>
                   )}
@@ -3054,14 +3054,14 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* 2. Wing Selection */}
               <FormField
                 id="wing_to_join"
-                label="Wing to Join * / சேர விரும்பும் பிரிவு"
-                hint="Select either Management or Operations wing / நிர்வாகம் அல்லது செயல்பாட்டுப் பிரிவைத் தேர்ந்தெடுக்கவும்"
+                label="Wing to Join *"
+                hint="Select either Management or Operations wing"
                 error={errors.wing_to_join?.message}
                 className="col-span-full"
               >
                 {a => (
                   <select {...a} className={inputClass(errors.wing_to_join)} {...register('wing_to_join')}>
-                    <option value="">Select Wing / தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select Wing</option>
                     {options.wings.map(w => (
                       <option key={w} value={w}>{w}</option>
                     ))}
@@ -3072,8 +3072,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {/* 3. Department Selection */}
               <FormField
                 id="department"
-                label="Department * / துறை"
-                hint="Select a department. Sub-departments are listed below each department for reference. / துறையைத் தேர்ந்தெடுக்கவும். துணைத் துறைகள் கீழே உள்ளன."
+                label="Department *"
+                hint="Select a department. Sub-departments are listed below each department for reference."
                 error={errors.department?.message}
                 className="col-span-full"
               >
@@ -3097,7 +3097,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     disabled={!watchedWing || availableDepartments.length === 0}
                     {...register('department')}
                   >
-                    <option value="">Select Department / துறை தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select Department</option>
                     {availableDepartments.map(dept => (
                       <Fragment key={dept.name}>
                         <option value={dept.name} className="font-semibold text-neutral-900">
@@ -3147,7 +3147,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               )}
 
               {/* Mode of Work */}
-              <FormField id="mode_of_work" label="Preferred Mode of Work * / விரும்பும் பணி முறை" error={errors.mode_of_work?.message}>
+              <FormField id="mode_of_work" label="Preferred Mode of Work *" error={errors.mode_of_work?.message}>
                 {a => isVolunteer ? (
                   <>
                     <input type="hidden" {...register('mode_of_work')} />
@@ -3164,7 +3164,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   </>
                 ) : (
                   <select {...a} className={inputClass(errors.mode_of_work)} {...register('mode_of_work')}>
-                    <option value="">Select mode of work / தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select mode of work</option>
                     {options.modes_of_work.map(m => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -3173,18 +3173,18 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </FormField>
 
               {/* Availability */}
-              <FormField id="availability_days" label="When are you available? * / எப்போது பணியாற்ற முடியும்?" error={errors.availability_days?.message}>
+              <FormField id="availability_days" label="When are you available? *" error={errors.availability_days?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.availability_days)} {...register('availability_days')}>
-                    <option value="">Select your availability / தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select your availability</option>
                     {(isVolunteer ? VOLUNTEER_AVAILABILITY_DAYS : AVAILABILITY_DAYS).map(o => <option key={o} value={o}>{o}</option>)}
                   </select>
                 )}
               </FormField>
-              <FormField id="availability_hours" label="Hours you can give per week * / வாரத்திற்கு ஒதுக்கக்கூடிய மணிநேரம்" error={errors.availability_hours?.message}>
+              <FormField id="availability_hours" label="Hours you can give per week *" error={errors.availability_hours?.message}>
                 {a => (
                   <select {...a} className={inputClass(errors.availability_hours)} {...register('availability_hours')}>
-                    <option value="">Select hours per week / தேர்ந்தெடுக்கவும்</option>
+                    <option value="">Select hours per week</option>
                     {AVAILABILITY_HOURS.map(o => <option key={o} value={o}>{o}</option>)}
                   </select>
                 )}
@@ -3192,7 +3192,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               {/* Willing to lead a team */}
               <fieldset className="min-w-0 col-span-full" aria-describedby={errors.willing_to_lead ? 'willing_to_lead-error' : 'willing_to_lead-hint'}>
-                <legend className="mb-1.5 block font-semibold text-neutral-ink">Willing to lead? * / வழிநடத்த விருப்பமா?</legend>
+                <legend className="mb-1.5 block font-semibold text-neutral-ink">Willing to lead? *</legend>
                 <div className="flex flex-col-reverse gap-3 sm:flex-row sm:max-w-md">
                   {[['yes', 'Yes'], ['no', 'No']].map(([v, label]) => (
                     <label key={v} className="flex min-h-tap flex-1 cursor-pointer items-center gap-2 rounded-lg border border-neutral-muted/40 px-3 focus-within:ring-2 focus-within:ring-brand-green/30 has-[:checked]:border-brand-green has-[:checked]:bg-brand-green-tint/40">
@@ -3210,15 +3210,15 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               {watchedWillingToLead === 'yes' && (
                 <div className="col-span-full rounded-2xl border border-brand-green/30 bg-brand-green-tint/25 p-5 space-y-4">
                   <div>
-                    <h3 className="font-display text-base font-bold text-brand-green-dark">Leadership Readiness / தலைமைப் பொறுப்புக்கான தயார்நிலை</h3>
+                    <h3 className="font-display text-base font-bold text-brand-green-dark">Leadership Readiness</h3>
                     <p className="text-xs text-neutral-600 mt-0.5">Help coordinators match you with the right local team responsibilities.</p>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
-                    <FormField id="leadership_experience" label="Prior leadership experience * / முந்தைய தலைமை அனுபவம்" error={errors.leadership_experience?.message}>
+                    <FormField id="leadership_experience" label="Prior leadership experience *" error={errors.leadership_experience?.message}>
                       {a => (
                         <select {...a} className={inputClass(errors.leadership_experience)} {...register('leadership_experience')}>
-                          <option value="">Select experience level / தேர்ந்தெடுக்கவும்</option>
+                          <option value="">Select experience level</option>
                           {LEADERSHIP_EXPERIENCE_OPTIONS.map(opt => (
                             <option key={opt} value={opt}>{opt}</option>
                           ))}
@@ -3226,10 +3226,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                       )}
                     </FormField>
 
-                    <FormField id="leadership_team_size" label="Comfortable team size * / நீங்கள் வழிநடத்தக்கூடிய குழுவின் அளவு" error={errors.leadership_team_size?.message}>
+                    <FormField id="leadership_team_size" label="Comfortable team size *" error={errors.leadership_team_size?.message}>
                       {a => (
                         <select {...a} className={inputClass(errors.leadership_team_size)} {...register('leadership_team_size')}>
-                          <option value="">Select team size / தேர்ந்தெடுக்கவும்</option>
+                          <option value="">Select team size</option>
                           {LEADERSHIP_TEAM_SIZE_OPTIONS.map(opt => (
                             <option key={opt} value={opt}>{opt}</option>
                           ))}
@@ -3239,7 +3239,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   </div>
 
                   <fieldset className="min-w-0" aria-describedby={errors.leadership_areas ? 'leadership_areas-error' : undefined}>
-                    <legend className="mb-2 block text-sm font-semibold text-neutral-ink">Areas comfortable leading * / வழிநடத்த விரும்பும் துறைகள்</legend>
+                    <legend className="mb-2 block text-sm font-semibold text-neutral-ink">Areas comfortable leading *</legend>
                     <div id="leadership_areas" className="flex flex-wrap gap-2">
                       {LEADERSHIP_AREAS_OPTIONS.map(area => {
                         const checked = watchedLeadershipAreas.includes(area);
@@ -3274,17 +3274,17 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
                   <FormField
                     id="leadership_initiative"
-                    label="One example of taking initiative / முன்முயற்சி எடுத்ததற்கான ஓர் எடுத்துக்காட்டு"
+                    label="One example of taking initiative"
                     error={errors.leadership_initiative?.message}
                   >
                     {a => (
                       <ExpandableWordTextarea
                         id={a.id}
                         name="leadership_initiative"
-                        label="One example of taking initiative / முன்முயற்சி எடுத்ததற்கான ஓர் எடுத்துக்காட்டு"
+                        label="One example of taking initiative"
                         value={watchedLeadershipInitiative}
                         maxWords={MAX_INITIATIVE_WORDS}
-                        placeholder="Optional: briefly describe a time you organized people or solved a community need / மக்களை ஒருங்கிணைத்த அனுபவத்தைக் குறிப்பிடவும்"
+                        placeholder="Optional: briefly describe a time you organized people or solved a community need"
                         error={errors.leadership_initiative?.message}
                         helperText="Optional: click to expand editor (max 100 words)"
                         describedBy={a['aria-describedby']}
@@ -3298,12 +3298,12 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             </Section>
 
             {/* 5. ACCOUNT SECURITY */}
-            <Section active={step === 4} title="5. Account Security / 5. கணக்குப் பாதுகாப்பு" subtitle="Set your login password for the TNV Volunteer Portal / உள்நுழையக் கடவுச்சொல்லை அமைக்கவும்">
+            <Section active={step === 4} title="5. Account Security" subtitle="Set your login password for the TNV Volunteer Portal">
 
               {/* User ID shown above the password: it is the email from Personal Information */}
               <div className="sm:col-span-2">
                 <div className="mb-1.5 flex flex-wrap items-center gap-x-1.5">
-                  <p id="user-id-label" className="font-semibold text-neutral-ink">Your User ID / உங்கள் பயனர் அடையாளம்</p>
+                  <p id="user-id-label" className="font-semibold text-neutral-ink">Your User ID</p>
                   <AboutTip text="Your User ID is the email address you gave in Personal Information. Use it with your password to sign in." label="your User ID" />
                 </div>
                 <div
@@ -3325,8 +3325,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               <FormField
                 id="password"
-                label="Password * / கடவுச்சொல்"
-                hint="At least 6 characters. / குறைந்தது 6 எழுத்துகள் தேவை."
+                label="Password *"
+                hint="At least 6 characters."
                 error={errors.password?.message}
               >
                 {a => (
@@ -3344,7 +3344,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
               <FormField
                 id="confirm_password"
-                label="Confirm Password * / கடவுச்சொல்லை உறுதிப்படுத்தவும்"
+                label="Confirm Password *"
                 hint={
                   watchedPassword && watchedConfirmPassword
                     ? watchedPassword === watchedConfirmPassword
@@ -3388,10 +3388,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                           {...register('participation_type')}
                         />
                       </span>
-                      <span className="mt-3 font-display text-xl font-extrabold text-neutral-ink">Volunteer / தன்னார்வலர்</span>
+                      <span className="mt-3 font-display text-xl font-extrabold text-neutral-ink">Volunteer</span>
                       <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
                         <span className="font-display text-2xl font-black text-brand-green-dark tabular-nums">FREE</span>
-                        <span className="text-sm font-semibold text-neutral-700">No registration fee / பதிவுக் கட்டணம் இல்லை</span>
+                        <span className="text-sm font-semibold text-neutral-700">No registration fee</span>
                       </span>
                       <span className="mt-4 block space-y-2 text-sm font-medium text-neutral-ink">
                         {FREE_BULLETS.map(item => (
@@ -3487,7 +3487,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     onClick={goNext}
                     className="btn-register flex-1 gap-2 px-8 py-3 text-base font-bold shadow-md sm:flex-none"
                   >
-                    Next / அடுத்து: {activeSteps[step + 1].title}
+                    Next: {activeSteps[step + 1].title}
                   </button>
                 ) : (
                   <button
@@ -3496,7 +3496,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     disabled={isSubmitting}
                   >
                     {isSubmitting && <Spinner />}
-                    {isSubmitting ? 'Verifying & Registering…' : watchedParticipationType === 'membership' && !adminMode ? 'Register & Continue to Payment / பதிவு செய்து கட்டணம் செலுத்தவும்' : 'Complete Registration / பதிவை முடிக்கவும்'}
+                    {isSubmitting ? 'Verifying & Registering…' : watchedParticipationType === 'membership' && !adminMode ? 'Register & Continue to Payment' : 'Complete Registration'}
                   </button>
                 )}
               </div>

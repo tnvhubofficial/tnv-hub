@@ -424,7 +424,7 @@ export default function NgoPortal() {
               {showWelcomeBanner && (
                 <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/90 p-4 text-sm font-semibold text-emerald-950">
                   <span>
-                    அமைப்பின் பதிவு வெற்றிகரமாக முடிந்தது! Registered successfully! Welcome to Tamil Nadu Volunteers. Your Organisation ID is{' '}
+                    Registered successfully! Welcome to Tamil Nadu Volunteers. Your Organisation ID is{' '}
                     <span className="font-mono font-bold">{orgCode}</span>.
                   </span>
                   <button
