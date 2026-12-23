@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useEffect, useState, useId } from 'react';
 import { membershipState } from '../lib/dashboardHelpers.js';
 import { Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
@@ -41,7 +42,6 @@ export default function Payment() {
   const [screenshotData, setScreenshotData] = useState(null);
   const [screenshotPreview, setScreenshotPreview] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [copiedVpa, setCopiedVpa] = useState(false);
@@ -176,7 +176,7 @@ export default function Payment() {
     }
 
     if (!screenshotData && !utr.trim()) {
-      setError('Please upload your payment screenshot from your UPI app (Google Pay, PhonePe, Paytm, etc.).');
+      setError('Please upload your payment screenshot or enter a UTR.');
       return;
     }
     if (utr.trim() && !/^\d{6,12}$/.test(utr.trim())) {
@@ -217,11 +217,11 @@ export default function Payment() {
           message: 'Payment proof submitted successfully! Verification is in progress.'
         }
       });
-      return;
+      return res;
     } else if (res.status === 409) {
       setError('This payment proof has already been registered for another membership.');
     } else if (res.status === 0 || res.status >= 500 || res.status === 404) {
-      setResult({ status: 'pending' });
+      setError('Could not confirm your submission. Check your membership status before retrying.');
     } else {
       setError(res.data?.error || 'Verification failed. Please try again.');
     }
@@ -254,7 +254,7 @@ export default function Payment() {
     );
   }
 
-  const receiptLink = result?.signed_url || (result?.receipt_no ? `/api/receipts/${result.receipt_no}.pdf` : null);
+
 
   return (
     <div className="bg-neutral-50 min-h-screen py-10 sm:py-16">
@@ -273,7 +273,7 @@ export default function Payment() {
           </p>
         </div>
 
-        {alreadyPaid && !result ? (
+        {alreadyPaid ? (
           /* Double Payment Lock: Volunteer has already paid */
           <StatusCard
             tone="success"
@@ -300,12 +300,12 @@ export default function Payment() {
               <DashboardButton onClick={() => navigate(homePath)} label={isOrg ? 'Open Your Organisation Portal' : undefined} />
             </div>
           </StatusCard>
-        ) : result?.status === 'pending_verification' ? (
+        ) : membershipState(profile) === 'VERIFICATION_PENDING' ? (
           /* Payment Proof Submitted - Awaiting Admin Bank Verification */
           <StatusCard
             tone="success"
             title="Payment Proof Submitted Successfully"
-            text="Your screenshot has been received and queued for administrative verification."
+            text="Your payment details are under review."
           >
             <div className="my-4 p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-950 max-w-lg mx-auto text-left space-y-2">
               <div className="font-bold flex items-center gap-1.5 text-emerald-900">
@@ -322,32 +322,6 @@ export default function Payment() {
             </div>
             <p className="mt-2 text-xs text-neutral-500">{VERIFICATION_NOTICE}</p>
             <div className="mt-6 flex justify-center">
-              <DashboardButton onClick={() => navigate(homePath)} label={isOrg ? 'Open Your Organisation Portal' : undefined} />
-            </div>
-          </StatusCard>
-        ) : result?.status === 'paid' ? (
-          /* Payment Succeeded state */
-          <StatusCard tone="success" title="Payment Proof Submitted Successfully" text={`Official Receipt Number: ${result.receipt_no}`}>
-            <p className="mt-2 text-xs sm:text-sm text-neutral-600">
-              {result.email_sent
-                ? `An official copy has been dispatched to ${profile.email || 'your registered email'}.`
-                : 'Your payment proof has been recorded and an official membership receipt generated.'}
-            </p>
-            <p className="mt-2 text-xs text-neutral-500">{VERIFICATION_NOTICE}</p>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-              {receiptLink && (
-              <a
-                href={receiptLink}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-outline min-h-tap inline-flex items-center justify-center gap-1.5 px-6 text-xs font-bold"
-              >
-                <svg className="w-3.5 h-3.5 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
-                <span>Download Official Receipt PDF</span>
-              </a>
-              )}
               <DashboardButton onClick={() => navigate(homePath)} label={isOrg ? 'Open Your Organisation Portal' : undefined} />
             </div>
           </StatusCard>
@@ -499,9 +473,9 @@ export default function Payment() {
                   </p>
                 </div>
 
-                <form onSubmit={handleVerifyPayment} noValidate className="space-y-4">
+                <FeedbackForm successMessage="Payment details submitted." onSubmit={handleVerifyPayment} noValidate className="space-y-4">
                   {/* File Upload Dropzone / Thumbnail Box */}
-                  <div className="rounded-xl border-2 border-dashed border-neutral-300 hover:border-emerald-500 bg-neutral-50/60 p-5 text-center transition-colors">
+                  <div tabIndex={-1} aria-invalid={error.startsWith("Please upload")} className="rounded-xl aria-invalid:border-red-500 aria-invalid:bg-red-50 border-2 border-dashed border-neutral-300 hover:border-emerald-500 bg-neutral-50/60 p-5 text-center transition-colors">
                     {screenshotPreview ? (
                       <div className="space-y-3">
                         <div className="relative inline-block mx-auto rounded-lg overflow-hidden border border-neutral-200 shadow-sm max-h-56">
@@ -548,6 +522,7 @@ export default function Payment() {
                     )}
                   </div>
 
+                  {error.startsWith("Please upload") && <p role="alert" className="text-sm text-red-700">{error}</p>}
                   {/* Optional UTR input toggle if volunteer still wants to type it */}
                   <details className="text-xs text-neutral-600">
                     <summary className="cursor-pointer font-bold text-neutral-700 hover:text-emerald-800">
@@ -559,6 +534,7 @@ export default function Payment() {
                         inputMode="numeric"
                         maxLength={12}
                         value={utr}
+                        aria-invalid={error.startsWith("UTR")}
                         onChange={e => {
                           setUtr(e.target.value.replace(/\D/g, ''));
                           setError('');
@@ -569,8 +545,8 @@ export default function Payment() {
                     </div>
                   </details>
 
-                  {error && (
-                    <p className="text-xs font-bold text-rose-600 bg-rose-50 p-2.5 rounded-lg border border-rose-200" role="alert">
+                  {error && !error.startsWith("Please upload") && (
+                    <p role="alert" tabIndex={-1} className="text-xs font-bold text-rose-600 bg-rose-50 p-2.5 rounded-lg border border-rose-200">
                       {error}
                     </p>
                   )}
@@ -588,7 +564,7 @@ export default function Payment() {
                     <p>{VERIFICATION_NOTICE}</p>
                     <p className="font-semibold">Membership terms and payment acknowledgment details are sent to your registered email.</p>
                   </div>
-                </form>
+                </FeedbackForm>
               </div>
             </div>
           </div>

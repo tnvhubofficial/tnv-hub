@@ -1,3 +1,6 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
+import { getDistrictBySlug } from '../data/districts';
+import { eventTabs, WhatsAppShare } from '../components/EventShare';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -37,7 +40,7 @@ import { composeEventPass } from '../lib/eventPass.js';
 function initialDistrictFilter(searchParams) {
   const requested = searchParams.get('district');
   if (!requested) return 'All Districts';
-  return TN_DISTRICTS.find(district => district.toLowerCase() === requested.toLowerCase()) || 'All Districts';
+  return getDistrictBySlug(requested)?.name || 'All Districts';
 }
 function getEventCategory(event) {
   const firstTag = Array.isArray(event.tags) ? event.tags[0] : event.tags;
@@ -90,11 +93,16 @@ export default function Events() {
   const [selectedDistrict, setSelectedDistrict] = useState(() => initialDistrictFilter(searchParams));
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'Ongoing', 'Published'
+  const [statusFilter, setStatusFilter] = useState('Upcoming');
   const [search, setSearch] = useState('');
   
   // Modals & User Interaction
-  const [selectedEventId, setSelectedEventId] = useState(() => searchParams.get('event'));
+  const selectedEventId = searchParams.get('event');
+  const openEvent = id => {
+    const next = new URLSearchParams(searchParams);
+    next.set('event', id);
+    setSearchParams(next);
+  };
   const [registerModalEvent, setRegisterModalEvent] = useState(null);
   const [isMemberRegMode, setIsMemberRegMode] = useState(false);
   const [regForm, setRegForm] = useState({
@@ -173,10 +181,11 @@ export default function Events() {
   const [toastMapsUrl, setToastMapsUrl] = useState(null);
 
   const closeEventDetails = () => {
-    setSelectedEventId(null);
+
     if (searchParams.has('event')) {
       const next = new URLSearchParams(searchParams);
       next.delete('event');
+      next.delete('pass');
       setSearchParams(next, { replace: true });
     }
   };
@@ -226,7 +235,7 @@ export default function Events() {
     passHandledRef.current = key;
 
     (async () => {
-      setSelectedEventId(null);
+      closeEventDetails();
       setRegError('');
       setRegFieldErrors({});
       setQrLookupFieldError('');
@@ -336,26 +345,6 @@ export default function Events() {
     setTimeout(() => setToast(''), 6000);
   };
 
-  const handleShareEvent = async (evt, e) => {
-    if (e && e.stopPropagation) e.stopPropagation();
-    const shareUrl = `${window.location.origin}/events?event=${encodeURIComponent(evt.id)}`;
-    const shareTitle = evt.title || 'TNV Event';
-    const shareText = `Join "${shareTitle}" (${evt.district || 'Tamil Nadu'}) on Tamil Nadu Volunteers!`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
-        return;
-      } catch (_err) {
-        // User cancelled or share failed; fall back to clipboard copy
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast('Event share link copied to clipboard!');
-    } catch (_err) {
-      showToast(`Share link: ${shareUrl}`);
-    }
-  };
 
   // Open "Register if already a member"
   const handleOpenMemberRegister = (evt, openQrTab = false) => {
@@ -513,6 +502,7 @@ export default function Events() {
     } else {
       setRegError(res.data?.error || 'No registration found for this mobile number.');
     }
+    return res;
   };
 
   // Submit Registration
@@ -524,7 +514,6 @@ export default function Events() {
     if (!validation.valid) {
       setRegFieldErrors(validation.errors);
       setRegError(validation.firstError || 'Please fix the highlighted fields below.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -559,8 +548,8 @@ export default function Events() {
     } else {
       if (res.data?.fieldErrors) setRegFieldErrors(res.data.fieldErrors);
       setRegError(res.data?.error || 'Registration could not be completed. Please try again.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+    return res;
   };
 
   // Submit Checkout & Rating
@@ -624,6 +613,7 @@ export default function Events() {
     } else {
       setCheckoutError(res.data?.error || 'Checkout submission failed. Please verify your phone number or ticket ID.');
     }
+    return res;
   };
 
   // Certificate Lookup
@@ -664,10 +654,12 @@ export default function Events() {
         setCertResult(res.data);
       } else {
         setCertError('Certificate not yet eligible.');
+        return { ok: false, error: 'Certificate not yet eligible.' };
       }
     } else {
       setCertError(res.data?.error || 'No verified checked-out certificate record found for this mobile number or ticket.');
     }
+    return res;
   };
 
   // Render personalized Certificate PNG (template background + volunteer name + verification QR)
@@ -779,15 +771,9 @@ export default function Events() {
     }
   };
 
-  // Filtered Events
+  const tabs = useMemo(() => eventTabs(events), [events]);
   const filtered = useMemo(() => {
-    return events.filter(e => {
-      // Status filter
-      if (statusFilter !== 'all') {
-        if (statusFilter.toLowerCase() === 'ongoing' && e.status.toLowerCase() !== 'ongoing') return false;
-        if (statusFilter.toLowerCase() === 'published' && e.status.toLowerCase() !== 'published') return false;
-      }
-
+    return tabs[statusFilter].filter(e => {
       // District filter
       if (selectedDistrict !== 'All Districts') {
         const d = (e.district || '').toLowerCase();
@@ -827,9 +813,9 @@ export default function Events() {
 
       return true;
     });
-  }, [events, statusFilter, selectedDistrict, selectedCategory, selectedDepartment, search]);
+  }, [tabs, statusFilter, selectedDistrict, selectedCategory, selectedDepartment, search]);
 
-  const selectedEvent = events.find(event => event.id === selectedEventId);
+  const selectedEvent = tabs.All.find(event => event.id === selectedEventId);
 
   return (
     <div className="bg-neutral-bg min-h-screen py-10 sm:py-16">
@@ -857,6 +843,12 @@ export default function Events() {
           </div>
         )}
 
+        {selectedEventId && !loading && !error && !selectedEvent && (
+          <section role="status" className="mb-6 rounded-2xl border border-emerald-100 bg-white p-6 text-center">
+            <h2 className="text-xl font-bold text-brand-green-dark">This event is no longer publicly listed</h2>
+            <button type="button" onClick={closeEventDetails} className="btn-outline mt-4">View available events</button>
+          </section>
+        )}
         {!(selectedEvent || registerModalEvent || checkoutModalEvent || certModalEvent) ? (
           <>
         {/* Hero Header */}
@@ -873,41 +865,15 @@ export default function Events() {
         </div>
 
         {/* Status Tabs Bar */}
-        <div className="bg-white rounded-2xl border border-brand-green-tint p-4 shadow-sm mb-6 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
-          <div className="flex items-center gap-2 p-1 bg-neutral-100 rounded-xl overflow-x-auto">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                statusFilter === 'all'
-                  ? 'bg-white text-neutral-ink shadow-xs'
-                  : 'text-neutral-muted hover:text-neutral-ink'
-              }`}
-            >
-              All Active Drives ({events.length})
-            </button>
-
-            <button
-              onClick={() => setStatusFilter('Ongoing')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 ${
-                statusFilter === 'Ongoing'
-                  ? 'bg-brand-green text-white shadow-xs'
-                  : 'text-emerald-800 hover:bg-emerald-50'
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${statusFilter === 'Ongoing' ? 'bg-amber-300' : 'bg-emerald-500'} animate-ping`} />
-              Ongoing Now ({events.filter(e => e.status === 'Ongoing').length})
-            </button>
-
-            <button
-              onClick={() => setStatusFilter('Published')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                statusFilter === 'Published'
-                  ? 'bg-white text-blue-800 shadow-xs'
-                  : 'text-neutral-muted hover:text-blue-800'
-              }`}
-            >
-              Upcoming ({events.filter(e => e.status === 'Published').length})
-            </button>
+        <div className="bg-white rounded-2xl border border-brand-green-tint p-4 shadow-sm mb-6 flex flex-col lg:flex-row flex-wrap gap-4 items-stretch md:items-center justify-between">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-neutral-100 p-1" role="group" aria-label="Event dates">
+            {Object.entries(tabs).map(([label, items]) => (
+              <button key={label} type="button" aria-pressed={statusFilter === label}
+                onClick={() => setStatusFilter(label)}
+                className={`flex-1 rounded-lg px-2 py-3 text-xs font-bold sm:px-4 ${statusFilter === label ? 'bg-brand-green-dark text-white shadow-sm' : 'text-neutral-700 hover:bg-white'}`}>
+                {label} ({items.length})
+              </button>
+            ))}
           </div>
 
           {/* Search bar & Scanner Desk Link */}
@@ -1027,12 +993,12 @@ export default function Events() {
                   key={evt.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelectedEventId(evt.id)}
+                  onClick={() => openEvent(evt.id)}
                   onKeyDown={e => {
                     if (e.target !== e.currentTarget) return;
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setSelectedEventId(evt.id);
+                      openEvent(evt.id);
                     }
                   }}
                   className={`bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col justify-between cursor-pointer border ${
@@ -1138,7 +1104,7 @@ export default function Events() {
                       </h3>
 
                       <p className="text-xs leading-relaxed text-neutral-muted line-clamp-2">
-                        {evt.description}
+                        {evt.excerpt}
                       </p>
 
                       {/* Info Rows */}
@@ -1200,18 +1166,8 @@ export default function Events() {
                         {evt.capacity > 0 ? <span> / {evt.capacity} registered</span> : <span> Registered</span>}
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={(e) => handleShareEvent(evt, e)}
-                          className="p-2 rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:text-brand-green-dark hover:border-brand-green/50 hover:bg-emerald-50/50 transition-colors"
-                          title="Share Event"
-                          aria-label={`Share ${evt.title}`}
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                          </svg>
-                        </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <WhatsAppShare event={evt} />
                         {evt.status === 'Completed' ? (
                           <>
                             <button
@@ -1253,7 +1209,7 @@ export default function Events() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedEventId(evt.id);
+                                openEvent(evt.id);
                               }}
                               className="btn-primary text-xs font-semibold px-4 py-1.5 shadow-xs"
                             >
@@ -1473,9 +1429,9 @@ export default function Events() {
                   </div>
                 </div>
               ) : showQrLookupMode ? (
-                <form onSubmit={handleLookupExistingQr} noValidate className="p-6 sm:p-8 max-w-xl mx-auto space-y-4">
+                <FeedbackForm successMessage="Registration found." onSubmit={handleLookupExistingQr} noValidate className="p-6 sm:p-8 max-w-xl mx-auto space-y-4">
                   {regError && (
-                    <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                    <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                       {regError}
                     </div>
                   )}
@@ -1500,7 +1456,7 @@ export default function Events() {
                         setQrLookupFieldError(c.ok ? '' : c.error);
                       }}
                       placeholder="e.g. 9840112233"
-                      className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
+                      aria-invalid={Boolean(qrLookupFieldError)} className={`w-full rounded-lg border px-3 py-2.5 text-sm focus:outline-none ${
                         qrLookupFieldError ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                       }`}
                     />
@@ -1525,11 +1481,11 @@ export default function Events() {
                       Show QR Pass
                     </button>
                   </div>
-                </form>
+                </FeedbackForm>
               ) : (
-                <form onSubmit={handleSubmitRegistration} noValidate className="p-6 sm:p-8 space-y-5">
+                <FeedbackForm successMessage="Registration complete." onSubmit={handleSubmitRegistration} noValidate className="p-6 sm:p-8 space-y-5">
                   {regError && (
-                    <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                    <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                       {regError}
                     </div>
                   )}
@@ -1549,7 +1505,7 @@ export default function Events() {
                         }}
                         onBlur={() => validateRegSingleField('name')}
                         placeholder="Your full name"
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                        aria-invalid={Boolean(regFieldErrors.name)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                           regFieldErrors.name ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       />
@@ -1573,7 +1529,7 @@ export default function Events() {
                         }}
                         onBlur={() => validateRegSingleField('phone')}
                         placeholder="e.g. 9840112233"
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                        aria-invalid={Boolean(regFieldErrors.phone)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                           regFieldErrors.phone ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       />
@@ -1596,7 +1552,7 @@ export default function Events() {
                         }}
                         onBlur={() => validateRegSingleField('email')}
                         placeholder="name@example.com"
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                        aria-invalid={Boolean(regFieldErrors.email)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                           regFieldErrors.email ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       />
@@ -1617,7 +1573,7 @@ export default function Events() {
                           setRegForm({ ...regForm, district: e.target.value });
                         }}
                         onBlur={() => validateRegSingleField('district')}
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
+                        aria-invalid={Boolean(regFieldErrors.district)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
                           regFieldErrors.district ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       >
@@ -1643,7 +1599,7 @@ export default function Events() {
                           setRegForm({ ...regForm, category: e.target.value });
                         }}
                         onBlur={() => validateRegSingleField('category')}
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
+                        aria-invalid={Boolean(regFieldErrors.category)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
                           regFieldErrors.category ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       >
@@ -1670,7 +1626,7 @@ export default function Events() {
                         }}
                         onBlur={() => validateRegSingleField('emergency_phone')}
                         placeholder="Must differ from primary mobile"
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                        aria-invalid={Boolean(regFieldErrors.emergency_phone)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                           regFieldErrors.emergency_phone ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       />
@@ -1692,7 +1648,7 @@ export default function Events() {
                         }}
                         onBlur={() => validateRegSingleField('address')}
                         placeholder="Door no, street, locality, pincode..."
-                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                        aria-invalid={Boolean(regFieldErrors.address)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                           regFieldErrors.address ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                         }`}
                       />
@@ -1829,7 +1785,7 @@ export default function Events() {
                       Confirm Registration ({1 + regForm.extra_members.length} Passes)
                     </button>
                   </div>
-                </form>
+                </FeedbackForm>
               )}
             </div>
           </div>
@@ -1877,9 +1833,9 @@ export default function Events() {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmitCheckout} noValidate className="space-y-4">
+                <FeedbackForm successMessage="Checkout saved." onSubmit={handleSubmitCheckout} noValidate className="space-y-4">
                   {checkoutError && (
-                    <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                    <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                       {checkoutError}
                     </div>
                   )}
@@ -1904,7 +1860,7 @@ export default function Events() {
                         const c = validateLookupPhoneOrTicket(checkoutPhone, { allowTicketId: true });
                         setCheckoutFieldError(c.ok ? '' : c.error);
                       }}
-                      className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                      aria-invalid={Boolean(checkoutFieldError)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         checkoutFieldError ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                       }`}
                     />
@@ -1982,7 +1938,7 @@ export default function Events() {
                         setCheckoutFeedbackError(c.ok ? '' : c.error);
                       }}
                       placeholder="Share what you liked, learned, or how we can improve (mandatory)..."
-                      className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
+                      aria-invalid={Boolean(checkoutFeedbackError)} className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         checkoutFeedbackError ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                       }`}
                     />
@@ -2008,7 +1964,7 @@ export default function Events() {
                       Submit Checkout
                     </button>
                   </div>
-                </form>
+                </FeedbackForm>
               )}
             </div>
           </div>
@@ -2037,7 +1993,7 @@ export default function Events() {
               </div>
 
               {certError && (
-                <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                   {certError}
                 </div>
               )}
@@ -2092,7 +2048,7 @@ export default function Events() {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleLookupCertificate} noValidate className="space-y-4">
+                <FeedbackForm successMessage="Certificate found." onSubmit={handleLookupCertificate} noValidate className="space-y-4">
                   <p className="text-xs text-neutral-600">
                     Certificates are released to participants who completed event attendance and checkout before checkout closed. Enter your registered mobile number or ticket ID below:
                   </p>
@@ -2116,7 +2072,7 @@ export default function Events() {
                         const c = validateLookupPhoneOrTicket(certPhone, { allowTicketId: true });
                         setCertFieldError(c.ok ? '' : c.error);
                       }}
-                      className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                      aria-invalid={Boolean(certFieldError)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         certFieldError ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
                       }`}
                     />
@@ -2172,7 +2128,7 @@ export default function Events() {
                       Verify & Fetch Certificate
                     </button>
                   </div>
-                </form>
+                </FeedbackForm>
               )}
             </div>
           </div>
@@ -2399,19 +2355,9 @@ export default function Events() {
               </div>
 
               {/* Action Buttons Footer */}
-              <div className="p-5 sm:p-6 border-t border-neutral-100 bg-neutral-50/90 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={(e) => handleShareEvent(selectedEvent, e)}
-                    className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 inline-flex items-center gap-1.5"
-                    title="Share Event"
-                  >
-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
-                    </svg>
-                    Share
-                  </button>
+              <div className="p-5 sm:p-6 border-t border-neutral-100 bg-neutral-50/90 flex flex-wrap flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <WhatsAppShare event={selectedEvent} />
                   {selectedEvent.status !== 'Completed' && selectedEvent.is_checkout_open && (
                     <button
                       type="button"
@@ -2429,7 +2375,7 @@ export default function Events() {
                   )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-end">
+                <div className="flex flex-wrap flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-end">
                   {selectedEvent.status === 'Completed' ? (
                     <div className="flex flex-wrap items-center gap-3">
                       <button

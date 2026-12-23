@@ -1,3 +1,4 @@
+import FeedbackForm, { notify } from '../components/form/Feedback.jsx';
 import { useEffect, useRef, useState, useMemo, Fragment } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -692,16 +693,16 @@ function InstitutionForm({ districts }) {
     if (res.ok && res.data?.session?.access_token) {
       if (isAdminUser(getCurrentUser()) && new URLSearchParams(window.location.search).get('from') === 'portfolio') {
         navigate('/admin?nav=collab-pending', {replace:true});
-        return;
+        return res;
       }
       saveToken(res.data.session.access_token, res.data.session.refresh_token);
       saveUser({ username: res.data.profile.email, full_name: res.data.profile.full_name, role: 'ngo', profile: res.data.profile });
       if (form.participation_type === 'volunteer') {
         navigate('/ngo', { replace: true, state: { ngoRegistered: true } });
-        return;
+        return res;
       }
       navigate('/register/payment', { replace: true, state: { profile: res.data.profile, account: 'organisation' } });
-      return;
+      return res;
     }
     if (res.data?.field && res.data?.error) {
       setErrors({ [res.data.field]: res.data.error });
@@ -881,7 +882,7 @@ function InstitutionForm({ districts }) {
   const heading = 'font-display text-base font-bold text-brand-green-dark';
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
+    <FeedbackForm successMessage="Organisation registered." onSubmit={handleSubmit} noValidate className="mt-6 space-y-6">
       <section className={section}>
         <div>
           <h2 className={heading}>Organisation details</h2>
@@ -1304,7 +1305,7 @@ function InstitutionForm({ districts }) {
         {loading ? <Spinner className="mr-2 h-5 w-5" /> : null}
         Submit Application
       </button>
-    </form>
+    </FeedbackForm>
   );
 }
 
@@ -1455,6 +1456,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
 
   // Step-by-step form
   const [step, setStep] = useState(0);
+  useEffect(() => { if (formError) notify(formError, true); }, [formError]);
   const formTopRef = useRef(null);
   const scrollToForm = () => formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -1883,6 +1885,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     });
 
     if (res.ok && adminMode) {
+      notify('Volunteer registered.');
       const memberName = res.data.profile?.full_name || values.full_name;
 
       if (onAdminSuccess) {
@@ -1898,6 +1901,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     }
 
     if (res.ok && res.data.session?.access_token) {
+      notify('Volunteer registered.');
       saveToken(res.data.session.access_token, res.data.session.refresh_token);
       if (isVolunteer && values.participation_type === 'volunteer') {
         saveUser({
@@ -1931,6 +1935,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   };
 
   const onInvalid = errs => {
+    notify('Please correct the highlighted fields.', true);
     const first = activeFieldOrder.find(f => errs[f]);
     if (first) showField(first);
   };
@@ -2015,7 +2020,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
           <InstitutionForm districts={REGISTRATION.districts} />
         ) : (
           <FieldAboutContext.Provider value={FIELD_ABOUT}>
-          <form
+          <FeedbackForm
             ref={formTopRef}
             noValidate
             onSubmit={handleFormSubmit}
@@ -3528,7 +3533,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 )}
               </div>
             </div>
-          </form>
+          </FeedbackForm>
           </FieldAboutContext.Provider>
         )}
       </div>

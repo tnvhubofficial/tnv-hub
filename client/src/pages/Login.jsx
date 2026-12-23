@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { login } from '../lib/authService.js';
@@ -113,6 +114,7 @@ export default function Login() {
     } else {
       setError(res.error || 'Invalid email or password. Please try again.');
     }
+    return res;
   };
 
   const field = 'group flex min-h-[56px] items-center gap-3 rounded-full border border-neutral-200 bg-neutral-bg pl-5 pr-2 transition-[border-color,box-shadow] duration-150 focus-within:border-brand-green focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-green/15';
@@ -134,7 +136,7 @@ export default function Login() {
               <p className="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-status-no-answer" role="alert">{error}</p>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+            <FeedbackForm successMessage="Signed in." onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
               <div>
                 <label htmlFor="email" className="sr-only">Email address</label>
                 <div className={field}>
@@ -209,7 +211,7 @@ export default function Login() {
                 {loading && <Spinner className="h-5 w-5" />}
                 Sign in
               </button>
-            </form>
+            </FeedbackForm>
 
             <p className="mt-10 text-center text-sm text-neutral-muted">
               Don’t have an account?{' '}

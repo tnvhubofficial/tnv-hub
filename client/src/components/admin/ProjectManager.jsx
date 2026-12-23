@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -141,7 +142,7 @@ function ProjectForm({ initial, config, onCancel, onSaved }) {
     setSaving(false);
     if (res.ok) {
       onSaved(res.data.project);
-      return;
+      return res;
     }
     if (res.data?.errors) setErrors(res.data.errors);
     setFormError(res.status === 0 || res.status >= 500
@@ -153,7 +154,7 @@ function ProjectForm({ initial, config, onCancel, onSaved }) {
   const setExtra = (key, v) => setForm(f => ({ ...f, extra: { ...f.extra, [key]: v } }));
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-5">
+    <FeedbackForm onSubmit={submit} noValidate className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <button type="button" onClick={onCancel} className="text-sm font-semibold text-brand-green hover:underline">&larr; Back</button>
@@ -305,7 +306,7 @@ function ProjectForm({ initial, config, onCancel, onSaved }) {
           {editing ? 'Save changes' : 'Create project'}
         </button>
       </div>
-    </form>
+    </FeedbackForm>
   );
 }
 

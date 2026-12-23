@@ -41,7 +41,6 @@
     {
       "source": "/events",
       "has": [
-        { "type": "query", "key": "event" },
         {
           "type": "header",
           "key": "user-agent",

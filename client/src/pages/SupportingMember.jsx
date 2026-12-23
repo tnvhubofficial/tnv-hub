@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -256,7 +257,7 @@ export default function SupportingMember() {
           idempotencyKey: idempotencyKeyRef.current
         }
       });
-      return;
+      return res;
     }
 
     if (res.data?.field && res.data?.error) {
@@ -291,7 +292,7 @@ export default function SupportingMember() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-6">
+        <FeedbackForm successMessage="Supporting member registered." onSubmit={handleSubmit} noValidate className="space-y-6">
           <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-brand-green-tint sm:p-6 space-y-5">
             <h2 className="font-display text-base font-bold text-brand-green-dark">Member Details</h2>
             <div className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
@@ -604,7 +605,7 @@ export default function SupportingMember() {
             {loading && <Spinner className="mr-2 h-5 w-5" />}
             {loading ? 'Preparing Checkout…' : 'Continue to ₹365 Payment'}
           </button>
-        </form>
+        </FeedbackForm>
       </div>
     </section>
   );

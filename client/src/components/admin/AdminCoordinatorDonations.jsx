@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import REGISTRATION from '../../data/registrationOptions.json';
@@ -160,15 +161,19 @@ function useForm(initial) {
   const [form, setForm] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const err = f => (error.field === f ? error.text : '');
   const run = async (fn, onOk) => {
     setBusy(true);
     setError({ text: '', field: '' });
     const res = await fn();
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onOk(res.data);
+    return res;
   };
   const generalError = error.text && !error.field ? <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div> : null;
   return { form, set, busy, err, run, generalError };
@@ -182,11 +187,11 @@ function CoordinatorForm({ item, onClose, onDone }) {
   const submit = e => {
     e.preventDefault();
     const payload = { ...form, target_quota: Number(form.target_quota) || 0 };
-    run(() => (isNew ? createCoordinator(payload) : updateCoordinator(item.id, payload)), d => onDone(isNew ? `${form.coordinator_name} added.` : `${form.coordinator_name} updated.`, d));
+    return run(() => (isNew ? createCoordinator(payload) : updateCoordinator(item.id, payload)), d => onDone(isNew ? `${form.coordinator_name} added.` : `${form.coordinator_name} updated.`, d));
   };
   return (
     <Modal title={isNew ? 'Add coordinator' : 'Edit coordinator'} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="coord-form" busy={busy}>{isNew ? 'Add coordinator' : 'Save changes'}</SubmitButton></>}>
-      <form id="coord-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="coord-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {generalError}
         <Field label="Name" className="sm:col-span-2">{id => <input id={id} className={inputCls} value={form.coordinator_name} onChange={e => set('coordinator_name', e.target.value)} />}</Field>
         <Field label="Mobile number" error={err('phone')}>{id => <input id={id} className={inputCls} inputMode="numeric" value={form.phone} onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} />}</Field>
@@ -195,7 +200,7 @@ function CoordinatorForm({ item, onClose, onDone }) {
         </Field>
         <Field label="Wing" hint="Optional.">{id => <input id={id} className={inputCls} value={form.wing} onChange={e => set('wing', e.target.value)} />}</Field>
         <Field label="Collection target (₹)" hint="Optional.">{id => <input id={id} className={inputCls} inputMode="numeric" value={form.target_quota} onChange={e => set('target_quota', e.target.value.replace(/\D/g, ''))} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }
@@ -204,17 +209,17 @@ function CollectionForm({ item, onClose, onDone }) {
   const { form, set, busy, err, run, generalError } = useForm({ amount: '', donor_count: '', collected_on: todayISO(), notes: '' });
   const submit = e => {
     e.preventDefault();
-    run(() => recordCoordinatorCollection(item.id, { ...form, amount: Number(form.amount), donor_count: Number(form.donor_count) || 1 }), d => onDone(`${inr(form.amount)} recorded for ${item.coordinator_name}. It stays with the coordinator until settled.`, d));
+    return run(() => recordCoordinatorCollection(item.id, { ...form, amount: Number(form.amount), donor_count: Number(form.donor_count) || 1 }), d => onDone(`${inr(form.amount)} recorded for ${item.coordinator_name}. It stays with the coordinator until settled.`, d));
   };
   return (
     <Modal title="Record collection" description={`${item.coordinator_name} · ${item.district}`} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="collect-form" busy={busy}>Record</SubmitButton></>}>
-      <form id="collect-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="collect-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {generalError}
         <Field label="Amount collected (₹)" error={err('amount')}>{id => <input id={id} className={inputCls} inputMode="decimal" value={form.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
         <Field label="Number of donors">{id => <input id={id} className={inputCls} inputMode="numeric" value={form.donor_count} onChange={e => set('donor_count', e.target.value.replace(/\D/g, ''))} />}</Field>
         <Field label="Collected on" error={err('collected_on')}>{id => <input id={id} type="date" max={todayISO()} className={inputCls} value={form.collected_on} onChange={e => set('collected_on', e.target.value)} />}</Field>
         <Field label="Where / notes" hint="Optional: event or place.">{id => <input id={id} className={inputCls} value={form.notes} maxLength={300} onChange={e => set('notes', e.target.value)} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }
@@ -224,11 +229,11 @@ function SettleForm({ item, onClose, onDone }) {
   const pending = (item.entries || []).filter(e => e.status === 'PENDING');
   const submit = e => {
     e.preventDefault();
-    run(() => remitCoordinatorCollection({ id: item.id, amount: item.pending_amount, ...form }), d => onDone(`${inr(item.pending_amount)} from ${item.coordinator_name} marked as received at the trust.`, d));
+    return run(() => remitCoordinatorCollection({ id: item.id, amount: item.pending_amount, ...form }), d => onDone(`${inr(item.pending_amount)} from ${item.coordinator_name} marked as received at the trust.`, d));
   };
   return (
     <Modal title="Settle with the trust" description={`${item.coordinator_name} · ${item.district}`} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="settle-form" busy={busy}>Mark {inr(item.pending_amount)} received</SubmitButton></>}>
-      <form id="settle-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="settle-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {generalError}
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-sm sm:col-span-2">
           <p className="text-neutral-700">Settling {pending.length} collection{pending.length === 1 ? '' : 's'} totalling <strong className="tabular-nums">{inr(item.pending_amount)}</strong>.</p>
@@ -242,7 +247,7 @@ function SettleForm({ item, onClose, onDone }) {
           {id => <input id={id} className={`${inputCls} font-mono`} value={form.reference} maxLength={60} onChange={e => set('reference', e.target.value.trim())} />}
         </Field>
         <Field label="Notes" className="sm:col-span-2" hint="Optional.">{id => <input id={id} className={inputCls} value={form.notes} maxLength={300} onChange={e => set('notes', e.target.value)} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { getMailStatus, getMailLog, sendTestEmail, flushMailQueue, runBirthdayEmails } from '../../lib/adminService.js';
@@ -75,11 +76,12 @@ export default function EmailStatus({ adminEmail = '' }) {
     setBusy('');
     setNotice(res.ok ? { tone: 'ok', text: describe(res.data) } : { tone: 'error', text: res.data?.error || 'That did not work. Try again.' });
     refresh();
+    return res;
   };
 
   const sendTest = e => {
     e.preventDefault();
-    act('test', () => sendTestEmail(testTo.trim()), d => (
+    return act('test', () => sendTestEmail(testTo.trim()), d => (
       d.entry?.status === 'logged'
         ? `Test email written to the log for ${testTo.trim()}. Nothing was sent because no email provider is set up.`
         : `Test email sent to ${testTo.trim()}. Check the inbox (and the spam folder).`
@@ -141,7 +143,7 @@ export default function EmailStatus({ adminEmail = '' }) {
 
         {/* Actions */}
         <div className="grid gap-3 lg:grid-cols-[1fr_auto] border-t border-neutral-100 pt-4">
-          <form onSubmit={sendTest} className="flex flex-col sm:flex-row gap-2 min-w-0">
+          <FeedbackForm successMessage="Test request processed." onSubmit={sendTest} className="flex flex-col sm:flex-row gap-2 min-w-0">
             <label className="sr-only" htmlFor="mail-test-to">Send a test email to</label>
             <input
               id="mail-test-to"
@@ -155,7 +157,7 @@ export default function EmailStatus({ adminEmail = '' }) {
             <button type="submit" disabled={busy === 'test'} className="px-4 py-2 rounded-lg bg-brand-green text-white text-xs font-bold hover:bg-brand-green-dark disabled:opacity-60">
               {busy === 'test' ? 'Sending…' : 'Send test email'}
             </button>
-          </form>
+          </FeedbackForm>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"

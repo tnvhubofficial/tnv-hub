@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -64,8 +65,10 @@ export function Editor({
       setOpen(false);
       setMessage(remove ? 'Deleted' : 'Saved');
       await reload(result);
+      return { ok: true };
     } catch (error) {
       setMessage(error.message);
+      return { ok: false, error: error.message };
     } finally {
       setBusy(false);
     }
@@ -96,7 +99,7 @@ export function Editor({
           aria-modal="true"
           aria-label={label || resource}
         >
-          <form
+          <FeedbackForm
             onSubmit={save}
             className="bg-white text-neutral-900 rounded-2xl p-5 grid gap-3 w-full max-w-md text-sm max-h-[90vh] overflow-auto"
           >
@@ -189,7 +192,7 @@ export function Editor({
                 </button>
               )}
             </div>
-          </form>
+          </FeedbackForm>
         </div>
       )}
     </>

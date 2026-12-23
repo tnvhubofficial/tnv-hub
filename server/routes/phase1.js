@@ -728,6 +728,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
           status: isCompleted ? 'Completed' : e.status,
           attendance: attended ? 'present' : (attendanceByEvent[e.id] || null),
           certificate: certified,
+          isPublished: e.isPublished !== false,
           points_earned: eventPts
         };
       })
@@ -774,7 +775,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
       member_since: p.created_at || null,
       approved_at: p.approved_at || null,
       programme: mine.programme || null,
-      events: evts,
+      events: evts.filter(e => e.isPublished),
       stats: {
         events: evts.length,
         present: evts.filter(e => e.attendance === 'present').length,

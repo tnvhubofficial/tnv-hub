@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -48,6 +49,7 @@ export default function ResetPassword() {
     }
     setSuccess(true);
     setTimeout(() => navigate('/login'), 2000);
+    return res;
   };
 
   return (
@@ -79,7 +81,7 @@ export default function ResetPassword() {
               </p>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <FeedbackForm successMessage="Password updated." onSubmit={handleSubmit} noValidate className="space-y-4">
               {error && (
                 <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
                   {error}
@@ -135,7 +137,7 @@ export default function ResetPassword() {
               >
                 {loading ? 'Updating Password...' : 'Save New Password'}
               </button>
-            </form>
+            </FeedbackForm>
           )}
         </div>
       </div>

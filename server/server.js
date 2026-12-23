@@ -217,7 +217,8 @@ function resolveEventStatus(evt) {
   if (['Draft', 'Pending Approval', 'Pending_Approval', 'Rejected', 'Cancelled'].includes(st)) {
     return st === 'Pending_Approval' ? 'Pending Approval' : st;
   }
-  if (st === 'Completed') return 'Completed';
+  if (['Completed', 'Concluded'].includes(st)) return 'Completed';
+  if (!['Published', 'Upcoming', 'Ongoing'].includes(st)) return st;
 
   const now = new Date();
   const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -234,6 +235,8 @@ function resolveEventStatus(evt) {
     (today < endDate || (today === endDate && nowTime <= endTime))) {
     return 'Ongoing'; // Live now
   }
+  // Same-day registration stays open until midnight IST unless explicitly concluded.
+  if (today === startDate) return 'Published';
   if (today > endDate || (today === endDate && nowTime > endTime)) {
     return 'Completed'; // Concluded
   }
@@ -286,19 +289,7 @@ function isCheckoutAutoOpen(evt) {
   return false;
 }
 
-// Helper: check if user is an appointed organiser or admin of the event
-function isEventOrganiser(user, evt) {
-  if (!user || !evt) return false;
-  if (user.role === 'master_admin' || user.role === 'admin') return true;
-  if (evt.created_by_user_id && evt.created_by_user_id === user.id) return true;
-  if (Array.isArray(evt.organisers)) {
-    return evt.organisers.some(org =>
-      (org.user_id && org.user_id === user.id) ||
-      (user.email && org.email && org.email.toLowerCase() === user.email.toLowerCase())
-    );
-  }
-  return false;
-}
+const { isMasterRole, isEventOrganiser, listed, plainText, eventSummary, posterInfo } = require('./lib/publicEvents');
 
 // Helper: normalize public Google Drive image URLs so <img> tags can render them reliably
 // Event banners are stored as base64 text inside the events data. Sending that
@@ -1310,6 +1301,12 @@ function displayRole(role) {
 
 // Helper: extract authenticated user from request
 async function getAuthUser(req) {
+  const user = await readAuthUser(req);
+  if (user && isMasterRole(user.role)) user.role = 'master_admin';
+  return user;
+}
+
+async function readAuthUser(req) {
   const authHeader = req.headers['authorization'] || '';
   let token = authHeader.replace(/^Bearer\s+/i, '').trim();
   if (!token && req.url) {
@@ -1809,67 +1806,58 @@ async function routeRequest(req, res) {
   }
 
   // --- GET /api/events/share-page?event=... or /events?event=... (Dynamic Open Graph meta for shared event links) ---
-  if (req.method === 'GET' && (pathname === '/api/events/share-page' || (pathname === '/events' && parsedUrl.query.event))) {
+  if (req.method === 'GET' && (pathname === '/api/events/share-page' || pathname === '/events' || pathname === '/events/')) {
     await syncEventsFromStorage({ bypassCache: true });
     const evtId = String(parsedUrl.query.event || '').trim();
-    const evt = evtId ? inMemoryEvents.find(e => e.id === evtId) : null;
-    const baseUrl = emailPortalBaseUrl(req);
+    const publicEvents = inMemoryEvents.filter(listed);
+    const evt = evtId ? publicEvents.find(e => e.id === evtId) : null;
+    const next = !evtId && publicEvents.filter(e => ['Published', 'Ongoing'].includes(resolveEventStatus(e)))
+      .sort((a, b) => (a.start_date + a.start_time).localeCompare(b.start_date + b.start_time))[0];
+    const featured = evt || next;
+    const baseUrl = emailPortalBaseUrl(req).replace(/^http:/i, 'https:');
     const escAttr = s => String(s || '')
       .replace(/&/g, '&amp;')
       .replace(/"/g, '&quot;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
-    const titleText = evt ? `${evt.title} · Tamil Nadu Volunteers` : 'Events & Drives · Tamil Nadu Volunteers';
-    const descText = evt
-      ? [evt.district ? `📍 ${evt.district}` : '', evt.start_date ? `📅 ${evt.start_date}` : '', (evt.description || '').slice(0, 140)].filter(Boolean).join(' · ')
-      : 'Join civic initiatives, tree plantation drives, and volunteer events across Tamil Nadu.';
-    const sharePageUrl = evt
-      ? `${baseUrl}/events?event=${encodeURIComponent(evt.id)}`
-      : `${baseUrl}/events`;
-    const imageUrl = evt
-      ? `${baseUrl}/api/events/${encodeURIComponent(evt.id)}/banner`
-      : `${baseUrl}/tnv-logo.png`;
+    const titleText = evt ? evt.title + ' | Tamil Nadu Volunteers' : 'Upcoming Volunteer Drives & Events | Tamil Nadu Volunteers';
+    const descText = featured ? eventSummary(featured, !evt)
+      : 'Join Tamil Nadu Volunteers for local relief, community service and environmental drives across Tamil Nadu.';
+    const sharePageUrl = baseUrl + '/events' + (evt ? '?event=' + encodeURIComponent(evt.id) : '');
+    const raw = featured && (featured.image_url || featured.banner_url);
+    const imageUrl = raw ? baseUrl + '/api/events/' + encodeURIComponent(featured.id) + '/banner'
+      : baseUrl + '/events-cover.jpg';
+    const poster = raw ? posterInfo(raw) : { type: 'image/jpeg', width: 1200, height: 630 };
 
     const ogBlock = [
       `<title>${escAttr(titleText)}</title>`,
       `<meta name="description" content="${escAttr(descText)}" />`,
       `<meta property="og:type" content="website" />`,
       `<meta property="og:site_name" content="Tamil Nadu Volunteers (TNV)" />`,
-      `<meta property="og:title" content="${escAttr(evt ? evt.title : 'TNV Events & Drives')}" />`,
+      `<meta property="og:title" content="${escAttr(titleText)}" />`,
       `<meta property="og:description" content="${escAttr(descText)}" />`,
       `<meta property="og:url" content="${escAttr(sharePageUrl)}" />`,
       `<meta property="og:image" content="${escAttr(imageUrl)}" />`,
+      ...(poster.type ? [`<meta property="og:image:type" content="${poster.type}" />`] : []),
+      ...(poster.width && poster.height ? [
+        `<meta property="og:image:width" content="${poster.width}" />`,
+        `<meta property="og:image:height" content="${poster.height}" />`
+      ] : []),
       `<meta property="og:image:alt" content="${escAttr(evt ? evt.title : 'Tamil Nadu Volunteers')}" />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
-      `<meta name="twitter:title" content="${escAttr(evt ? evt.title : 'TNV Events & Drives')}" />`,
+      `<meta name="twitter:title" content="${escAttr(titleText)}" />`,
       `<meta name="twitter:description" content="${escAttr(descText)}" />`,
       `<meta name="twitter:image" content="${escAttr(imageUrl)}" />`
     ].join('\n    ');
 
-    let html = '';
-    const distIndex = path.join(__dirname, '..', 'client', 'dist', 'index.html');
-    try {
-      try {
-        html = fs.readFileSync(distIndex, 'utf8');
-      } catch (readErr) {
-        // On Vercel services the site's files live in the client service, not next
-        // to this server, so ask the client service for its page (CLIENT_URL binding).
-        if (!process.env.CLIENT_URL) throw readErr;
-        const pageRes = await fetch(new URL('index.html', process.env.CLIENT_URL));
-        if (!pageRes.ok) throw new Error(`client page ${pageRes.status}`);
-        html = await pageRes.text();
-      }
-      html = html.replace(/<title>[\s\S]*?<\/title>/i, ogBlock);
-    } catch (_e) {
-      const safeRedirect = pathname === '/api/events/share-page'
-        ? `<script>window.location.replace(${JSON.stringify(sharePageUrl)});</script>`
-        : '';
-      html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />${ogBlock}</head><body><main style="font-family:system-ui,sans-serif;padding:24px;max-width:640px;margin:0 auto;"><h1>${escAttr(titleText)}</h1><p>${escAttr(descText)}</p><p><a href="${escAttr(sharePageUrl)}">View Event Details</a></p></main>${safeRedirect}</body></html>`;
-    }
+    // Vercel routes only social crawlers here. Browsers receive the Vite app.
+    const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" />${ogBlock}</head>
+      <body><a href="${escAttr(sharePageUrl)}">${escAttr(titleText)}</a></body></html>`;
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=60, s-maxage=60'
+      'Cache-Control': 'private, no-store',
+      'Vary': 'User-Agent'
     });
     res.end(html);
     return;
@@ -1967,7 +1955,7 @@ async function routeRequest(req, res) {
     const searchFilter = (parsedUrl.query.search || '').toString().trim().toLowerCase();
     const isPublicOnly = parsedUrl.query.public === 'true' || parsedUrl.query.public === '1';
 
-    let results = inMemoryEvents.slice();
+    let results = inMemoryEvents.filter(e => listed(e) || (!isPublicOnly && isEventOrganiser(authUser, e)));
 
     // Dynamically update status and checkout state for all events
     results = results.map(e => {
@@ -1976,6 +1964,10 @@ async function routeRequest(req, res) {
       return {
         ...e,
         status: dynamicStatus,
+        isPublished: e.isPublished !== false,
+        unpublishedAt: e.unpublishedAt || null,
+        unpublishedBy: e.unpublishedBy || null,
+        excerpt: plainText(e.description),
         is_checkout_open: checkoutOpen
       };
     });
@@ -2064,8 +2056,8 @@ async function routeRequest(req, res) {
         ...evt,
         capacity: cap,
         points: evt.points !== undefined ? Math.max(0, Number(evt.points) || 0) : 50,
-        image_url: eventBannerForClient(evt),
-        banner_url: eventBannerForClient(evt),
+        image_url: listed(evt) ? eventBannerForClient(evt) : evt.image_url || evt.banner_url,
+        banner_url: listed(evt) ? eventBannerForClient(evt) : undefined,
         registered_count: count,
         checked_in_count: checkedInCount,
         is_registered: isRegistered,
@@ -2203,6 +2195,9 @@ async function routeRequest(req, res) {
           registered_count: 0,
           checked_in_count: 0,
           status: initialStatus,
+        isPublished: true,
+        unpublishedAt: null,
+        unpublishedBy: null,
           created_by_user_id: authUser.id,
           created_by_name: authUser.full_name || authUser.username || 'TNV Member',
           created_by_email: authUser.email || '',
@@ -2254,6 +2249,37 @@ async function routeRequest(req, res) {
     }
 
     const currentEvent = inMemoryEvents[eventIdx];
+    if (req.method === 'PATCH' && subAction === 'visibility') {
+      const user = await getAuthUser(req);
+      if (!user) return sendJson(res, 401, { error: 'Please sign in again.' });
+      if (!isEventOrganiser(user, currentEvent)) return sendJson(res, 403, { error: 'Access denied: only an admin or event organiser can change visibility.' });
+      let json = '';
+      req.on('data', chunk => { json += chunk; });
+      req.on('end', async () => {
+        let body;
+        try { body = JSON.parse(json); } catch { return sendJson(res, 400, { error: 'Invalid JSON.' }); }
+        if (typeof body?.isPublished !== 'boolean') return sendJson(res, 400, { error: 'Choose a visibility status.' });
+        const now = new Date().toISOString();
+        const visibility = {
+          isPublished: body.isPublished,
+          unpublishedAt: body.isPublished ? null : now,
+          unpublishedBy: body.isPublished ? null : user.id
+        };
+        Object.assign(currentEvent, visibility, { updated_at: now });
+        try {
+          if (!await syncEventsToStorage()) return storageFailure();
+          return sendJson(res, 200, { ok: true, ...visibility });
+        } catch { return storageFailure(); }
+      });
+      return;
+    }
+
+    if (!listed(currentEvent) && ((req.method === 'GET' && ['', 'banner', 'report'].includes(subAction)) || subAction === 'register')) {
+      const viewer = await getAuthUser(req);
+      if (!isEventOrganiser(viewer, currentEvent) || parsedUrl.query.public === 'true') {
+        return sendJson(res, 404, { ok: false, error: 'This event is no longer publicly listed' });
+      }
+    }
     currentEvent.status = resolveEventStatus(currentEvent);
     currentEvent.is_checkout_open = isCheckoutAutoOpen(currentEvent);
 
@@ -2318,6 +2344,9 @@ async function routeRequest(req, res) {
 
       const evtCopy = {
         ...currentEvent,
+        isPublished: currentEvent.isPublished !== false,
+        unpublishedAt: currentEvent.unpublishedAt || null,
+        unpublishedBy: currentEvent.unpublishedBy || null,
         capacity: cap,
         points: currentEvent.points !== undefined ? Math.max(0, Number(currentEvent.points) || 0) : 50,
         image_url: eventBannerForClient(currentEvent),
@@ -3691,6 +3720,7 @@ async function routeRequest(req, res) {
     // PUT /api/events/:id (Update Event Details - Master Admin or Event Organiser)
     if (req.method === 'PUT' && !subAction) {
       const authUser = await getAuthUser(req);
+      if (!authUser) return sendJson(res, 401, { error: 'Session expired. Sign in again to edit this event.' });
       if (!isEventOrganiser(authUser, currentEvent)) {
         return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin or appointed Organiser role required to update event details' });
       }

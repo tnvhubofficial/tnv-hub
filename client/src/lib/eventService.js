@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { getDistrictBySlug } from '../data/districts.js';
 import { getToken } from './session.js';
 
 export const EVENT_STATUSES = ['Pending Approval', 'Draft', 'Published', 'Ongoing', 'Completed', 'Cancelled', 'Rejected'];
@@ -60,7 +61,18 @@ export async function getEvents(params = {}) {
     }
   });
   const queryString = query.toString();
-  return await api(`/api/events${queryString ? '?' + queryString : ''}`, { token });
+  const res = await api(`/api/events${queryString ? '?' + queryString : ''}`, { token });
+  if (res.ok && Array.isArray(res.data?.events)) {
+    res.data.events = res.data.events
+      .filter(event => !params.public || (event.isPublished !== false && ['Published','Ongoing','Upcoming','Completed','Concluded'].includes(event.status)))
+      .map(event => ({
+        ...event,
+        status: event.status === 'Concluded' ? 'Completed' : event.status,
+        district: getDistrictBySlug(event.district)?.name || event.district,
+        excerpt: event.excerpt ?? String(event.description || '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_\x60~#]/g, '').replace(/\s+/g, ' ').trim()
+      }));
+  }
+  return res;
 }
 
 /**
@@ -99,6 +111,12 @@ export async function updateEvent(id, eventData) {
  * Update the lifecycle status of an event
  * (Draft, Published, Ongoing, Completed, Cancelled)
  */
+export function setEventVisibility(id, isPublished) {
+  return api('/api/events/' + encodeURIComponent(id) + '/visibility', {
+    method: 'PATCH', token: getToken(), body: { isPublished }
+  });
+}
+
 export async function updateEventStatus(id, status) {
   const token = getToken();
   return await api(`/api/events/${encodeURIComponent(id)}/status`, {
@@ -236,7 +254,7 @@ export async function submitEventReport(id, reportData) {
 }
 
 export async function getEventReport(id) {
-  return await api(`/api/events/${encodeURIComponent(id)}/report`);
+  return await api(`/api/events/${encodeURIComponent(id)}/report`, { token: getToken() });
 }
 
 // Today's date in India as YYYY-MM-DD

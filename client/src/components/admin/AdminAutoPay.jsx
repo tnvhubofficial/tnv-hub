@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { ENABLE_80G_TAX_BENEFIT } from '../../lib/membershipConfig.js';
@@ -182,7 +183,10 @@ function PledgeForm({ onClose, onDone }) {
   const [form, setForm] = useState({ donor_name: '', donor_phone: '', donor_email: '', amount: '', frequency: 'MONTHLY', cycle_day: '5', payment_method: 'UPI', start_date: todayISO() });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const err = f => (error.field === f ? error.text : '');
   const submit = async e => {
     e.preventDefault();
@@ -190,12 +194,13 @@ function PledgeForm({ onClose, onDone }) {
     setError({ text: '', field: '' });
     const res = await createRecurringPledge({ ...form, amount: Number(form.amount), cycle_day: Number(form.cycle_day) });
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onDone(`Pledge added for ${form.donor_name}. First payment due ${formatDate(res.data.pledge.next_due_date)}.`);
+    return res;
   };
   return (
     <Modal title="Add pledge" description="Record the donor’s promise. Payments are added when they arrive." onClose={onClose} size="lg" footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="pledge-form" busy={busy}>Add pledge</SubmitButton></>}>
-      <form id="pledge-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="pledge-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {error.text && !error.field && <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div>}
         <Field label="Donor name" className="sm:col-span-2">{id => <input id={id} className={inputCls} value={form.donor_name} maxLength={120} onChange={e => set('donor_name', e.target.value)} />}</Field>
         <Field label="Mobile number" error={err('donor_phone')}>{id => <input id={id} className={inputCls} inputMode="numeric" value={form.donor_phone} onChange={e => set('donor_phone', e.target.value.replace(/\D/g, '').slice(0, 10))} />}</Field>
@@ -205,7 +210,7 @@ function PledgeForm({ onClose, onDone }) {
         <Field label="Day of the month" hint="1 to 28, so every month has it.">{id => <select id={id} className={inputCls} value={form.cycle_day} onChange={e => set('cycle_day', e.target.value)}>{Array.from({ length: 28 }, (_, i) => <option key={i + 1} value={i + 1}>{ordinal(i + 1)}</option>)}</select>}</Field>
         <Field label="Usually paid by">{id => <select id={id} className={inputCls} value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>{METHODS.map(m => <option key={m}>{m}</option>)}</select>}</Field>
         <Field label="Starting from" className="sm:col-span-2" hint="The first payment is due on the chosen day on or after this date.">{id => <input id={id} type="date" className={inputCls} value={form.start_date} onChange={e => set('start_date', e.target.value)} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }
@@ -221,18 +226,19 @@ function PaymentForm({ pledge, onClose, onDone }) {
     setError({ text: '', field: '' });
     const res = await recordPledgePayment(pledge.id, { amount: Number(amount), reference: reference.trim() });
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onDone(`${inr(amount)} recorded for ${pledge.donor_name}. Next payment due ${formatDate(res.data.pledge.next_due_date)}.`);
+    return res;
   };
   const err = f => (error.field === f ? error.text : '');
   return (
     <Modal title="Record payment" description={`${pledge.donor_name} · due ${formatDate(pledge.next_due_date)}`} size="sm" onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="pay-form" busy={busy}>Record payment</SubmitButton></>}>
-      <form id="pay-form" onSubmit={submit} className="space-y-4" noValidate>
+      <FeedbackForm id="pay-form" onSubmit={submit} className="space-y-4" noValidate>
         {error.text && !error.field && <Notice notice={{ tone: 'error', text: error.text }} />}
         <Field label="Amount received (₹)" error={err('amount')}>{id => <input id={id} className={inputCls} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
         <Field label="UTR / bank reference" error={err('reference')} hint="From the trust’s bank statement. Each reference can be used once.">{id => <input id={id} className={`${inputCls} font-mono`} value={reference} maxLength={40} onChange={e => setReference(e.target.value.replace(/\s/g, ''))} />}</Field>
         <p className="text-xs text-neutral-muted">For {ENABLE_80G_TAX_BENEFIT ? 'an 80G receipt' : 'a Payment Acknowledgment Receipt'}, also record this payment on the Visitor donations page with the same reference.</p>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }
@@ -251,6 +257,7 @@ function StatusChange({ pledge, to, onClose, onDone }) {
     setBusy(false);
     if (!res.ok) { setError(errorText(res)); return; }
     onDone(`${pledge.donor_name}’s pledge ${to === 'PAUSED' ? 'paused' : to === 'ACTIVE' ? 'resumed' : 'cancelled'}.`);
+    return res;
   };
   return (
     <ConfirmDialog title={copy[0]} confirmLabel={copy[2]} tone={to === 'CANCELLED' ? 'danger' : 'primary'} busy={busy} onClose={onClose} onConfirm={run}>

@@ -1,3 +1,4 @@
+import FeedbackForm, { notify, revealInvalid } from '../components/form/Feedback.jsx';
 import { CommunityShortcut, SocialMedia, WhatsAppDirectory } from '../components/Communities';
 import { PaymentReview, PendingRow, VerificationGate } from '../components/Verification';
 import { profileDistrict } from '../data/districts';
@@ -300,6 +301,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
   // Report modal state
   const [reportEvt, setReportEvt] = useState(null);
+  const [reportError, setReportError] = useState('');
   const [reportOverview, setReportOverview] = useState('');
   const [reportPhotos, setReportPhotos] = useState(['', '', '', '']);
   const [submittingReport, setSubmittingReport] = useState(false);
@@ -352,7 +354,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       end_date: evt.end_date || evt.start_date || '',
       start_time: evt.start_time || '09:00',
       end_time: evt.end_time || '17:00',
-      capacity: evt.capacity || 100
+      capacity: evt.capacity ?? 100
     });
     setEditEventError('');
     setEditEventFieldErrors({});
@@ -387,6 +389,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       if (res.data?.fieldErrors) setEditEventFieldErrors(res.data.fieldErrors);
       setEditEventError(res.data?.error || 'Failed to update event details.');
     }
+    return res;
   };
 
   const fetchAttendance = async () => {
@@ -579,6 +582,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       if (res.data?.fieldErrors) setProposalFieldErrors(res.data.fieldErrors);
       setProposalError(res.data?.error || 'Failed to submit event proposal.');
     }
+    return res;
   };
 
   // Organizer Actions
@@ -606,7 +610,9 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   const handleSaveReport = async () => {
     if (!reportEvt) return;
     if (!reportOverview.trim()) {
-      alert('Please enter a brief overview of the completed event.');
+      setReportError('Please enter a brief overview of the completed event.');
+      notify('Please enter a brief overview of the completed event.', true);
+      requestAnimationFrame(() => revealInvalid(document.getElementById('member-report')?.parentElement));
       return;
     }
     setSubmittingReport(true);
@@ -616,11 +622,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     });
     setSubmittingReport(false);
     if (res.ok) {
+      notify('Event completion report saved successfully!');
       setMsg('Event completion report saved successfully!');
       setReportEvt(null);
       fetchFeed(false);
     } else {
-      alert(res.data?.error || 'Failed to save event report.');
+      setReportError(res.data?.error || 'Failed to save event report.');
+      notify(res.data?.error || 'Failed to save event report.', true);
     }
     setTimeout(() => setMsg(''), 4000);
   };
@@ -652,7 +660,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
   // Split into categories
   const publicEvents = useMemo(() => {
-    return events.filter(e => e.status === 'Published' || e.status === 'Ongoing' || e.status === 'Completed');
+    return events.filter(e => e.isPublished !== false && ['Published', 'Ongoing', 'Completed'].includes(e.status));
   }, [events]);
 
   const myProposals = useMemo(() => {
@@ -861,7 +869,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                             {evt.title}
                           </h4>
                           <p className={`text-xs line-clamp-2 mt-0.5 ${evt.status === 'Completed' ? 'text-neutral-400' : 'text-neutral-muted'}`}>
-                            {evt.description}
+                            {evt.excerpt}
                           </p>
                         </div>
                       </div>
@@ -1352,10 +1360,10 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitProposal} noValidate className="flex flex-col flex-1 overflow-hidden">
+            <FeedbackForm successMessage="Proposal submitted for review." onSubmit={handleSubmitProposal} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="px-6 py-5 overflow-y-auto space-y-4 flex-1">
                 {proposalError && (
-                  <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                  <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                     {proposalError}
                   </div>
                 )}
@@ -1374,6 +1382,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       setProposalForm({ ...proposalForm, title: e.target.value });
                     }}
                     onBlur={() => validatePropField('title')}
+                    aria-invalid={Boolean(proposalFieldErrors.title)}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                       proposalFieldErrors.title ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -1394,6 +1403,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         clearPropErr('category');
                         setProposalForm({ ...proposalForm, category: e.target.value });
                       }}
+                      aria-invalid={Boolean(proposalFieldErrors.category)}
                       className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         proposalFieldErrors.category ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1417,6 +1427,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         clearPropErr('department');
                         setProposalForm({ ...proposalForm, department: e.target.value });
                       }}
+                      aria-invalid={Boolean(proposalFieldErrors.department)}
                       className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         proposalFieldErrors.department ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1445,6 +1456,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       setProposalForm({ ...proposalForm, description: e.target.value });
                     }}
                     onBlur={() => validatePropField('description')}
+                    aria-invalid={Boolean(proposalFieldErrors.description)}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                       proposalFieldErrors.description ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -1467,6 +1479,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, district: e.target.value });
                       }}
                       onBlur={() => validatePropField('district')}
+                      aria-invalid={Boolean(proposalFieldErrors.district)}
                       className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         proposalFieldErrors.district ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1495,6 +1508,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, venue: e.target.value });
                       }}
                       onBlur={() => validatePropField('venue')}
+                      aria-invalid={Boolean(proposalFieldErrors.venue)}
                       className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                         proposalFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1518,6 +1532,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       setProposalForm({ ...proposalForm, location_url: e.target.value });
                     }}
                     onBlur={() => validatePropField('location_url')}
+                    aria-invalid={Boolean(proposalFieldErrors.location_url)}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                       proposalFieldErrors.location_url ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -1542,6 +1557,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, start_date: e.target.value });
                       }}
                       onBlur={() => validatePropField('start_date')}
+                      aria-invalid={Boolean(proposalFieldErrors.start_date)}
                       className={`w-full rounded-lg border px-2 py-1.5 text-xs focus:outline-none ${
                         proposalFieldErrors.start_date ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1564,6 +1580,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, end_date: e.target.value });
                       }}
                       onBlur={() => validatePropField('end_date')}
+                      aria-invalid={Boolean(proposalFieldErrors.end_date)}
                       className={`w-full rounded-lg border px-2 py-1.5 text-xs focus:outline-none ${
                         proposalFieldErrors.end_date ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1586,6 +1603,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, start_time: e.target.value });
                       }}
                       onBlur={() => validatePropField('start_time')}
+                      aria-invalid={Boolean(proposalFieldErrors.start_time)}
                       className={`w-full rounded-lg border px-2 py-1.5 text-xs focus:outline-none ${
                         proposalFieldErrors.start_time ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1607,6 +1625,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setProposalForm({ ...proposalForm, end_time: e.target.value });
                       }}
                       onBlur={() => validatePropField('end_time')}
+                      aria-invalid={Boolean(proposalFieldErrors.end_time)}
                       className={`w-full rounded-lg border px-2 py-1.5 text-xs focus:outline-none ${
                         proposalFieldErrors.end_time ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -1667,7 +1686,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <div>
-                            <OrganiserSearchInput
+                            <OrganiserSearchInput invalid={Boolean(proposalFieldErrors[`organisers.${index}.name`])}
                               required
                               value={person.name}
                               onChange={val => {
@@ -1723,6 +1742,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                 setProposalForm({ ...proposalForm, organisers: updated });
                               }}
                               onBlur={() => validatePropField(`organisers.${index}.phone`)}
+                              aria-invalid={Boolean(proposalFieldErrors[`organisers.${index}.phone`])}
                               className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
                                 proposalFieldErrors[`organisers.${index}.phone`] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                               }`}
@@ -1743,6 +1763,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                 setProposalForm({ ...proposalForm, organisers: updated });
                               }}
                               onBlur={() => validatePropField(`organisers.${index}.email`)}
+                              aria-invalid={Boolean(proposalFieldErrors[`organisers.${index}.email`])}
                               className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
                                 proposalFieldErrors[`organisers.${index}.email`] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                               }`}
@@ -1795,6 +1816,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                               setProposalForm({ ...proposalForm, guests: updated });
                             }}
                             onBlur={() => validatePropField(`guests.${index}.name`)}
+                            aria-invalid={Boolean(proposalFieldErrors[`guests.${index}.name`])}
                             className={`rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
                               proposalFieldErrors[`guests.${index}.name`] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300'
                             }`}
@@ -1866,6 +1888,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       if (norm !== proposalForm.image_url) setProposalForm(next);
                       validatePropField('image_url', next);
                     }}
+                    aria-invalid={Boolean(proposalFieldErrors.image_url)}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                       proposalFieldErrors.image_url ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -1916,7 +1939,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-neutral-100 shrink-0 bg-neutral-50/80">
+              <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4 border-t border-neutral-100 shrink-0 bg-neutral-50/80">
                 <button
                   type="button"
                   onClick={() => setShowProposalModal(false)}
@@ -1930,10 +1953,10 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   className="btn-primary px-5 py-2 text-xs font-semibold shadow-xs inline-flex items-center gap-1.5"
                 >
                   {submittingProposal && <Spinner className="w-3.5 h-3.5" />}
-                  Submit Proposal
+                  {submittingProposal ? 'Submitting…' : 'Submit Proposal'}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}
@@ -1966,11 +1989,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 </label>
                 <textarea
                   rows={4}
+                  id="member-report" aria-invalid={Boolean(reportError)}
                   value={reportOverview}
-                  onChange={e => setReportOverview(e.target.value)}
+                  onChange={e => { setReportError(''); setReportOverview(e.target.value); }}
                   placeholder="Document the event highlights, turnout, key community milestones, impact numbers..."
                   className="w-full text-xs rounded-xl border border-neutral-300 p-3 focus:border-brand-green focus:outline-none"
                 />
+                {reportError && <p role="alert" className="text-sm text-red-700">{reportError}</p>}
               </div>
 
               <div>
@@ -2094,10 +2119,10 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEditEvent} noValidate className="flex flex-col flex-1 overflow-hidden">
+            <FeedbackForm successMessage="Event details updated successfully!" onSubmit={handleSaveEditEvent} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="p-6 overflow-y-auto space-y-4 flex-1">
                 {editEventError && (
-                  <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
+                  <div role="alert" tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs font-semibold text-red-800">
                     {editEventError}
                   </div>
                 )}
@@ -2115,6 +2140,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       setEditEventForm({ ...editEventForm, title: e.target.value });
                     }}
                     onBlur={() => validateEditField('title')}
+                    aria-invalid={Boolean(editEventFieldErrors.title)}
                     className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
                       editEventFieldErrors.title ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -2137,6 +2163,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       setEditEventForm({ ...editEventForm, description: e.target.value });
                     }}
                     onBlur={() => validateEditField('description')}
+                    aria-invalid={Boolean(editEventFieldErrors.description)}
                     className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                       editEventFieldErrors.description ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                     }`}
@@ -2160,6 +2187,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, venue: e.target.value });
                       }}
                       onBlur={() => validateEditField('venue')}
+                      aria-invalid={Boolean(editEventFieldErrors.venue)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2181,6 +2209,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, location_url: e.target.value });
                       }}
                       onBlur={() => validateEditField('location_url')}
+                      aria-invalid={Boolean(editEventFieldErrors.location_url)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.location_url ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2206,6 +2235,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, start_date: e.target.value });
                       }}
                       onBlur={() => validateEditField('start_date')}
+                      aria-invalid={Boolean(editEventFieldErrors.start_date)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.start_date ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2227,6 +2257,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, end_date: e.target.value });
                       }}
                       onBlur={() => validateEditField('end_date')}
+                      aria-invalid={Boolean(editEventFieldErrors.end_date)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.end_date ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2251,6 +2282,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, start_time: e.target.value });
                       }}
                       onBlur={() => validateEditField('start_time')}
+                      aria-invalid={Boolean(editEventFieldErrors.start_time)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.start_time ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2271,6 +2303,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         setEditEventForm({ ...editEventForm, end_time: e.target.value });
                       }}
                       onBlur={() => validateEditField('end_time')}
+                      aria-invalid={Boolean(editEventFieldErrors.end_time)}
                       className={`w-full rounded-lg border px-3 py-2 text-xs focus:outline-none ${
                         editEventFieldErrors.end_time ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
                       }`}
@@ -2282,7 +2315,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-neutral-100 bg-neutral-50/80 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4 border-t border-neutral-100 bg-neutral-50/80 shrink-0">
                 <button
                   type="button"
                   onClick={() => setEditingOrganiserEvt(null)}
@@ -2296,10 +2329,10 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   className="btn-primary px-5 py-2 text-xs font-semibold shadow-xs inline-flex items-center gap-1.5"
                 >
                   {savingEdit && <Spinner className="w-3.5 h-3.5" />}
-                  Save Changes
+                  {savingEdit ? 'Saving Changes…' : 'Save Changes'}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}
@@ -2461,7 +2494,7 @@ function VolunteerTasksFeed({ userProfile }) {
   // Task Lead creates a subtask
   const handleLeadCreateSubtask = async (e) => {
     e.preventDefault();
-    if (!leadSubtaskTitle.trim() || !leadSubtaskModalTaskId) return;
+    if (!leadSubtaskTitle.trim() || !leadSubtaskModalTaskId) return { ok: false, error: 'Enter a subtask title.' };
 
     setLeadSubtaskSubmitting(true);
     const payload = {
@@ -2491,12 +2524,13 @@ function VolunteerTasksFeed({ userProfile }) {
     } else {
       setError(res.data?.error || 'Failed to create subtask.');
     }
+    return res;
   };
 
   // Task Lead assigns additional members to task
   const handleLeadAssignMembers = async (e) => {
     e.preventDefault();
-    if (leadNewAssignees.length === 0 || !leadAssignModalTaskId) return;
+    if (leadNewAssignees.length === 0 || !leadAssignModalTaskId) return { ok: false, error: 'Select a team member.' };
 
     setLeadAssignSubmitting(true);
     const res = await assignMembersToTask(leadAssignModalTaskId, leadNewAssignees);
@@ -2511,6 +2545,7 @@ function VolunteerTasksFeed({ userProfile }) {
     } else {
       setError(res.data?.error || 'Failed to assign members.');
     }
+    return res;
   };
 
   if (loading) {
@@ -2931,7 +2966,7 @@ function VolunteerTasksFeed({ userProfile }) {
               </h3>
               <button onClick={() => setLeadSubtaskModalTaskId(null)} className="text-xl font-bold text-neutral-400">&times;</button>
             </div>
-            <form onSubmit={handleLeadCreateSubtask} className="space-y-4">
+            <FeedbackForm successMessage="Subtask created." onSubmit={handleLeadCreateSubtask} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-neutral-700 mb-1">Subtask Title *</label>
                 <input
@@ -2979,7 +3014,7 @@ function VolunteerTasksFeed({ userProfile }) {
                   {leadSubtaskSubmitting ? 'Creating...' : 'Create Subtask'}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}
@@ -2994,7 +3029,7 @@ function VolunteerTasksFeed({ userProfile }) {
               </h3>
               <button onClick={() => setLeadAssignModalTaskId(null)} className="text-xl font-bold text-neutral-400">&times;</button>
             </div>
-            <form onSubmit={handleLeadAssignMembers} className="space-y-4">
+            <FeedbackForm successMessage="Team members assigned." onSubmit={handleLeadAssignMembers} className="space-y-4">
               <MemberSearchPicker
                 label="Search and Add Volunteers"
                 placeholder="Type name, email, or TNV ID to add to task..."
@@ -3020,7 +3055,7 @@ function VolunteerTasksFeed({ userProfile }) {
                   {leadAssignSubmitting ? 'Assigning...' : 'Assign Members'}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}
@@ -3146,11 +3181,11 @@ export default function Dashboard() {
 
     if (!complaintSubject.trim()) {
       setComplaintError('Please enter a subject.');
-      return;
+      return { ok: false, error: 'Please enter a subject.' };
     }
     if (!complaintMessage.trim()) {
       setComplaintError('Please provide full details of your complaint or issue.');
-      return;
+      return { ok: false, error: 'Please provide full details of your complaint or issue.' };
     }
 
     setSubmittingComplaint(true);
@@ -3163,7 +3198,7 @@ export default function Dashboard() {
 
     if (!res.ok) {
       setComplaintError(res.error || 'Failed to submit complaint.');
-      return;
+      return res;
     }
 
     setComplaintSuccess(`Your complaint has been registered with Ticket #${res.ticket_number}.`);
@@ -3173,6 +3208,7 @@ export default function Dashboard() {
     setShowNewComplaintModal(false);
     loadSupportTickets();
     setTimeout(() => setComplaintSuccess(''), 5000);
+    return res;
   };
 
   // Payment Renewal Modal & State (Requirement 5)
@@ -3364,9 +3400,11 @@ export default function Dashboard() {
     setRenewalLoading(false);
 
     if (res.ok && (res.data?.status === 'pending_verification' || res.data?.payment_status === 'pending_verification')) {
-      return showSubmission(res.data, renewalUtr);
+      showSubmission(res.data, renewalUtr);
+      return res;
     }
     if (res.ok && res.data?.status === 'paid' && res.data.receipt_no && res.data.receipt_no !== profile.receipt_no) {
+      notify('Membership payment recorded.');
       setRenewalSuccess({ receipt_no: res.data.receipt_no, valid_until: validUntil(res.data.paid_at || new Date()) });
       setRenewalUtr('');
       loadData();
@@ -5179,7 +5217,7 @@ export default function Dashboard() {
                       </div>
                     )}
 
-                    <form onSubmit={handleComplaintSubmit} className="mt-4 space-y-4">
+                    <FeedbackForm successMessage="Complaint submitted." onSubmit={handleComplaintSubmit} className="mt-4 space-y-4">
                       {/* Pre-filled Submitter Meta */}
                       <div className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 text-xs text-neutral-600">
                         <div className="flex justify-between">
@@ -5242,7 +5280,7 @@ export default function Dashboard() {
                           type="text"
                           required
                           value={complaintSubject}
-                          onChange={(e) => setComplaintSubject(e.target.value)}
+                          aria-invalid={Boolean(complaintError && !complaintSubject.trim())} onChange={e => { setComplaintError(''); setComplaintSubject(e.target.value); }}
                           placeholder="Brief summary of your issue"
                           className="mt-1 w-full rounded-xl border border-neutral-300 bg-neutral-50/50 px-3.5 py-2 text-sm text-neutral-900 focus:border-brand-green focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-green"
                         />
@@ -5258,7 +5296,7 @@ export default function Dashboard() {
                           required
                           rows={4}
                           value={complaintMessage}
-                          onChange={(e) => setComplaintMessage(e.target.value)}
+                          aria-invalid={Boolean(complaintError && !complaintMessage.trim())} onChange={e => { setComplaintError(''); setComplaintMessage(e.target.value); }}
                           placeholder="Please provide full details so the admin team can investigate and resolve it..."
                           className="mt-1 w-full rounded-xl border border-neutral-300 bg-neutral-50/50 p-3.5 text-sm text-neutral-900 focus:border-brand-green focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-green"
                         />
@@ -5287,7 +5325,7 @@ export default function Dashboard() {
                           )}
                         </button>
                       </div>
-                    </form>
+                    </FeedbackForm>
                   </div>
                 </div>
               )}
@@ -5823,7 +5861,7 @@ export default function Dashboard() {
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleRenewalSubmit} className="space-y-4">
+                <FeedbackForm successMessage="Payment proof submitted for verification." onSubmit={handleRenewalSubmit} className="space-y-4">
                   {/* Renewal Details Card */}
                   <div className="rounded-xl border border-brand-green-tint/80 bg-brand-green-tint/30 p-4 space-y-2 text-xs">
                     <div className="flex justify-between">
@@ -5869,7 +5907,7 @@ export default function Dashboard() {
                       type="text"
                       required
                       value={renewalUtr}
-                      onChange={e => setRenewalUtr(e.target.value)}
+                      onChange={e => { setRenewalError(''); setRenewalUtr(e.target.value); }} aria-invalid={Boolean(renewalError)}
                       placeholder="12-digit UPI reference number"
                       className="block w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm font-mono focus:border-brand-green focus:ring-1 focus:ring-brand-green focus:outline-none"
                     />
@@ -5900,7 +5938,7 @@ export default function Dashboard() {
                       Cancel
                     </button>
                   </div>
-                </form>
+                </FeedbackForm>
               )}
             </div>
           </div>

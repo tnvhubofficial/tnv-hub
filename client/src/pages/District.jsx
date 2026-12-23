@@ -140,7 +140,7 @@ export default function District() {
                   <p className="text-xs font-semibold text-brand-green">{formatEventDate(event.start_date)}</p>
                   <h3 className="mt-1 font-display text-lg font-bold text-neutral-ink">{event.title}</h3>
                   {event.venue && <p className="mt-1 text-sm text-neutral-muted">{event.venue}</p>}
-                  {event.description && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.description}</p>}
+                  {event.description && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.excerpt}</p>}
                   <Link to={`/events?event=${encodeURIComponent(event.id)}`} className="mt-4 inline-flex min-h-tap items-center text-sm font-bold text-brand-green-dark hover:underline">
                     View details &amp; participate &rarr;
                   </Link>

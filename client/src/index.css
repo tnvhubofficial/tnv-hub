@@ -189,3 +189,30 @@ font[style] {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.35);
 }
+
+/* Shared submission feedback across TNV forms. */
+form :is(input, textarea, select)[aria-invalid="true"],
+form [data-invalid] :is(input, textarea, select),
+#report-editor [aria-invalid="true"] {
+  @apply border-red-500 bg-red-50/60 ring-1 ring-red-200 focus:border-red-500 focus:ring-2 focus:ring-red-300;
+}
+.validation-section:has([aria-invalid="true"]),
+form fieldset:has([aria-invalid="true"]) {
+  @apply border-red-300 bg-red-50/30;
+}
+.event-workbench { overflow-wrap: anywhere; }
+.event-workbench :is(input, textarea, select, button), form :is(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.event-workbench button, form button[type="submit"] { white-space: normal; }
+form[aria-busy="true"] button[type="submit"] { cursor: wait; opacity: .75; }
+form[aria-busy="true"] button[type="submit"]:not(:has(.animate-spin))::before {
+  content: "";
+  @apply inline-block mr-2 h-3 w-3 rounded-full border-2 border-current border-t-transparent;
+  @media (prefers-reduced-motion: no-preference) { animation: spin 1s linear infinite; }
+}
+
+body:has([data-event-form]) button[aria-label="Open Queries and Support"] {
+  display: none;
+}

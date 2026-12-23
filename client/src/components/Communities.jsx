@@ -2,7 +2,7 @@ import SocialIcon from './SocialIcon';
 import { OFFICIAL_SITE, SOCIAL_LINKS } from '../data/site';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { broadcasts, communities, initiatives, welcome } from '../data/communities';
+import { broadcasts, communities, initiatives, welcome } from '../data/whatsappCommunities';
 import { matchesDistrict } from '../data/districts';
 
 const external = { target: '_blank', rel: 'noopener noreferrer' };
@@ -72,7 +72,7 @@ function Zone({ zone, query, district }) {
     </ul>
     <div className="flex flex-wrap items-center gap-4 border-t pt-4">
       <button type="button" onClick={() => dialog.current.showModal()} className="w-36 rounded-xl border border-emerald-200 bg-white p-1 text-xs font-semibold text-brand-green hover:border-brand-green">
-        <img src={zone.qr} alt={zone.name + ' WhatsApp QR code'} width="164" height="164"/>Tap/Click to Enlarge QR
+        <img src={zone.qr} alt={zone.name + ' WhatsApp QR code'} width="164" height="164"/>Click/Tap to Enlarge QR
       </button>
       <a {...external} href={zone.url} className={secondary + ' flex-1 text-center'}>Join {zone.name} Community</a>
     </div>
@@ -95,10 +95,10 @@ export function WhatsAppDirectory({ district }) {
     <Groups items={broadcasts}/>
     <h2 className={heading + ' pt-3'}>Zonal WhatsApp Communities</h2>
     <ol className="grid gap-3 rounded-2xl bg-emerald-50 p-5 text-sm leading-6 text-emerald-950 sm:grid-cols-3">
-      {['Find your district in the zones below.', "Join your Zone’s WhatsApp Community using the button or QR code.", 'Once inside the community, request/join your specific District group.'].map((step,i) =>
+      {['Find your district below.', 'Join your Zone’s WhatsApp Community via button or QR code.', 'Once inside, join your specific District group.'].map((step,i) =>
         <li key={step}><strong className="block text-brand-green">Step {i+1}</strong>{step}</li>)}
     </ol>
-    <input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search your district" placeholder="Search your district (e.g., Madurai, Tiruppur, Chennai)..." className="w-full rounded-xl border border-emerald-900/20 bg-white px-4 py-3 outline-brand-green"/>
+    <input type="search" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search your district" placeholder="Search your district..." className="w-full rounded-xl border border-emerald-900/20 bg-white px-4 py-3 outline-brand-green"/>
     <div className={grid}>
       {zones.map(zone => <Zone key={zone.name} zone={zone} query={query} district={district}/>)}
       {!zones.length && <p role="status">No matching district. Check the spelling or clear the search.</p>}

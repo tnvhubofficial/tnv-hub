@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState, useEffect, useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
@@ -243,6 +244,7 @@ export default function Donate() {
 
       if (res.ok && res.data?.success) {
         setSubmittedResult({ ...res.data, donor_email: donorEmail.trim() });
+        return res;
       } else {
         setError(res.data?.error || 'Failed to submit donation. Please verify details and try again.');
       }
@@ -453,7 +455,7 @@ export default function Donate() {
                   {ENABLE_80G_TAX_BENEFIT ? 'Donor Information & 80G Tax Details' : 'Donor Information & Receipt Details'}
                 </h2>
 
-                <form onSubmit={handleSubmit} noValidate className="space-y-4">
+                <FeedbackForm successMessage="Donation submitted." onSubmit={handleSubmit} noValidate className="space-y-4">
                   {/* Anonymous Checkbox */}
                   <div className="flex items-center p-3 rounded-xl bg-neutral-50 border border-neutral-200">
                     <input
@@ -604,7 +606,7 @@ export default function Donate() {
 
                   {/* Error Notification */}
                   {error && (
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium flex items-center gap-2">
+                    <div role="alert" tabIndex={-1} className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium flex items-center gap-2">
                       <svg className="w-4 h-4 shrink-0 text-rose-500" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                       </svg>
@@ -635,7 +637,7 @@ export default function Donate() {
                       </>
                     )}
                   </button>
-                </form>
+                </FeedbackForm>
               </div>
             </div>
 
@@ -811,6 +813,7 @@ function ItemDonationForm() {
     if (!res.ok) { setError(res.data?.error || 'Could not send your offer. Please try again.'); return; }
     setDone(form.item_name);
     setForm(empty);
+    return res;
   };
 
   return (
@@ -823,7 +826,7 @@ function ItemDonationForm() {
           <button type="button" onClick={() => setDone('')} className="ml-2 font-bold underline">Offer something else</button>
         </div>
       ) : (
-        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <FeedbackForm successMessage="Offer sent." onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label htmlFor="ik-item" className={label}>What are you giving? *</label>
             <input id="ik-item" required maxLength={160} placeholder="e.g. Rice, school notebooks, blankets" value={form.item_name} onChange={set('item_name')} className={input} />
@@ -852,7 +855,7 @@ function ItemDonationForm() {
           <button type="submit" disabled={busy} className="sm:col-span-2 btn-register min-h-tap px-5 text-sm font-bold disabled:opacity-60">
             {busy ? 'Sending…' : 'Send my offer'}
           </button>
-        </form>
+        </FeedbackForm>
       )}
     </section>
   );

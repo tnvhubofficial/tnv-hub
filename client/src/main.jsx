@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
+import { Toast } from './components/form/Feedback.jsx';
 import './index.css';
 
 // Google Translate wraps text nodes in <font> tags. When React later updates or
@@ -26,6 +27,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <ErrorBoundary>
       <BrowserRouter>
+        <Toast />
         <App />
       </BrowserRouter>
     </ErrorBoundary>

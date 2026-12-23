@@ -1065,6 +1065,38 @@ async function runTests() {
   }
   console.log('✓ Participant Category validation/persistence, mandatory checkout feedback + 1-star default, event banner endpoint, and OG share meta verified.');
 
+  const assert = require('node:assert/strict');
+  const { isEventOrganiser, plainText } = require('../lib/publicEvents');
+  const owner = { id: 'owner', organisers: [{ user_id: 'a', email: 'b@test.org', phone: '9840111222' }] };
+  for (const role of ['master_admin', 'MASTER_ADMIN', 'Master Admin', 'Master Administrator']) {
+    assert.ok(isEventOrganiser({ role }, owner));
+  }
+  for (const user of [{ id: 'a' }, { email: ' B@test.org ' }, { phone: '+91 98401 11222' }]) {
+    assert.ok(isEventOrganiser(user, owner));
+  }
+  assert.equal(isEventOrganiser({ role: 'volunteer', id: 'other' }, owner), false);
+  assert.equal(plainText('## **Drive** _today_ [join](https://example.org)'), 'Drive today join');
+  const shareApi = '/api/events/' + shareEvtId;
+  const og = (await mockRequest('GET', '/events?event=' + shareEvtId, null, { 'user-agent': 'WhatsApp/2.23.20.0' })).data;
+  for (const part of ['Drive | Tamil Nadu Volunteers', 'Salem Stadium Ground', 'Arun Kumar', '9840111222', '00:05', 'og:image:width', 'image/png']) assert.ok(og.includes(part), part);
+  assert.match((await mockRequest('GET', '/events')).data, /Upcoming Volunteer Drives &amp; Events/);
+  const visibility = (isPublished, headers) => mockRequest('PATCH', shareApi + '/visibility', { isPublished }, headers);
+  assert.equal((await visibility(false, vol1Headers)).status, 403);
+  assert.equal((await mockRequest('PUT', shareApi, { venue: 'Updated stadium' }, vol1Headers)).status, 403);
+  const hidden = await visibility(false, adminHeaders);
+  assert.ok(hidden.data.unpublishedBy && hidden.data.unpublishedAt);
+  for (const path of ['/api/events', '/api/events?public=true&search=Banner']) {
+    assert.ok(!(await mockRequest('GET', path)).data.events.some(e => e.id === shareEvtId));
+  }
+  assert.equal((await mockRequest('GET', shareApi)).status, 404);
+  assert.equal((await mockRequest('GET', shareApi + '/banner')).status, 404);
+  assert.ok(!(await mockRequest('GET', '/events?event=' + shareEvtId)).data.includes(shareEvtId));
+  assert.equal((await mockRequest('GET', shareApi, null, adminHeaders)).data.event.isPublished, false);
+  assert.equal((await mockRequest('PUT', shareApi, { venue: 'Updated stadium' }, adminHeaders)).status, 200);
+  assert.equal((await mockRequest('GET', shareApi + '/participants', null, adminHeaders)).status, 200);
+  assert.equal((await visibility(true, adminHeaders)).data.isPublished, true);
+  assert.equal((await mockRequest('GET', shareApi)).data.event.venue, 'Updated stadium');
+
   // 21. Admin-Only Average Star Rating Visibility (Hidden by Default)
   console.log('\n[TEST 21] Verifying average star rating defaults to hidden and only Master Admin can toggle visibility...');
   if (shareEvtRes.data.event.show_average_rating !== false) {

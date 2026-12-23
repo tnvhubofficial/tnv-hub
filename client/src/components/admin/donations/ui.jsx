@@ -148,10 +148,10 @@ export function Field({ label, hint, error, children, className = '' }) {
   const id = useId();
   const child = typeof children === 'function' ? children(id) : children;
   return (
-    <div className={className}>
+    <div className={className} data-invalid={error ? true : undefined}>
       <label htmlFor={id} className="mb-1 block text-[0.8125rem] font-semibold text-neutral-700">{label}</label>
       {child}
-      {error ? <p className="mt-1 text-xs text-rose-700">{error}</p> : hint ? <p className="mt-1 text-xs text-neutral-muted">{hint}</p> : null}
+      {error ? <p role="alert" className="mt-1 text-xs text-rose-700">{error}</p> : hint ? <p className="mt-1 text-xs text-neutral-muted">{hint}</p> : null}
     </div>
   );
 }

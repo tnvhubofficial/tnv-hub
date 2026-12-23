@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
 import { lazy, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -720,12 +721,12 @@ export default function Admin() {
     if (cleanNote.length > 1000) {
       setCallErrorMessage('Remarks cannot exceed 1,000 characters.');
       document.getElementById('callNotes')?.focus();
-      return;
+      return { ok: false, error: 'Remarks cannot exceed 1,000 characters.' };
     }
     if (callStatus === 'No Answer' && callFollowUp && isNaN(new Date(callFollowUp).getTime())) {
       setCallErrorMessage('Enter a valid follow-up date and time.');
       document.getElementById('callFollowUp')?.focus();
-      return;
+      return { ok: false, error: 'Enter a valid follow-up date and time.' };
     }
 
     setSubmittingCall(true);
@@ -782,8 +783,10 @@ export default function Admin() {
       } else {
         setCallErrorMessage(res.data?.error || 'Failed to record call log. Please try again.');
       }
+      return res;
     } catch (err) {
       setCallErrorMessage(err.message || 'Network error logging call.');
+      return { ok: false, error: 'Network error logging call.' };
     } finally {
       setSubmittingCall(false);
     }
@@ -982,7 +985,9 @@ export default function Admin() {
         setShowAadhaarUnlockModal(false);
       } else {
         setAadhaarError(res.data?.error || 'Incorrect admin password.');
+        return { ok: false, error: 'Could not verify admin password.' };
       }
+      return res;
     } catch (err) {
       setAadhaarError('Failed to verify admin password.');
     } finally {
@@ -1031,6 +1036,7 @@ export default function Admin() {
       } else {
         setApprovalError(res.data?.error || 'Approval failed. Verify all 16 questions are scored.');
       }
+      return res;
     } catch (err) {
       setApprovalError(err.message || 'Approval request failed.');
     } finally {
@@ -1579,12 +1585,13 @@ export default function Admin() {
       const res = await deleteMember(deleteTarget.id);
       if (!res.ok) {
         setDeleteError(res.data?.error || 'Could not delete member. Please try again.');
-        return;
+        return res;
       }
       setApplicants(list => list.filter(a => a.id !== deleteTarget.id));
       if (selectedApplicant?.id === deleteTarget.id) setSelectedApplicant(null);
       setDeleteTarget(null);
       setDeleteConfirmText('');
+      return res;
     } finally {
       setDeletingMember(false);
     }
@@ -4103,7 +4110,7 @@ export default function Admin() {
               )}
 
               {callErrorMessage && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
+                <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                   {callErrorMessage}
                 </div>
               )}
@@ -4112,7 +4119,7 @@ export default function Admin() {
                 reload={()=>{handleOpenCallModal(callModalApplicant);loadPortalData()}}/>}
 
               {/* Form: New Call Entry */}
-              <form onSubmit={(e) => handleSubmitCallLog(e, false)} className="space-y-4 pt-3 border-t border-neutral-200">
+              <FeedbackForm successMessage="Call saved." onSubmit={(e) => handleSubmitCallLog(e, false)} className="space-y-4 pt-3 border-t border-neutral-200">
                 {/* 1. Did they answer?  2. Their answer, or why the call wasn't answered */}
                 <fieldset>
                   <legend className="block text-sm font-bold text-neutral-800 mb-2">Did they answer the call?</legend>
@@ -4228,7 +4235,7 @@ export default function Admin() {
                     </button>
                   )}
                 </div>
-              </form>
+              </FeedbackForm>
             </div>
           </div>
         </div>
@@ -4711,9 +4718,9 @@ export default function Admin() {
                             ✕
                           </button>
                         </div>
-                        <form onSubmit={handleRevealAadhaar} className="space-y-3">
+                        <FeedbackForm successMessage="Identity verified." onSubmit={handleRevealAadhaar} className="space-y-3">
                           {aadhaarError && (
-                            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
+                            <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                               {aadhaarError}
                             </div>
                           )}
@@ -4750,7 +4757,7 @@ export default function Admin() {
                               {revealingAadhaar ? 'Verifying...' : 'Unlock'}
                             </button>
                           </div>
-                        </form>
+                        </FeedbackForm>
                       </div>
                     </div>
                   )}
@@ -4846,9 +4853,9 @@ export default function Admin() {
                       </button>
                     </div>
                   ) : (
-                    <form onSubmit={handleApproveApplicant} className="space-y-4">
+                    <FeedbackForm successMessage="Applicant approved." onSubmit={handleApproveApplicant} className="space-y-4">
                       {approvalError && (
-                        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
+                        <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                           {approvalError}
                         </div>
                       )}
@@ -4912,7 +4919,7 @@ export default function Admin() {
                           </>
                         )}
                       </button>
-                    </form>
+                    </FeedbackForm>
                   )}
                 </div>
               )}
@@ -4937,7 +4944,7 @@ export default function Admin() {
       {/* Permanent Delete Member Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Delete member confirmation">
-          <form onSubmit={handleConfirmDeleteMember} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+          <FeedbackForm successMessage="Member deleted." onSubmit={handleConfirmDeleteMember} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="font-display text-lg font-extrabold text-rose-800">Delete Member Permanently</h3>
@@ -4957,7 +4964,7 @@ export default function Admin() {
             </div>
 
             {deleteError && (
-              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{deleteError}</p>
+              <p role="alert" tabIndex={-1} className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{deleteError}</p>
             )}
 
             <div>
@@ -4993,7 +5000,7 @@ export default function Admin() {
                 {deletingMember ? 'Deleting…' : 'Permanently Delete'}
               </button>
             </div>
-          </form>
+          </FeedbackForm>
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useState, useEffect, useMemo } from 'react';
 import {
   getTasks,
@@ -363,6 +364,7 @@ export default function TaskManager() {
     } else {
       setModalError(res.data?.error || (editingTaskId ? 'Failed to update task.' : 'Failed to create task.'));
     }
+    return res;
   };
 
   const openEditTaskModal = (t) => {
@@ -1008,7 +1010,7 @@ export default function TaskManager() {
             </div>
 
             {/* Modal Form */}
-            <form data-task-form onSubmit={handleCreateTask} noValidate className="flex flex-col flex-1 overflow-hidden">
+            <FeedbackForm data-task-form onSubmit={handleCreateTask} noValidate className="flex flex-col flex-1 overflow-hidden">
               <div className="px-6 py-5 overflow-y-auto space-y-4 flex-1">
                 {modalError && (
                   <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs font-semibold text-red-800">
@@ -1322,7 +1324,7 @@ export default function TaskManager() {
                   {editingTaskId ? 'Save Changes' : 'Assign Task'}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}

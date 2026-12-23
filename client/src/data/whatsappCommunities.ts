@@ -21,12 +21,12 @@ export interface ZonalCommunity {
 
 export const welcome: MandatoryGroup = {
   title: 'Welcome to Tamil Nadu Volunteers', badge: 'MANDATORY',
-  description: 'Every registered Tamil Nadu Volunteer must join this central welcome group for onboarding announcements and statewide coordination.',
+  description: 'Mandatory central welcome group for every registered Tamil Nadu Volunteer.',
   url: 'https://chat.whatsapp.com/Ewc1Vm7EjP9JguMKFsIBPR', action: 'Join Mandatory Group'
 };
 export const broadcasts: MandatoryGroup[] = [welcome, {
   title: 'Tamil Nadu Volunteers — Official WhatsApp Channel', badge: 'OFFICIAL CHANNEL',
-  description: 'Follow our official broadcast channel for real-time statewide announcements, relief alerts, and event updates.',
+  description: 'Follow our official broadcast channel for statewide announcements, relief alerts, and updates.',
   url: 'https://whatsapp.com/channel/0029Vb6xNqc5a245Pde1zu2T', action: 'Follow Channel'
 }];
 
@@ -48,5 +48,5 @@ export const initiatives: InitiativeGroup[] = [{
   url: 'https://udhavi.app/panai/whatsapp/', action: 'Join Panai Group'
 }, {
   title: 'More Initiative & Wing Groups Coming Soon',
-  description: 'Additional project-specific WhatsApp groups (including Disaster Relief, Education, Environmental Drives, and Special Wings) will be added here in upcoming days. Check back regularly to join initiatives that match your interest.'
+  description: 'Additional project-specific WhatsApp groups will be added here in upcoming days. Check back regularly to join.'
 }];

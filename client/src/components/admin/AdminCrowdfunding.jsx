@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { getAdminCampaigns, createCampaign, updateCampaign, deleteCampaign, errorText } from '../../lib/donationService.js';
@@ -193,7 +194,10 @@ function CampaignEditor({ campaign, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
   const [imgOk, setImgOk] = useState(true);
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const err = f => (error.field === f ? error.text : '');
 
   const submit = async e => {
@@ -213,8 +217,9 @@ function CampaignEditor({ campaign, onClose, onSaved }) {
     };
     const res = isNew ? await createCampaign(payload) : await updateCampaign(campaign.id, payload);
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onSaved(res.data.campaign, isNew);
+    return res;
   };
 
   return (
@@ -230,7 +235,7 @@ function CampaignEditor({ campaign, onClose, onSaved }) {
         </>
       )}
     >
-      <form id="campaign-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="campaign-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {error.text && !error.field && <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div>}
         <Field label="Title" className="sm:col-span-2" error={err('title')}>{id => <input id={id} className={inputCls} value={form.title} maxLength={140} onChange={e => set('title', e.target.value)} placeholder="School bags for 200 children in Kallakurichi" />}</Field>
         <Field label="Cause">
@@ -271,7 +276,7 @@ function CampaignEditor({ campaign, onClose, onSaved }) {
           <input type="checkbox" className="h-4 w-4 accent-brand-green" checked={form.featured} onChange={e => set('featured', e.target.checked)} />
           Feature this campaign at the top of the public page
         </label>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }

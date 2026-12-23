@@ -7,6 +7,7 @@ export default function OrganiserSearchInput({
   onChange,
   onSelectMember,
   placeholder = 'Type organiser name, TNV ID, or phone *',
+  invalid = false,
   required = false
 }) {
   const [results, setResults] = useState([]);
@@ -72,6 +73,7 @@ export default function OrganiserSearchInput({
     <div className="relative" ref={containerRef}>
       <div className="relative">
         <input
+          aria-invalid={invalid}
           type="text"
           required={required}
           placeholder={placeholder}
@@ -90,7 +92,7 @@ export default function OrganiserSearchInput({
       </div>
 
       {isOpen && results.length > 0 && (
-        <div className="absolute z-50 mt-1 w-full min-w-[260px] rounded-xl bg-white border border-neutral-200 shadow-xl max-h-56 overflow-y-auto divide-y divide-neutral-100">
+        <div className="absolute z-50 mt-1 w-full min-w-0 rounded-xl bg-white border border-neutral-200 shadow-xl max-h-56 overflow-y-auto divide-y divide-neutral-100">
           {results.map(m => (
             <button
               key={m.id}

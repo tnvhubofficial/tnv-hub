@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { TEMPLATE_PRESETS, MERGE_TAGS, interpolateMergeTags } from '../../lib/emailPresets.js';
@@ -388,6 +389,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
     } else {
       setNotice({ tone: 'error', text: res.data?.error || 'Could not save template.' });
     }
+    return res;
   };
 
   const removeTemplate = async item => {
@@ -1091,7 +1093,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
       {/* CREATE/EDIT TEMPLATE MODAL */}
       {tplModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <form onSubmit={saveTemplate} className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl max-h-[90vh] overflow-y-auto">
+          <FeedbackForm onSubmit={saveTemplate} className="bg-white rounded-2xl max-w-lg w-full p-5 space-y-3 shadow-xl max-h-[90vh] overflow-y-auto">
             <h4 className="font-bold text-base text-brand-green-dark font-display">
               {tplModal.mode === 'edit' ? 'Edit Template' : 'New Email Template'}
             </h4>
@@ -1160,7 +1162,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
                 {tplSaving ? 'Saving...' : 'Save Template'}
               </button>
             </div>
-          </form>
+          </FeedbackForm>
         </div>
       )}
 

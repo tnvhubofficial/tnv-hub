@@ -270,7 +270,7 @@ function UpcomingEvents() {
               <li key={event.id} className="flex flex-col rounded-2xl border border-brand-green-tint bg-white p-5 shadow-sm">
                 <p className="text-xs font-bold text-brand-green">{formatEventDate(event.start_date)}</p>
                 <h3 className="mt-2 font-display text-lg font-bold text-neutral-ink">{event.title}</h3>
-                {event.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.description}</p>}
+                {event.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.excerpt}</p>}
                 {(event.venue || event.district) && (
                   <p className="mt-3 text-sm text-neutral-muted">{[event.venue, event.district].filter(Boolean).join(' · ')}</p>
                 )}

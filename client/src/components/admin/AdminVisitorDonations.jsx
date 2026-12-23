@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { ENABLE_80G_TAX_BENEFIT } from '../../lib/membershipConfig.js';
@@ -398,7 +399,10 @@ function DeskModal({ onClose, onSaved }) {
   const [campaigns, setCampaigns] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const cashOrCheque = form.payment_channel === 'Cash' || form.payment_channel === 'Cheque';
 
   useEffect(() => { getAdminCampaigns().then(r => setCampaigns(r.campaigns.filter(c => c.status === 'ACTIVE'))); }, []);
@@ -415,10 +419,11 @@ function DeskModal({ onClose, onSaved }) {
       campaign_id: form.campaign_id || undefined
     });
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onSaved(res.data.receipt_no
       ? `Recorded. Receipt ${res.data.receipt_no} issued${form.donor_email ? ` and emailed to ${form.donor_email}` : ''}.`
       : 'Recorded. It is waiting for verification in the list.');
+    return res;
   };
 
   const err = f => (error.field === f ? error.text : '');
@@ -436,7 +441,7 @@ function DeskModal({ onClose, onSaved }) {
         </>
       )}
     >
-      <form id="desk-donation" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="desk-donation" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {error.text && !error.field && <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div>}
         <Field label="Donor name" error={err('donor_name')}>{id => <input id={id} className={inputCls} value={form.donor_name} onChange={e => set('donor_name', e.target.value)} autoComplete="off" required />}</Field>
         <Field label="Mobile number" error={err('donor_phone')}>{id => <input id={id} className={inputCls} value={form.donor_phone} onChange={e => set('donor_phone', e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" required />}</Field>
@@ -470,7 +475,7 @@ function DeskModal({ onClose, onSaved }) {
             <span className="block text-xs text-neutral-muted">Issues the {ENABLE_80G_TAX_BENEFIT ? '80G receipt' : 'Payment Acknowledgment Receipt'} now. Untick to leave it for verification later{form.payment_channel === 'Cheque' ? ', for example until the cheque clears' : ''}.</span>
           </span>
         </label>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }

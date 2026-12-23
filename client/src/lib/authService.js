@@ -9,10 +9,16 @@ export function saveUser(user) {
   } catch (_e) {}
 }
 
+export function normalizedRole(role) {
+  return /^master[\s_-]*admin(?:istrator)?$/i.test(String(role || '').trim()) ? 'master_admin' : role;
+}
+
 export function getCurrentUser() {
   try {
     const raw = localStorage.getItem(USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const user = raw ? JSON.parse(raw) : null;
+    if (user) user.role = normalizedRole(user.role || user.profile?.role);
+    return user;
   } catch (_e) {
     return null;
   }
@@ -20,7 +26,7 @@ export function getCurrentUser() {
 
 // The server's admin roles are master_admin and dept_admin ('admin' kept for older sessions)
 export function isAdminUser(user) {
-  const role = user?.role || user?.profile?.role;
+  const role = normalizedRole(user?.role || user?.profile?.role);
   return role === 'admin' || role === 'master_admin' || role === 'dept_admin';
 }
 
@@ -40,7 +46,7 @@ export async function login(username, password) {
     const token = res.data.session?.access_token || res.data.token;
     const refreshToken = res.data.session?.refresh_token;
     if (token) saveToken(token, refreshToken);
-    const role = res.data.profile?.role || res.data.role || 'volunteer';
+    const role = normalizedRole(res.data.profile?.role || res.data.role || 'volunteer');
     const user = {
       username: res.data.profile?.username || username,
       full_name: res.data.profile?.full_name || username,

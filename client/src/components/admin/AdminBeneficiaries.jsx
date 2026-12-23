@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import REGISTRATION from '../../data/registrationOptions.json';
@@ -224,7 +225,10 @@ function BeneficiaryEditor({ item, campaigns, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({ ...EMPTY, ...Object.fromEntries(Object.entries(item).filter(([k]) => k in EMPTY).map(([k, v]) => [k, v ?? ''])) }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const err = f => (error.field === f ? error.text : '');
 
   const submit = async e => {
@@ -235,8 +239,9 @@ function BeneficiaryEditor({ item, campaigns, onClose, onSaved }) {
     const payload = { ...form, amount_valuation: Number(form.amount_valuation) || 0 };
     const res = isNew ? await createBeneficiary(payload) : await updateBeneficiary(item.id, payload);
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onSaved(res.data.beneficiary, isNew);
+    return res;
   };
 
   return (
@@ -252,7 +257,7 @@ function BeneficiaryEditor({ item, campaigns, onClose, onSaved }) {
         </>
       )}
     >
-      <form id="ben-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="ben-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {error.text && !error.field && <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div>}
         <Field label="Name" className="sm:col-span-2">{id => <input id={id} className={inputCls} value={form.name} maxLength={160} onChange={e => set('name', e.target.value)} placeholder="Person, family or institution" />}</Field>
         <Field label="Type">{id => <select id={id} className={inputCls} value={form.type} onChange={e => set('type', e.target.value)}>{TYPES.map(t => <option key={t}>{t}</option>)}</select>}</Field>
@@ -277,7 +282,7 @@ function BeneficiaryEditor({ item, campaigns, onClose, onSaved }) {
           )}
         </Field>
         <Field label="Notes" className="sm:col-span-2" hint="Who referred them, what was checked, documents seen.">{id => <textarea id={id} rows={3} className={`${inputCls} py-2`} value={form.notes} maxLength={2000} onChange={e => set('notes', e.target.value)} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }

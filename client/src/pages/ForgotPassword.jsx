@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -43,6 +44,7 @@ export default function ForgotPassword() {
       return;
     }
     setSubmitted(true);
+    return res;
   };
 
   return (
@@ -82,7 +84,7 @@ export default function ForgotPassword() {
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            <FeedbackForm successMessage="Reset request submitted." onSubmit={handleSubmit} noValidate className="space-y-5">
               {error && (
                 <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl">
                   {error}
@@ -124,7 +126,7 @@ export default function ForgotPassword() {
                   Sign in here
                 </Link>
               </div>
-            </form>
+            </FeedbackForm>
           )}
         </div>
       </div>

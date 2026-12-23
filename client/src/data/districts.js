@@ -28,7 +28,7 @@ export const DISTRICTS = ZONES.flatMap(zone =>
 );
 
 const aliases = {
-  Thoothukudi: ['Tuticorin'], Puducherry: ['Pondicherry'], Viluppuram: ['Villupuram'],
+  Sivaganga: ['Sivagangai'], Thoothukudi: ['Tuticorin'], Puducherry: ['Pondicherry'], Viluppuram: ['Villupuram'],
   Tiruvallur: ['Thiruvallur'], Tiruppur: ['Tirupur'], 'The Nilgiris': ['Nilagiris', 'Nilgiris'],
   Kancheepuram: ['Kanchipuram'], Tirupattur: ['Tirupathur'], Kanniyakumari: ['Kanyakumari'],
   Thiruvarur: ['Tiruvarur'], Tiruchirappalli: ['Trichy']

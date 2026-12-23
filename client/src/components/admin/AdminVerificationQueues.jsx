@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getVerificationQueue,
@@ -283,6 +284,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
       setActionModal(null);
       await loadQueue();
       if (onAfterMutation) onAfterMutation();
+      return res;
     } catch (_e) {
       setReasonError('Network error submitting update.');
     } finally {
@@ -849,7 +851,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
       {/* Single Action Reason Modal (Request Info / Reject / Revert) */}
       {actionModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={submitReasonModal} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
+          <FeedbackForm onSubmit={submitReasonModal} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
             <h3 className="font-display text-base font-bold text-neutral-900">{actionModal.title}</h3>
             {actionModal.nextStatus === 'rejected' && (
               <p className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
@@ -892,7 +894,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
                 {actionSubmitting ? 'Saving...' : actionModal.confirmLabel}
               </button>
             </div>
-          </form>
+          </FeedbackForm>
         </div>
       )}
 

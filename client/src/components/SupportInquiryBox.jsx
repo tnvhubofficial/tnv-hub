@@ -1,3 +1,4 @@
+import FeedbackForm from './form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EMPTY_PHONE, parsePhoneInput } from '../lib/phone.js';
 import { sanitizeMultiLine, sanitizeSingleLine } from '../lib/collabValidation.js';
@@ -179,7 +180,7 @@ function SupportInquiryPanel({
       } else {
         setFormError(res.error || 'Could not submit your ticket. Please try again.');
       }
-      return;
+      return res;
     }
 
     setCreatedBanner(`Ticket submitted successfully! Reference: ${res.ticket_number}`);
@@ -190,6 +191,7 @@ function SupportInquiryPanel({
     }));
     setErrors({});
     await loadTickets();
+    return res;
   };
 
   return (
@@ -235,7 +237,7 @@ function SupportInquiryPanel({
       )}
 
       {view === 'submit' ? (
-        <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <FeedbackForm successMessage="Enquiry sent to TNV support." onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="min-w-0">
             <label htmlFor={`${idPrefix}-inquiry_type`} className="mb-1 block text-sm font-semibold text-neutral-ink">
               Type <span className="text-status-no-answer">*</span>
@@ -394,7 +396,7 @@ function SupportInquiryPanel({
               {submitting ? 'Submitting…' : 'Submit Ticket'}
             </button>
           </div>
-        </form>
+        </FeedbackForm>
       ) : (
         <div className="space-y-3">
           {listError && <p role="alert" className="text-xs font-semibold text-rose-700">{listError}</p>}

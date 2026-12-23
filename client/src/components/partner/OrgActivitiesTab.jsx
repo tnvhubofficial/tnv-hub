@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -246,7 +247,7 @@ export default function OrgActivitiesTab({ members = [], onSummaryChange }) {
       onSummaryChange?.(nextList);
       setShowForm(false);
       setEditingId(null);
-      return;
+      return res;
     }
 
     if (res.data?.field && res.data?.error) {
@@ -305,7 +306,7 @@ export default function OrgActivitiesTab({ members = [], onSummaryChange }) {
       </section>
 
       {showForm && (
-        <form onSubmit={handleSubmit} noValidate className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green/30 space-y-5">
+        <FeedbackForm onSubmit={handleSubmit} noValidate className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green/30 space-y-5">
           <div className="flex items-center justify-between gap-2 border-b border-neutral-100 pb-3">
             <h3 className="font-display text-base font-bold text-brand-green-dark">
               {editingId ? 'Edit Task / Event' : 'New Organisation Task / Event'}
@@ -648,7 +649,7 @@ export default function OrgActivitiesTab({ members = [], onSummaryChange }) {
               {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Save Activity'}
             </button>
           </div>
-        </form>
+        </FeedbackForm>
       )}
 
       {error && (

@@ -12,7 +12,7 @@ export function VerificationGate({ document }) {
     </svg>
     <h2 className={title}>Verification Required to Unlock Your {document}</h2>
     <p className="max-w-2xl leading-7 text-neutral-700">Your volunteer profile is currently awaiting verification. Our TNV verification team will call you shortly to confirm your details, complete verification, and activate your official ID Card, Certificates, and Appointment Letter.</p>
-    <p className="mb-4 mt-6 max-w-xl text-sm leading-6 text-neutral-600">Haven’t received a verification call yet or need urgent assistance? Raise an enquiry and our team will prioritize your request.</p>
+    <p className="mb-4 mt-6 max-w-xl text-sm leading-6 text-neutral-600">Need faster assistance or haven’t received a call yet? Raise an enquiry and our team will prioritize your request.</p>
     <Link className="btn-register" to={enquiry + 'verification'}>Raise an Enquiry</Link>
   </section>;
 }
@@ -21,10 +21,10 @@ export function PaymentReview({ memberId }) {
   return <section className={card} role="status">
     <span className="inline-block rounded-full bg-teal-50 px-3 py-1 text-xs font-bold text-teal-800">VERIFICATION IN PROGRESS</span>
     <h2 className={title}>Payment Proof Submitted — Verification Under Review</h2>
-    <p className="max-w-2xl text-sm leading-6 text-neutral-700">Thank you for submitting your payment details. Our TNV administrative team will reach out and connect with you shortly to complete your verification and generate your official Receipt, ID Card, and Annual Membership activation.</p>
+    <p className="max-w-2xl text-sm leading-6 text-neutral-700">Thank you for submitting your payment details. Our TNV team will reach out and connect with you shortly to verify your payment and generate your official Receipt, ID Card, and Annual Membership activation.</p>
     <ul className="my-5 flex flex-wrap gap-2 text-xs font-semibold leading-5 text-emerald-900">
       <li className="rounded-xl bg-emerald-50 px-3 py-2">Fee Status: SUBMITTED (UNDER REVIEW)</li>
-      <li className="rounded-xl bg-emerald-50 px-3 py-2">Next Step: Team Verification Call &amp; Reconciliation</li>
+      <li className="rounded-xl bg-emerald-50 px-3 py-2">Next Step: Team Verification &amp; Receipt Issuance</li>
       <li className="rounded-xl bg-emerald-50 px-3 py-2">Volunteer ID: {memberId}</li>
     </ul>
     <Link className="btn-outline text-center text-sm" to={enquiry + 'payment'}>Need Help? Raise an Enquiry</Link>

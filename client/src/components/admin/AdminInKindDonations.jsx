@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import { getInKindDonations, createInKindDonation, updateInKindDonation, errorText } from '../../lib/donationService.js';
@@ -155,7 +156,10 @@ function GiftForm({ onClose, onDone }) {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState({ text: '', field: '' });
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const set = (k, v) => {
+    if (error.field === k) setError({ text: '', field: '' });
+    setForm(f => ({ ...f, [k]: v }));
+  };
   const err = f => (error.field === f ? error.text : '');
   const submit = async e => {
     e.preventDefault();
@@ -163,12 +167,13 @@ function GiftForm({ onClose, onDone }) {
     setError({ text: '', field: '' });
     const res = await createInKindDonation({ ...form, quantity: Number(form.quantity), estimated_valuation: Number(form.estimated_valuation) || 0 });
     setBusy(false);
-    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return; }
+    if (!res.ok) { setError({ text: errorText(res), field: res.data?.field || '' }); return res; }
     onDone(res.data.donation);
+    return res;
   };
   return (
     <Modal title="Record a gift" description="The donor gets an acknowledgement number for this gift." onClose={onClose} size="lg" footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="gift-form" busy={busy}>Record gift</SubmitButton></>}>
-      <form id="gift-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
+      <FeedbackForm id="gift-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {error.text && !error.field && <div className="sm:col-span-2"><Notice notice={{ tone: 'error', text: error.text }} /></div>}
         <Field label="What was given" className="sm:col-span-2">{id => <input id={id} className={inputCls} value={form.item_name} maxLength={160} onChange={e => set('item_name', e.target.value)} placeholder="Rice, 25 kg bags" />}</Field>
         <Field label="Category">{id => <select id={id} className={inputCls} value={form.category} onChange={e => set('category', e.target.value)}>{CATEGORIES.map(c => <option key={c}>{c}</option>)}</select>}</Field>
@@ -181,7 +186,7 @@ function GiftForm({ onClose, onDone }) {
         <Field label="Estimated value (₹)" hint="Optional. Used for reporting only.">{id => <input id={id} className={inputCls} inputMode="numeric" value={form.estimated_valuation} onChange={e => set('estimated_valuation', e.target.value.replace(/\D/g, ''))} />}</Field>
         <Field label="Received on">{id => <input id={id} type="date" max={todayISO()} className={inputCls} value={form.received_on} onChange={e => set('received_on', e.target.value)} />}</Field>
         <Field label="Stored at" className="sm:col-span-2">{id => <input id={id} className={inputCls} value={form.recipient_unit} maxLength={120} onChange={e => set('recipient_unit', e.target.value)} />}</Field>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }
@@ -203,6 +208,7 @@ function MoveForm({ item, to, onClose, onDone }) {
     setBusy(false);
     if (!res.ok) { setError(errorText(res)); return; }
     onDone(distributing ? `${item.item_name} marked distributed to ${where.trim()}.` : receiving ? `${item.item_name} marked received and added to the register.` : `${item.item_name} marked as sent out.`);
+    return res;
   };
   return (
     <Modal
@@ -212,12 +218,12 @@ function MoveForm({ item, to, onClose, onDone }) {
       onClose={onClose}
       footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="move-form" busy={busy}>{action}</SubmitButton></>}
     >
-      <form id="move-form" onSubmit={submit} className="space-y-4" noValidate>
+      <FeedbackForm id="move-form" onSubmit={submit} className="space-y-4" noValidate>
         {error && <Notice notice={{ tone: 'error', text: error }} />}
         <Field label={receiving ? 'Stored at' : distributing ? 'Given to' : 'Sent to'} hint={receiving ? 'Optional. Defaults to State office store.' : distributing ? 'Camp, school, village or beneficiary.' : 'Optional.'}>{id => <input id={id} className={inputCls} value={where} maxLength={160} onChange={e => setWhere(e.target.value)} />}</Field>
         <Field label="Note" hint="Optional.">{id => <input id={id} className={inputCls} value={note} maxLength={200} onChange={e => setNote(e.target.value)} />}</Field>
         <p className="text-xs text-neutral-muted">This step cannot be undone. Status only moves forward so the record stays reliable.</p>
-      </form>
+      </FeedbackForm>
     </Modal>
   );
 }

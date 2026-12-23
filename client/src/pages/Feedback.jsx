@@ -1,3 +1,4 @@
+import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState } from 'react';
 import { submitVisitorQuery, lookupVisitorQuery } from '../lib/supportService.js';
 import Spinner from '../components/Spinner.jsx';
@@ -98,6 +99,7 @@ export default function Feedback() {
     setSubject('');
     setMessage('');
     setFieldErrors({});
+    return res;
   };
 
   const handleLookup = async (e) => {
@@ -125,6 +127,7 @@ export default function Feedback() {
     }
 
     setLookupResults(res.items || []);
+    return res;
   };
 
   return (
@@ -207,12 +210,12 @@ export default function Feedback() {
             )}
 
             {submitError && (
-              <div className="mb-6 rounded-lg bg-rose-50 p-4 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
+              <div role="alert" tabIndex={-1} className="mb-6 rounded-lg bg-rose-50 p-4 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
                 {submitError}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+            <FeedbackForm successMessage="Query submitted." onSubmit={handleSubmit} noValidate className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label htmlFor="fb-name" className="block text-sm font-semibold text-neutral-800">
@@ -332,7 +335,7 @@ export default function Feedback() {
                   )}
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         )}
 
@@ -348,12 +351,12 @@ export default function Feedback() {
               </p>
 
               {lookupError && (
-                <div className="mt-4 rounded-lg bg-rose-50 p-4 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
+                <div role="alert" tabIndex={-1} className="mt-4 rounded-lg bg-rose-50 p-4 text-sm font-medium text-rose-800 ring-1 ring-rose-200">
                   {lookupError}
                 </div>
               )}
 
-              <form onSubmit={handleLookup} className="mt-5 space-y-4">
+              <FeedbackForm successMessage="Search complete." onSubmit={handleLookup} className="mt-5 space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="lk-name" className="block text-xs font-bold uppercase tracking-wider text-neutral-700">
@@ -421,7 +424,7 @@ export default function Feedback() {
                     )}
                   </button>
                 </div>
-              </form>
+              </FeedbackForm>
             </div>
 
             {/* Results Display */}

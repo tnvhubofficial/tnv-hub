@@ -6,7 +6,7 @@ import AboutTip, { FieldAboutContext } from './AboutTip.jsx';
 export const inputClass = invalid =>
   `block w-full min-w-0 max-w-full min-h-tap rounded-lg border bg-white px-3 py-2.5 text-base text-neutral-ink placeholder:text-neutral-muted/70 focus:outline-none focus:ring-2 ${
     invalid
-      ? 'border-status-no-answer focus:ring-status-no-answer/40'
+      ? 'border-red-500 bg-red-50 focus:ring-red-300'
       : 'border-neutral-muted/40 focus:border-brand-green focus:ring-brand-green/30'
   }`;
 

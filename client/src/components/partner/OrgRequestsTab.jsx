@@ -1,3 +1,4 @@
+import FeedbackForm from '../form/Feedback.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -141,7 +142,7 @@ export default function OrgRequestsTab({ org, members = [], activities = [], onS
       onSummaryChange?.(nextList);
       setForm(EMPTY_REQUEST());
       setSuccessMsg('Request submitted to Tamil Nadu Volunteers. You can track status updates below.');
-      return;
+      return res;
     }
     if (res.data?.field && res.data?.error) {
       setErrors({ [res.data.field]: res.data.error });
@@ -161,7 +162,7 @@ export default function OrgRequestsTab({ org, members = [], activities = [], onS
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
+        <FeedbackForm onSubmit={handleSubmit} noValidate className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           <div className="min-w-0">
             <label htmlFor="or-request_type" className="mb-1 block text-sm font-semibold text-neutral-ink">
               Request Type <span className="text-status-no-answer">*</span>
@@ -272,7 +273,7 @@ export default function OrgRequestsTab({ org, members = [], activities = [], onS
               {submitting ? 'Submitting…' : 'Submit Request to TNV'}
             </button>
           </div>
-        </form>
+        </FeedbackForm>
       </section>
 
       <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green-tint/80 space-y-4">

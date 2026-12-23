@@ -1,6 +1,9 @@
+import FeedbackForm, { notify, revealInvalid } from '../form/Feedback';
+import { useRef } from 'react';
 import { Fragment, useState, useEffect, useMemo } from 'react';
 import {
   getEvents,
+  setEventVisibility,
   createEvent,
   updateEvent,
   updateEventStatus,
@@ -119,6 +122,12 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  useEffect(() => { if (error) notify(error, true); }, [error]);
+  const [visibilityFilter, setVisibilityFilter] = useState('all');
+  const [changingVisibility, setChangingVisibility] = useState(false);
+  const confirmHide = useRef(null);
+  const editor = useRef(null);
+  const [reportError, setReportError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   // Filters
@@ -137,6 +146,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   const [fieldErrors, setFieldErrors] = useState({});
 
   const clearFieldError = (key) => {
+    setModalError('');
     setFieldErrors(prev => {
       if (!prev[key]) return prev;
       const next = { ...prev };
@@ -406,6 +416,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   const [generatingPdf, setGeneratingPdf] = useState(false);
 
   const showToast = (msg) => {
+    notify(msg);
     setSuccessMsg(msg);
     setTimeout(() => setSuccessMsg(''), 4000);
   };
@@ -427,7 +438,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   // Filtered Events
   const filteredEvents = useMemo(() => {
     return events.filter(e => {
-      // Status filter
+      if (visibilityFilter !== 'all' && (e.isPublished !== false) !== (visibilityFilter === 'published')) return false;
       if (statusFilter !== 'all' && e.status.toLowerCase() !== statusFilter.toLowerCase()) {
         return false;
       }
@@ -456,9 +467,35 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       }
       return true;
     });
-  }, [events, statusFilter, districtFilter, wingFilter, searchQuery]);
+  }, [events, visibilityFilter, statusFilter, districtFilter, wingFilter, searchQuery]);
 
   // Open Create Modal
+  const changeVisibility = async (event, publish) => {
+    if (changingVisibility) return;
+    setChangingVisibility(true);
+    const res = await setEventVisibility(event.id, publish);
+    setChangingVisibility(false);
+    confirmHide.current?.close();
+    if (!res.ok) {
+      setError(res.data?.error || 'Unable to update event visibility. Try again.');
+      return;
+    }
+    setError('');
+    setEvents(list => list.map(item => item.id === event.id ? { ...item, ...res.data } : item));
+    showToast(publish ? 'Event visibility restored.' : 'Event hidden from public listings. All records are preserved.');
+  };
+
+  const failSave = (errors, message) => {
+    setFieldErrors(errors);
+    setModalError(message);
+    notify(message, true);
+    requestAnimationFrame(() => revealInvalid(editor.current));
+  };
+
+  useEffect(() => {
+    if (isModalOpen) editor.current?.parentElement.scrollIntoView({ block: 'start' });
+  }, [isModalOpen]);
+
   const handleOpenCreate = () => {
     setEditingId(null);
     setEditingMinRegistered(0);
@@ -494,7 +531,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       image_url: evt.image_url || evt.banner_url || '',
       tags: Array.isArray(evt.tags) ? evt.tags.join(', ') : (evt.tags || ''),
       organisers: Array.isArray(evt.organisers) && evt.organisers.length > 0
-        ? evt.organisers.map(o => ({ email: '', user_id: '', ...o }))
+        ? Array.from({ length: Math.max(2, evt.organisers.length) }, (_, i) => ({ name: '', phone: '', email: '', user_id: '', ...evt.organisers[i] }))
         : [
             { name: evt.organizer_name || '', designation: 'Lead Coordinator', phone: evt.organizer_contact || '', email: '', user_id: '' },
             { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }
@@ -512,23 +549,15 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   // Save Event
   const handleSubmitForm = async (e) => {
     e.preventDefault();
+    if (submitting) return;
 
     const validation = validateEventForm(formData, {
       isEdit: Boolean(editingId),
       minRegisteredCount: editingMinRegistered
     });
     if (!validation.valid) {
-      setFieldErrors(validation.errors);
-      setModalError(validation.firstError || 'Please fix the highlighted validation errors.');
-      setTimeout(() => {
-        const el = document.querySelector('[data-event-form] [aria-invalid="true"]');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.focus();
-        } else {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-      }, 20);
+      const count = Object.keys(validation.errors).filter(key => key !== 'organisers').length || 1;
+      failSave(validation.errors, 'Please fix ' + count + ' highlighted field' + (count === 1 ? '.' : 's.'));
       return;
     }
 
@@ -557,6 +586,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       points: parsedPoints,
       tags: formData.tags ? formData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
       organisers: validOrganisers,
+      organizer_name: validOrganisers[0]?.name || '',
       organizer_contact: validOrganisers[0]?.phone || '',
       guests: formData.guests.filter(g => g.name && g.name.trim()),
       image_url: normalizedBanner,
@@ -579,14 +609,14 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       setIsModalOpen(false);
       showToast(
         editingId
-          ? 'Event updated successfully.'
+          ? 'Event details updated successfully!'
           : 'New event created successfully.'
       );
-      loadEvents();
+      setEvents(list => editingId ? list.map(item => item.id === editingId ? { ...item, ...res.data.event } : item) : [{ ...res.data.event, is_organiser: true }, ...list]);
+      loadEvents(false);
     } else {
-      if (res.data?.fieldErrors) setFieldErrors(res.data.fieldErrors);
-      setModalError(res.data?.error || 'Failed to save event.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      const message = res.data?.error || (res.status === 0 ? 'Network error. Check your connection and retry.' : 'Failed to save event.');
+      failSave(res.data?.fieldErrors || (res.data?.field ? { [res.data.field]: message } : {}), message);
     }
   };
 
@@ -612,21 +642,16 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
     e.preventDefault();
     if (!rejectModalEvt) return;
     if (!rejectReason.trim()) {
-      setError('Please provide a reason for the rejection.');
-      return;
+      return { ok: false, error: 'Please provide a reason for the rejection.' };
     }
     setReviewingId(rejectModalEvt.id);
     const res = await reviewEventProposal(rejectModalEvt.id, 'reject', rejectReason.trim());
     setReviewingId(null);
-    const rejectedTitle = rejectModalEvt.title;
+    if (!res.ok) return res;
     setRejectModalEvt(null);
     setRejectReason('');
-    if (res.ok) {
-      showToast(`Event proposal "${rejectedTitle}" was rejected. Creator has been notified.`);
-      loadEvents();
-    } else {
-      setError(res.data?.error || 'Rejection failed.');
-    }
+    loadEvents();
+    return res;
   };
 
   // Checkout Desk Toggle
@@ -659,6 +684,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
 
   // Completion Report Actions
   const handleOpenReport = (evt) => {
+    setReportError('');
     setReportModalEvt(evt);
     setReportOverview(evt.completion_report?.overview || evt.description || '');
     const defaultPhotos = evt.completion_report?.photos?.length === 4
@@ -670,6 +696,13 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   const handleSaveReport = async (e) => {
     e.preventDefault();
     if (!reportModalEvt) return;
+    if (!reportOverview.trim()) {
+      const message = 'Please enter an event overview.';
+      setReportError(message);
+      notify(message, true);
+      requestAnimationFrame(() => revealInvalid(document.getElementById('report-editor')));
+      return;
+    }
     setSubmittingReport(true);
     const res = await submitEventReport(reportModalEvt.id, {
       overview: reportOverview.trim(),
@@ -681,6 +714,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       setReportModalEvt(null);
       loadEvents(false);
     } else {
+      setReportError(res.data?.error || 'Failed to save report.');
       setError(res.data?.error || 'Failed to save report.');
     }
   };
@@ -771,7 +805,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
     });
 
     return (
-      <div className="space-y-6 w-full">
+      <div className="event-workbench space-y-6 w-full">
         {/* Top Full-Page Header */}
         <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -1227,7 +1261,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   // Full-Page Event Completion Report & PDF (Inline, no pop-up card)
   if (reportModalEvt) {
     return (
-      <div className="space-y-6 w-full">
+      <div className="event-workbench space-y-6 w-full">
         <div className="bg-white rounded-2xl border border-indigo-200 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <button
@@ -1244,7 +1278,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               {reportModalEvt.title} &bull; 4 event photographs, overview &amp; attendees roster
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 ">
             <button
               type="button"
               disabled={generatingPdf}
@@ -1256,7 +1290,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-5">
+        <div id="report-editor" className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-5">
           <div>
             <label className="block text-xs font-bold text-neutral-ink mb-1">
               Complete Event Overview (Start to End) <span className="text-red-500">*</span>
@@ -1264,10 +1298,11 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             <textarea
               rows={5}
               value={reportOverview}
-              onChange={e => setReportOverview(e.target.value)}
+              aria-invalid={Boolean(reportError)} onChange={e => { setReportError(''); setReportOverview(e.target.value); }}
               placeholder="Document the highlights, community turnout, activities completed, key impact metrics..."
               className="w-full text-xs sm:text-sm rounded-xl border border-neutral-300 p-3 focus:border-brand-green focus:outline-none"
             />
+            {reportError && <p role="alert" className="text-sm text-red-700">{reportError}</p>}
           </div>
 
           <div>
@@ -1287,7 +1322,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                         next[idx] = e.target.value;
                         setReportPhotos(next);
                       }}
-                      className="flex-1 text-xs rounded-lg border border-neutral-300 px-3 py-2 focus:border-brand-green focus:outline-none"
+                      className="min-w-0 flex-1 text-xs rounded-lg border border-neutral-300 px-3 py-2 focus:border-brand-green focus:outline-none"
                     />
                     <label className="cursor-pointer shrink-0 px-3 py-2 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-[0.6875rem] font-bold text-neutral-700 border border-neutral-300">
                       📁 Upload
@@ -1337,7 +1372,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-neutral-100">
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-neutral-100">
+            {reportError && <p className="text-xs text-red-700">{reportError}</p>}
             <button
               type="button"
               onClick={() => setReportModalEvt(null)}
@@ -1351,7 +1387,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               onClick={handleSaveReport}
               className="btn-primary px-6 py-2 text-xs font-bold inline-flex items-center gap-1.5"
             >
-              {submittingReport && <Spinner className="w-3.5 h-3.5" />} Save Report
+              {submittingReport ? <><Spinner className="w-3.5 h-3.5" /> Saving…</> : 'Save Report'}
             </button>
           </div>
         </div>
@@ -1365,13 +1401,13 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
     const errCls = (key) => (fieldErrors[key] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green');
     const errRowCls = (key) => (fieldErrors[key] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green');
     const errText = (key) => fieldErrors[key] && (
-      <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{fieldErrors[key]}</p>
+      <p role="alert" className="mt-1 text-[0.6875rem] font-medium text-red-600">{fieldErrors[key]}</p>
     );
 
     return (
-      <div className="space-y-6 w-full">
+      <div className="event-workbench w-full min-w-0 space-y-6">
         {/* Top Full-Page Header */}
-        <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row flex-wrap sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <button
               type="button"
@@ -1387,29 +1423,21 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               Configure event details, mandatory district jurisdiction, organisers, and registration settings.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              className="px-4 py-2 text-xs font-semibold rounded-xl border border-neutral-200 text-neutral-700 hover:bg-neutral-100 transition-colors"
-            >
-              Cancel
-            </button>
-          </div>
+
         </div>
 
-        <form data-event-form onSubmit={handleSubmitForm} noValidate className="space-y-6">
+        <form ref={editor} onInput={() => setModalError('')} data-event-form onSubmit={handleSubmitForm} noValidate className="space-y-6">
           {modalError && (
-            <div className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs sm:text-sm font-semibold text-red-800">
+            <div role="alert" tabIndex={-1} className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs sm:text-sm font-semibold text-red-800">
               {modalError}
             </div>
           )}
 
           {/* Responsive 2-column Desktop Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* Left Column: Event Core Details & Organisers */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="min-w-0 xl:col-span-7 space-y-6">
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark border-b border-neutral-100 pb-2">
                   1. Event Information
                 </h3>
@@ -1440,7 +1468,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       Event Category <span className="text-red-500">*</span>
                     </label>
                     <select
-                      value={formData.category}
+                      aria-invalid={Boolean(fieldErrors.category)} value={formData.category}
                       onChange={e => {
                         clearFieldError('category');
                         setFormData({ ...formData, category: e.target.value });
@@ -1459,7 +1487,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       TNV Department <span className="text-red-500">*</span>
                     </label>
                     <select
-                      value={formData.department}
+                      aria-invalid={Boolean(fieldErrors.department)} value={formData.department}
                       onChange={e => {
                         clearFieldError('department');
                         setFormData({ ...formData, department: e.target.value, wing: e.target.value });
@@ -1496,8 +1524,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               </div>
 
               {/* Organisers Section (Min 2 required, Autocomplete from TNV Members) */}
-              <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
-                <div className="flex items-center justify-between border-b border-neutral-100 pb-2">
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
                   <div>
                     <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
                       2. Event Organisers (Min. 2 required) <span className="text-red-500">*</span>
@@ -1522,8 +1550,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
 
                 <div className="space-y-3">
                   {formData.organisers.map((person, index) => (
-                    <div key={index} className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/60 space-y-2.5">
-                      <div className="flex items-center justify-between text-[0.6875rem] font-bold text-neutral-500">
+                    <div key={index} className="validation-section p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/60 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between text-[0.6875rem] font-bold text-neutral-500">
                         <span>Organiser #{index + 1}</span>
                         {formData.organisers.length > 2 && (
                           <button
@@ -1546,7 +1574,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                           <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Full Name *</label>
                           <OrganiserSearchInput
                             required
-                            value={person.name}
+                            invalid={Boolean(fieldErrors[`organisers.${index}.name`])} value={person.name}
                             onChange={val => {
                               clearFieldError(`organisers.${index}.name`);
                               clearFieldError('organisers');
@@ -1632,8 +1660,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             </div>
 
             {/* Right Column: Location, Schedule, Capacity, Points, Guests */}
-            <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+            <div className="min-w-0 xl:col-span-5 space-y-6">
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark border-b border-neutral-100 pb-2">
                   3. Location &amp; Schedule
                 </h3>
@@ -1781,7 +1809,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                 </div>
               </div>
 
-              <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark border-b border-neutral-100 pb-2">
                   4. Registration Target, Points &amp; Status
                 </h3>
@@ -1893,8 +1921,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               </div>
 
               {/* Special Guests Section */}
-              <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-3">
-                <div className="flex items-center justify-between border-b border-neutral-100 pb-2">
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
                   <div>
                     <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
                       5. Special Guests &amp; Dignitaries
@@ -1922,7 +1950,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                         <input
                           type="text"
                           placeholder="Guest Name"
-                          value={guest.name}
+                          aria-invalid={Boolean(fieldErrors[`guests.${index}.name`])} value={guest.name}
                           onChange={e => {
                             clearFieldError(`guests.${index}.name`);
                             const updated = [...formData.guests];
@@ -1981,7 +2009,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           </div>
 
           {/* 6. Event Banner Attach Link + Image Upload at Bottom (Item 4) */}
-          <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
             <div className="border-b border-neutral-100 pb-2">
               <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
                 6. Event Banner / Cover Image
@@ -1991,8 +2019,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-8 space-y-3">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+              <div className="min-w-0 xl:col-span-8 space-y-3">
                 <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
                     Event Banner / Picture URL
@@ -2000,7 +2028,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   <input
                     type="text"
                     placeholder="https://drive.google.com/file/d/.../view or direct image URL"
-                    value={formData.image_url}
+                    aria-invalid={Boolean(fieldErrors.image_url)} value={formData.image_url}
                     onChange={e => {
                       clearFieldError('image_url');
                       setFormData({ ...formData, image_url: e.target.value });
@@ -2049,7 +2077,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                 </div>
               </div>
 
-              <div className="lg:col-span-4">
+              <div className="min-w-0 xl:col-span-4">
                 {previewUrl ? (
                   <div className="h-36 w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center">
                     <img
@@ -2070,9 +2098,11 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           </div>
 
           {/* Bottom Action Bar */}
-          <div className="bg-white rounded-2xl border border-brand-green-tint p-4 sm:px-6 flex items-center justify-end gap-3 shadow-xs">
+          <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-brand-green-tint bg-white p-3 shadow-lg">
+            {modalError && <p className="basis-full text-sm font-semibold text-red-700 sm:flex-1">{modalError}</p>}
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setIsModalOpen(false)}
               className="px-5 py-2.5 text-xs font-semibold rounded-xl text-neutral-700 hover:bg-neutral-100 border border-neutral-200 transition-colors"
             >
@@ -2082,10 +2112,10 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             <button
               type="submit"
               disabled={submitting}
-              className="btn-primary px-6 py-2.5 text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2"
+              className="btn-register px-3 py-2.5 text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2"
             >
               {submitting && <Spinner className="w-4 h-4" />}
-              {editingId ? 'Save Event Changes' : 'Create & Publish Event'}
+              {submitting ? 'Saving Changes…' : editingId ? 'Save Changes' : 'Create Event'}
             </button>
           </div>
         </form>
@@ -2094,7 +2124,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="event-workbench min-w-0 space-y-6">
       {/* Toast Alert */}
       {successMsg && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-sm flex items-center justify-between">
@@ -2163,7 +2193,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                 </div>
 
                 {/* Management Action Buttons */}
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[60%]">
                   <button
                     type="button"
                     onClick={() => handleOpenRoster(detailEvent)}
@@ -2309,6 +2339,22 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       </span>
                     )}
                   </button>
+                  {detailEvent.isPublished === false && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">Unpublished (Hidden)</span>}
+                  {detailEvent.is_organiser && (
+                    <button type="button" disabled={changingVisibility}
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950"
+                      onClick={() => detailEvent.isPublished === false ? changeVisibility(detailEvent, true) : confirmHide.current.showModal()}>
+                      {changingVisibility ? 'Saving…' : detailEvent.isPublished === false ? 'Republish' : 'Unpublish / Hide from Public'}
+                    </button>
+                  )}
+                  <dialog ref={confirmHide} aria-labelledby="hide-event-title" className="w-[min(92vw,28rem)] rounded-2xl p-6 backdrop:bg-black/60">
+                    <h3 id="hide-event-title" className="text-lg font-bold text-brand-green-dark">Hide this event from public listings?</h3>
+                    <p className="my-4 text-sm leading-6">Participant records, attendance, and reports stay safe. You can still submit reports, edit the event, or republish it later.</p>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button type="button" className="btn-outline" disabled={changingVisibility} onClick={() => confirmHide.current.close()}>Cancel</button>
+                      <button type="button" className="btn-register" disabled={changingVisibility} onClick={() => changeVisibility(detailEvent, false)}>{changingVisibility ? 'Saving…' : 'Hide event'}</button>
+                    </div>
+                  </dialog>
                 </div>
               </div>
 
@@ -2521,7 +2567,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             <span className="inline-block rounded-full bg-brand-green-tint px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-brand-green-dark">
               Lifecycle Coordination
             </span>
-            <span className="text-xs text-neutral-muted">• 38 Districts & State Secretariat</span>
+            <span className="text-xs text-neutral-muted">• 40 Districts and Regions & State Secretariat</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold font-display text-neutral-ink mt-1">
             TNV Event Management Workbench
@@ -2569,7 +2615,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       </div>
 
       {/* Filters and Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-brand-green-tint shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center">
+      <div className="bg-white p-4 rounded-xl border border-brand-green-tint shadow-xs flex flex-col md:flex-row flex-wrap gap-3 items-stretch md:items-center">
         {/* Search */}
         <div className="relative flex-1">
           <input
@@ -2599,6 +2645,12 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           <option value="Cancelled">Cancelled ({metrics.cancelled})</option>
         </select>
 
+        <select aria-label="Visibility / Publish Status" value={visibilityFilter} onChange={e => setVisibilityFilter(e.target.value)}
+          className="rounded-lg border border-neutral-muted/30 px-3 py-2 text-sm">
+          <option value="all">All visibility</option>
+          <option value="published">Published</option>
+          <option value="unpublished">Unpublished</option>
+        </select>
         {/* District Dropdown */}
         <select
           value={districtFilter}
@@ -2621,9 +2673,10 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           ))}
         </select>
 
-        {(statusFilter !== 'all' || districtFilter !== 'all' || wingFilter !== 'all' || searchQuery) && (
+        {(visibilityFilter !== 'all' || statusFilter !== 'all' || districtFilter !== 'all' || wingFilter !== 'all' || searchQuery) && (
           <button
             onClick={() => {
+              setVisibilityFilter('all');
               setStatusFilter('all');
               setDistrictFilter('all');
               setWingFilter('all');
@@ -2739,7 +2792,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
 
                         {evt.description && (
                           <p className="text-xs sm:text-sm text-neutral-muted line-clamp-2 leading-relaxed mt-0.5">
-                            {evt.description}
+                            {evt.excerpt}
                           </p>
                         )}
                       </div>
@@ -2779,6 +2832,12 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                     </div>
                   </div>
 
+                  <div className="space-y-2 sm:w-36">
+                    <p className="text-xs font-semibold text-neutral-600">Visibility / Publish Status</p>
+                    <span className={'inline-block rounded-full px-3 py-1 text-xs font-bold ' + (evt.isPublished === false ? 'bg-slate-100 text-slate-800' : 'bg-emerald-50 text-emerald-900')}>
+                      {evt.isPublished === false ? 'Unpublished' : 'Published'}
+                    </span>
+                  </div>
                   <span className="text-xs font-bold text-brand-green-dark shrink-0 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                     Open &amp; Manage &rarr;
                   </span>
@@ -2833,7 +2892,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             <p className="text-xs text-neutral-muted mt-1">
               Rejecting "<strong>{rejectModalEvt.title}</strong>". Please provide the reason below; this explanation will be emailed to the submitting member ({rejectModalEvt.created_by_email || 'member'}).
             </p>
-            <form onSubmit={handleRejectProposal} className="mt-4 space-y-3">
+            <FeedbackForm successMessage="Proposal rejected." onSubmit={handleRejectProposal} className="mt-4 space-y-3">
               <textarea
                 required
                 rows={3}
@@ -2859,7 +2918,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   Confirm Rejection
                 </button>
               </div>
-            </form>
+            </FeedbackForm>
           </div>
         </div>
       )}
