@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
-const SINGLE_MODES = ['Online Volunteering', 'Field Volunteering', 'Supporting Sponsor'];
-const ALL_MODES = [...SINGLE_MODES, 'All Three'];
+const MODES = ['Online Volunteering', 'Field Volunteering', 'Supporting Sponsor'];
 
 /**
- * Preferred Mode of Work dropdown with radio-style selection circles.
- * Allows picking 1 mode, any 2 of the 3 individual modes, or "All Three".
+ * Preferred Mode of Work dropdown with checkboxes: pick one or more modes.
  */
 export default function ModeOfWorkSelect({
   id,
@@ -39,23 +37,7 @@ export default function ModeOfWorkSelect({
     .filter(Boolean);
 
   const toggleOption = opt => {
-    if (opt === 'All Three') {
-      const next = selectedList.includes('All Three') ? [] : ['All Three'];
-      onChange(next.join(', '), next);
-      if (next.length) setOpen(false);
-      return;
-    }
-
-    const withoutAll = selectedList.filter(item => item !== 'All Three');
-    let next;
-    if (withoutAll.includes(opt)) {
-      next = withoutAll.filter(item => item !== opt);
-    } else if (withoutAll.length < 2) {
-      next = [...withoutAll, opt];
-    } else {
-      // Keep at most 2 individual choices (replace the oldest one)
-      next = [withoutAll[1], opt];
-    }
+    const next = MODES.filter(m => (m === opt ? !selectedList.includes(m) : selectedList.includes(m)));
     onChange(next.join(', '), next);
   };
 
@@ -77,7 +59,7 @@ export default function ModeOfWorkSelect({
               : 'border-neutral-muted/40 bg-white hover:border-brand-green/60'
         }`}
       >
-        <span className={`truncate ${value ? 'font-medium text-neutral-ink' : 'text-neutral-muted/70'}`}>
+        <span className={`min-w-0 ${value ? 'font-medium text-neutral-ink' : 'text-neutral-muted/70'}`}>
           {value || 'Select mode of work'}
         </span>
         <svg
@@ -97,9 +79,9 @@ export default function ModeOfWorkSelect({
           className="absolute left-0 right-0 z-30 mt-1.5 max-h-80 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-2.5 shadow-xl space-y-1.5"
         >
           <p className="px-2.5 py-1.5 text-sm font-medium text-neutral-600">
-            Select up to 2 modes, or choose All Three
+            Select one or more
           </p>
-          {ALL_MODES.map(opt => {
+          {MODES.map(opt => {
             const checked = selectedList.includes(opt);
             return (
               <button
@@ -115,11 +97,15 @@ export default function ModeOfWorkSelect({
                 }`}
               >
                 <span
-                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
-                    checked ? 'border-brand-green' : 'border-neutral-400'
+                  className={`grid h-5 w-5 shrink-0 place-items-center rounded border-2 ${
+                    checked ? 'border-brand-green bg-brand-green text-white' : 'border-neutral-400 bg-white'
                   }`}
                 >
-                  {checked && <span className="h-2.5 w-2.5 rounded-full bg-brand-green" />}
+                  {checked && (
+                    <svg className="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <path fillRule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" clipRule="evenodd" />
+                    </svg>
+                  )}
                 </span>
                 <span>{opt}</span>
               </button>

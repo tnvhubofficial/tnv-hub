@@ -92,7 +92,7 @@ async function run() {
     assert(!optRes.data.occupations.includes('Student'), 'generic Student removed from occupations');
     assert.deepStrictEqual(
       optRes.data.volunteer_modes_of_work,
-      ['Online Volunteering', 'Field Volunteering', 'Supporting Sponsor', 'All Three']
+      ['Online Volunteering', 'Field Volunteering', 'Supporting Sponsor']
     );
     assert(optRes.data.modes_of_work.includes('Both'), 'club modes_of_work stays unchanged');
 
@@ -239,7 +239,7 @@ async function run() {
     assert.strictEqual(collegeMe.data.profile.company_area, 'Guindy Industrial Estate, Chennai');
     assert.strictEqual(collegeMe.data.profile.participation_type, 'membership');
 
-    // 5. Working volunteer (employer_name + qualification + All Three mode)
+    // 5. Working volunteer (employer_name + qualification + all modes)
     const workRes = await call('POST', '/api/register', baseVolunteer({
       email: 'work1@example.com',
       phone: '9876500003',
@@ -248,8 +248,8 @@ async function run() {
       employer_name: 'Civic Tech Pvt Ltd',
       job_position: 'Software Developer',
       qualification: 'M.Tech',
-      mode_of_work: 'All Three',
-      mode_of_work_list: ['All Three'],
+      mode_of_work: 'Online Volunteering, Field Volunteering, Supporting Sponsor',
+      mode_of_work_list: ['Online Volunteering', 'Field Volunteering', 'Supporting Sponsor'],
       participation_type: 'volunteer'
     }));
     assert.strictEqual(workRes.status, 201);
@@ -259,7 +259,7 @@ async function run() {
     assert.strictEqual(workMe.data.profile.employer_name, 'Civic Tech Pvt Ltd');
     assert.strictEqual(workMe.data.profile.qualification, 'M.Tech');
     assert.strictEqual(workMe.data.profile.job_position, 'Software Developer');
-    assert.strictEqual(workMe.data.profile.mode_of_work, 'All Three');
+    assert.strictEqual(workMe.data.profile.mode_of_work, 'Online Volunteering, Field Volunteering, Supporting Sponsor');
 
     // 6. TNV Club uses the exact same fields & volunteer option
     const clubRes = await call('POST', '/api/register', baseVolunteer({

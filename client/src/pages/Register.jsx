@@ -20,7 +20,8 @@ import SearchableCombobox from '../components/form/SearchableCombobox.jsx';
 import DepartmentSelect from '../components/form/DepartmentSelect.jsx';
 import ModeOfWorkSelect from '../components/form/ModeOfWorkSelect.jsx';
 import PhoneInput from '../components/form/PhoneInput.jsx';
-import { FREE_BULLETS, SUPPORTING_BULLETS } from '../components/JoinChoiceSection.jsx';
+import { ENABLE_TNV_365_BANNER } from '../lib/membershipConfig.js';
+import { FREE_BULLETS, SUPPORTING_BULLETS, Tnv365Banner } from '../components/JoinChoiceSection.jsx';
 import TreeDedicationFields, {
   EMPTY_TREE_DEDICATION,
   validateTreeDedicationClient
@@ -165,7 +166,7 @@ const FIELD_ABOUT = {
   pincode: 'Your PIN or postal code, used to place you in the right local area.',
   wing_to_join: 'Management works behind the scenes (planning, finance, tech, media). Operations works on the ground (camps, drives, relief).',
   department: 'The team you will work with inside your wing. Read the description below the list to choose.',
-  mode_of_work: 'Whether you can volunteer in person, online, or both.',
+  mode_of_work: 'How you would like to help. You can choose more than one.',
   availability_hours: 'Active members give at least 36 hours every 3 months (about 3 hours a week).',
   willing_to_lead: 'Volunteers willing to lead may be considered for coordinator roles in their area.',
   past_field_work: 'Any volunteering you have done before. Choose Fresher if this is your first time.',
@@ -3397,6 +3398,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               subtitle="Volunteering is free. Membership is optional, and you pay on the next page."
             >
               <div className="col-span-full space-y-5">
+                {ENABLE_TNV_365_BANNER && <Tnv365Banner />}
                 <fieldset className="min-w-0" aria-describedby={errors.participation_type ? 'participation_type-error' : undefined}>
                   <legend className="mb-3 block text-sm font-semibold text-neutral-ink">Choose how you want to join *</legend>
                   <div className="grid gap-4 md:grid-cols-2">

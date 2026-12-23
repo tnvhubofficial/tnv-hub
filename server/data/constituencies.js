@@ -219,8 +219,7 @@ const MODES_OF_WORK = [
 const VOLUNTEER_MODES_OF_WORK = [
   "Online Volunteering",
   "Field Volunteering",
-  "Supporting Sponsor",
-  "All Three"
+  "Supporting Sponsor"
 ];
 
 // Item 5: Past Field Work (select all that apply)
