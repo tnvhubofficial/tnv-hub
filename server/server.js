@@ -184,7 +184,7 @@ const OPTIONS = {
   affiliations: AFFILIATIONS,
   categories: AFFILIATIONS, // legacy backwards compatibility
   work_study_statuses: WORK_STUDY_STATUSES,
-  blood_groups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+  blood_groups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+', 'A2B-', 'Bombay (Oh+)', 'Bombay (Oh-)', 'Other rare group', "Don't know"],
   genders: ['Male', 'Female', 'Other'],
   marital_statuses: ['Single', 'Married', 'Divorced', 'Widowed'],
   wings: WINGS,

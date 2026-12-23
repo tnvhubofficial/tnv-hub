@@ -149,6 +149,7 @@ const NAV_LABELS = {
   'members-pending': 'Pending Approval',
   'members-active': 'Active Members',
   'members-all': 'All Members',
+  'members-paid': 'Paid Members (₹365)',
   'members-blocked': 'Blocked Members',
   'members-ngo': 'Organisation Members',
   calls: 'Call Log Operations',
@@ -1763,11 +1764,12 @@ export default function Admin() {
     const list = Array.isArray(applicants) ? applicants : [];
     const from = filterDateFrom ? new Date(`${filterDateFrom}T00:00:00`).getTime() : null;
     const to = filterDateTo ? new Date(`${filterDateTo}T23:59:59.999`).getTime() : null;
-    return list.filter(app => {
+    const matches = list.filter(app => {
       if (!app) return false;
       if (activeNav === 'members-pending' && (app.status === 'approved' || app.blocked)) return false;
       if (activeNav === 'members-active' && (app.status !== 'approved' || app.blocked)) return false;
       if (activeNav === 'members-blocked' && !app.blocked) return false;
+      if (activeNav === 'members-paid' && paymentState(app) !== 'paid') return false;
       if (activeNav === 'members-ngo' && (!ngoView || app.ngo_id !== ngoView.id)) return false;
       // Query filter
       if (searchQuery.trim()) {
@@ -1818,6 +1820,10 @@ export default function Admin() {
       }
       return true;
     });
+    // Paid members: latest payment first
+    return activeNav === 'members-paid'
+      ? matches.sort((a, b) => new Date(b.membership_paid_at || 0) - new Date(a.membership_paid_at || 0))
+      : matches;
   }, [
     applicants, activeNav, ngoView, searchQuery, filterDistrict, filterConstituency, filterStatus, filterWing, filterCallStatus,
     filterDateFrom, filterDateTo, filterFee, filterGender, filterBlood, filterAffiliation, filterNgo, filterZone, filterProgramme, filterRegistrationType
@@ -1902,7 +1908,7 @@ export default function Admin() {
     { label: 'Active Members', icon: 'check', value: metrics.activeMembers, note: 'Approved and not blocked', nav: 'members-active' },
     { label: 'Pending Approval', icon: 'clock', value: metrics.pendingApproval, attention: metrics.pendingApproval > 0 ? 'amber' : null, note: 'Awaiting interview and approval', nav: 'members-pending' },
     { label: 'Blocked Members', icon: 'ban', value: metrics.blockedCount, attention: metrics.blockedCount > 0 ? 'rose' : null, note: 'Cannot sign in', nav: 'members-blocked' },
-    { label: 'Membership Fees', icon: 'rupee', value: `₹${metrics.totalMembershipFees.toLocaleString('en-IN')}`, note: `${metrics.paidApplicants} paid at ₹${MEMBERSHIP_FEE}` },
+    { label: 'Membership Fees', icon: 'rupee', value: `₹${metrics.totalMembershipFees.toLocaleString('en-IN')}`, note: `${metrics.paidApplicants} paid at ₹${MEMBERSHIP_FEE}`, nav: 'members-paid' },
     { label: 'Joined This Month', icon: 'userplus', value: quickStats.joinedThisMonth, note: `${quickStats.joinedToday} today`, nav: 'members-all' },
     { label: 'Call Attempts', icon: 'phone', value: metrics.totalCalls, note: 'Telephone screenings logged', nav: 'calls' },
     { label: 'Districts Covered', icon: 'pin', value: `${districtCoverage.activeDistricts} / ${districtCoverage.totalDistricts}`, note: 'With at least one member' },
@@ -1912,6 +1918,7 @@ export default function Admin() {
   const memberNav = [
     { id: 'members-queues', label: 'Verification Queues', icon: 'shield', count: metrics.pendingApproval },
     { id: 'members-all', label: 'All Members', icon: 'users', count: metrics.totalApplicants },
+    { id: 'members-paid', label: 'Paid Members', icon: 'rupee', count: metrics.paidApplicants },
     { id: 'members-active', label: 'Active Members', icon: 'check', count: metrics.activeMembers },
     { id: 'members-pending', label: 'Pending Approval', icon: 'clock', count: metrics.pendingApproval },
     { id: 'members-blocked', label: 'Blocked Members', icon: 'ban', count: metrics.blockedCount }
@@ -3551,7 +3558,7 @@ export default function Admin() {
                     { label: 'Active', value: metrics.activeMembers, tone: 'green', go: () => { openNav('members-active'); setFilterFee(''); } },
                     { label: 'Pending', value: metrics.pendingApproval, tone: 'amber', go: () => { openNav('members-pending'); setFilterFee(''); } },
                     { label: 'Blocked', value: metrics.blockedCount, tone: 'rose', go: () => { openNav('members-blocked'); setFilterFee(''); } },
-                    { label: 'Paid', value: applicants.filter(a => paymentState(a) === 'paid').length, tone: 'teal', go: () => { openNav('members-all'); setFilterFee('paid'); } },
+                    { label: 'Paid', value: applicants.filter(a => paymentState(a) === 'paid').length, tone: 'teal', go: () => { openNav('members-paid'); setFilterFee(''); } },
                     { label: 'Proof to check', value: applicants.filter(a => paymentState(a) === 'pending').length, tone: 'orange', go: () => { openNav('members-all'); setFilterFee('proof'); } }
                   ].map(c => (
                     <button key={c.label} type="button" onClick={c.go} className={`inline-flex min-h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green ${TAB_TONE[c.tone].chip}`}>
@@ -3640,7 +3647,7 @@ export default function Admin() {
                       options: [['', 'All statuses'], ['pending', 'Pending'], ['approved', 'Active (approved)'], ['inactive', 'Inactive (under 36h in 3 months)'], ['blocked', 'Blocked']]
                     },
                     {
-                      label: 'Fee', value: filterFee, set: setFilterFee,
+                      label: 'Fee', value: filterFee, set: setFilterFee, hidden: activeNav === 'members-paid',
                       options: [['', 'Any fee status'], ['unpaid', 'Not paid'], ['proof', 'Proof to check'], ['paid', 'Paid ₹365'], ['rejected', 'Payment rejected']]
                     },
                     {
@@ -3681,7 +3688,7 @@ export default function Admin() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 pt-2 border-t border-neutral-100">
                     {[
                       { label: 'Gender', value: filterGender, set: setFilterGender, options: [['', 'Any gender'], ['Male', 'Male'], ['Female', 'Female'], ['Other', 'Other']] },
-                      { label: 'Blood group', value: filterBlood, set: setFilterBlood, options: [['', 'Any blood group'], ...['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(b => [b, b])] },
+                      { label: 'Blood group', value: filterBlood, set: setFilterBlood, options: [['', 'Any blood group'], ...REGISTRATION.options.blood_groups.map(b => [b, b])] },
                       { label: 'Affiliation', value: filterAffiliation, set: setFilterAffiliation, options: [['', 'Any affiliation'], ...REGISTRATION.options.affiliations.filter(a => !/type manually/i.test(a)).map(a => [a, a])] },
                       { label: 'Organisation', value: filterNgo, set: setFilterNgo, hidden: activeNav === 'members-ngo', options: [['', 'Any organisation'], ['__none', 'Not linked to one'], ...ngoOptions.map(o => [o.id, o.name])] },
                       { label: 'Chennai zone', value: filterZone, set: setFilterZone, hidden: filterDistrict && filterDistrict !== 'Chennai', options: [['', 'Any zone'], ...CHENNAI_ZONES.map(z => [String(z.no), zoneLabel(z)])] },
@@ -3752,7 +3759,7 @@ export default function Admin() {
                     { id: 'active', label: 'Active', icon: 'check', tone: 'green', count: metrics.activeMembers, nav: 'members-active', fee: '' },
                     { id: 'pending', label: 'Pending Approval', icon: 'clock', tone: 'amber', count: metrics.pendingApproval, nav: 'members-pending', fee: '' },
                     { id: 'blocked', label: 'Blocked', icon: 'ban', tone: 'rose', count: metrics.blockedCount, nav: 'members-blocked', fee: '' },
-                    { id: 'paid', label: 'Payment Done', icon: 'card', tone: 'teal', count: applicants.filter(a => paymentState(a) === 'paid').length, nav: 'members-all', fee: 'paid' },
+                    { id: 'paid', label: 'Paid Members', icon: 'card', tone: 'teal', count: applicants.filter(a => paymentState(a) === 'paid').length, nav: 'members-paid', fee: '' },
                     { id: 'proof', label: 'Payment Pending', icon: 'clock', tone: 'orange', count: applicants.filter(a => paymentState(a) === 'pending').length, nav: 'members-all', fee: 'proof' },
                     { id: 'failed', label: 'Payment Rejected', icon: 'ban', tone: 'rose', count: applicants.filter(a => paymentState(a) === 'rejected').length, nav: 'members-all', fee: 'rejected' }
                   ].map(t => {
@@ -3808,7 +3815,7 @@ export default function Admin() {
                       <StatIcon name="users" className="w-6 h-6" />
                     </div>
                     <h4 className="text-sm font-bold text-neutral-800">
-                      {activeNav === 'members-blocked' ? 'No blocked members' : activeNav === 'members-ngo' ? 'No members have joined through this organisation yet' : 'No members match these filters'}
+                      {activeNav === 'members-blocked' ? 'No blocked members' : activeNav === 'members-paid' ? 'No paid members to show' : activeNav === 'members-ngo' ? 'No members have joined through this organisation yet' : 'No members match these filters'}
                     </h4>
                     <p className="text-xs text-neutral-500 mt-1">Try clearing the filters or add a new member.</p>
                   </div>
@@ -3878,7 +3885,14 @@ export default function Admin() {
                                 <span className={`inline-flex px-2 py-0.5 rounded-full text-[0.625rem] font-bold ${isPaid ? 'bg-emerald-100 text-emerald-800' : proofSent ? 'bg-amber-100 text-amber-800' : 'bg-rose-50 text-rose-700'}`}>
                                   {isPaid ? '₹365 paid' : proofSent ? 'Proof sent' : 'Fee pending'}
                                 </span>
-                                <div className="text-[0.625rem] text-neutral-400 mt-0.5 truncate">Joined {formatShortDate(app.created_at)}</div>
+                                <div className="text-[0.625rem] text-neutral-500 mt-0.5 truncate">
+                                  {activeNav === 'members-paid'
+                                    ? formatShortDate(app.membership_paid_at) || 'Date not recorded'
+                                    : `Joined ${formatShortDate(app.created_at)}`}
+                                </div>
+                                {activeNav === 'members-paid' && app.receipt_no && (
+                                  <div className="text-[0.625rem] text-neutral-500 break-words">{app.receipt_no}</div>
+                                )}
                               </div>
 
                               {/* Call screening (pending and call views) or approval details */}
@@ -4497,7 +4511,7 @@ export default function Admin() {
                           </a>
                         )}
                         <span className="font-bold text-rose-800 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
-                          Blood: {selectedApplicant.blood_group || 'O+'}
+                          Blood: {selectedApplicant.blood_group || 'Not given'}
                         </span>
                         {selectedApplicant.gender && (
                           <span className="font-semibold text-neutral-700 bg-white px-2.5 py-1 rounded-lg border border-neutral-200">
