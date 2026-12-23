@@ -144,7 +144,7 @@ const OPTIONS = {
   affiliations: AFFILIATIONS,
   categories: AFFILIATIONS, // legacy backwards compatibility
   work_study_statuses: WORK_STUDY_STATUSES,
-  blood_groups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+  blood_groups: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'A1+', 'A1-', 'A2+', 'A2-', 'A1B+', 'A1B-', 'A2B+', 'A2B-', 'Bombay (Oh+)', 'Bombay (Oh-)', 'Other rare group', "Don't know"],
   genders: ['Male', 'Female', 'Other'],
   marital_statuses: ['Single', 'Married', 'Divorced', 'Widowed'],
   wings: WINGS,
@@ -1430,7 +1430,7 @@ function emailPortalBaseUrl(req) {
   if (base && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/i.test(base)) {
     return base.replace(/\/$/, '');
   }
-  return 'https://tnv-hub-client.vercel.app';
+  return 'https://tnv-hub-official.vercel.app';
 }
 
 function attachVerificationFields(publicProfile) {

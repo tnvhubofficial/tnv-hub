@@ -25,6 +25,44 @@ function CheckIcon({ className = 'text-brand-green' }) {
   );
 }
 
+// ₹1 a day campaign banner with photo, also shown on the last registration step
+export function Tnv365Banner({ className = '' }) {
+  return (
+    <div className={`${className} overflow-hidden rounded-2xl border border-[#DFC98A] bg-[#FAF6EC] shadow-sm`}>
+      <div className="grid items-center md:grid-cols-[1.35fr_1fr]">
+        <div className="p-6 sm:p-8">
+          <div className="inline-flex items-center gap-2 rounded-full border border-[#D4B055] bg-white px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#6A4D00]">
+            TNV 365
+          </div>
+          <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight text-brand-green-dark sm:text-2xl">
+            One Year. One Contribution. One Movement.
+          </h2>
+          <p className="mt-2 font-display text-base font-extrabold text-[#1E3A2F] sm:text-lg tabular-nums">
+            ₹1 Per Day | ₹365 Per Year
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-700">
+            365 Days – 365 Rupees – One Supporting Member – One Stronger Tamil Nadu.
+          </p>
+        </div>
+        <div className="relative h-48 w-full overflow-hidden bg-brand-green-tint/40 md:h-full md:min-h-[210px]">
+          <img
+            loading="lazy"
+            src="/tnv-365-banner.jpg"
+            alt="Tamil Nadu Volunteers planting a tree sapling together"
+            className="h-full w-full object-cover"
+            onError={e => {
+              if (!e.currentTarget.dataset.fallback) {
+                e.currentTarget.dataset.fallback = '1';
+                e.currentTarget.src = '/gallery/tree-planting-800.webp';
+              }
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function JoinChoiceSection({ showBanner = ENABLE_TNV_365_BANNER, showSecondaryLinks = true }) {
   return (
     <section className="py-10 sm:py-14" aria-labelledby="join-tnv-heading">
@@ -43,39 +81,7 @@ export default function JoinChoiceSection({ showBanner = ENABLE_TNV_365_BANNER, 
         </header>
 
         {/* Compact TNV 365 Campaign Banner (config-toggleable) */}
-        {showBanner && (
-          <div className="mt-8 overflow-hidden rounded-2xl border border-[#DFC98A] bg-[#FAF6EC] shadow-sm">
-            <div className="grid items-center md:grid-cols-[1.35fr_1fr]">
-              <div className="p-6 sm:p-8">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#D4B055] bg-white px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-[#6A4D00]">
-                  TNV 365
-                </div>
-                <h2 className="mt-3 font-display text-xl font-extrabold tracking-tight text-brand-green-dark sm:text-2xl">
-                  One Year. One Contribution. One Movement.
-                </h2>
-                <p className="mt-2 font-display text-base font-extrabold text-[#1E3A2F] sm:text-lg tabular-nums">
-                  ₹1 Per Day | ₹365 Per Year
-                </p>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-700">
-                  365 Days – 365 Rupees – One Supporting Member – One Stronger Tamil Nadu.
-                </p>
-              </div>
-              <div className="relative h-48 w-full overflow-hidden bg-brand-green-tint/40 md:h-full md:min-h-[210px]">
-                <img
-                  src="/tnv-365-banner.jpg"
-                  alt="Tamil Nadu Volunteers planting a tree sapling together"
-                  className="h-full w-full object-cover"
-                  onError={e => {
-                    if (!e.currentTarget.dataset.fallback) {
-                      e.currentTarget.dataset.fallback = '1';
-                      e.currentTarget.src = '/gallery/tree-planting-800.webp';
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
+        {showBanner && <Tnv365Banner className="mt-8" />}
 
         {/* Two-Column Equal-Height Participation Cards */}
         <div className="mt-8 grid gap-6 md:grid-cols-2 md:items-stretch">

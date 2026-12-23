@@ -4053,7 +4053,7 @@ export default function Dashboard() {
                 <div>
                   <h4 className="font-bold text-xs sm:text-sm text-emerald-950">Registration Successful</h4>
                   <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                    உங்கள் தன்னார்வலர் பதிவு முடிந்தது. தமிழ்நாடு தன்னார்வலர்கள் அமைப்புக்கு வரவேற்கிறோம்! Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
+                    Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
                   </p>
                 </div>
               </div>
