@@ -70,6 +70,7 @@ export const registerSchema = z
     degree: z.string().optional().nullable(),
     year_of_study: z.string().optional().nullable(),
     subject: z.string().optional().nullable(),
+    job_position: z.string().trim().max(100, 'Position can be at most 100 characters.').optional().nullable(),
     qualification: z.string().optional().nullable(),
     address: z
       .string()
@@ -220,7 +221,7 @@ export const registerSchema = z
       } else if (occLow === 'college student') {
         if (!(d.degree || '').trim()) add('degree', 'Select or type your degree.');
         if (!(d.year_of_study || '').trim()) add('year_of_study', 'Select your year of study.');
-        if (!(d.subject || '').trim()) add('subject', 'Enter your subject / major.');
+        if (!(d.subject || '').trim()) add('subject', 'Enter your department or class.');
       } else {
         if (!(d.qualification || '').trim()) add('qualification', 'Enter your qualification.');
       }

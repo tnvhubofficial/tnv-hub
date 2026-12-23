@@ -302,6 +302,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     if (body.degree) record.degree = clean(body.degree, 100);
     if (body.year_of_study) record.year_of_study = clean(body.year_of_study, 40);
     if (body.subject) record.subject = clean(body.subject, 100);
+    if (body.job_position) record.job_position = clean(body.job_position, 100);
     if (body.qualification) record.qualification = clean(body.qualification, 120);
     if (Array.isArray(body.mode_of_work_list) && body.mode_of_work_list.length) {
       record.mode_of_work_list = body.mode_of_work_list.map(m => String(m || '').trim()).filter(Boolean).slice(0, 4);

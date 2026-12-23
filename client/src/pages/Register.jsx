@@ -29,6 +29,7 @@ import PastFieldWorkSelect from '../components/PastFieldWorkSelect.jsx';
 import ExpandableWordTextarea from '../components/form/ExpandableWordTextarea.jsx';
 import Spinner from '../components/Spinner.jsx';
 import REGISTRATION from '../data/registrationOptions.json';
+import { hasJobPosition, jobPositionsFor } from '../data/jobPositions.js';
 import { INDIAN_STATES, COUNTRIES, NATIONALITIES } from '../data/places.js';
 import { EMPTY_PHONE } from '../lib/phone.js';
 import {
@@ -69,7 +70,7 @@ const VOLUNTEER_FIELD_ORDER = [
   'native_same_as_volunteering', 'native_state', 'native_district',
   'zone', 'ward', 'assembly_constituency', 'panchayat',
   'city', 'address', 'pincode',
-  'affiliation', 'occupation', 'organization_name', 'study_standard', 'degree', 'year_of_study', 'subject', 'employer_name', 'qualification',
+  'affiliation', 'occupation', 'organization_name', 'study_standard', 'degree', 'year_of_study', 'subject', 'job_position', 'employer_name', 'qualification',
   'company_area',
   'past_field_work', 'previous_works', 'motivation', 'skills', 'wing_to_join', 'department', 'mode_of_work', 'availability_days', 'availability_hours',
   'willing_to_lead', 'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative',
@@ -102,7 +103,7 @@ const PERSONAL_STEP = {
 };
 const AFFILIATION_STEP = {
   title: 'Affiliation',
-  fields: ['affiliation', 'organization_name', 'ngo_id', 'work_study_status', 'occupation', 'study_standard', 'degree', 'year_of_study', 'subject', 'employer_name', 'qualification', 'company_area']
+  fields: ['affiliation', 'organization_name', 'ngo_id', 'work_study_status', 'occupation', 'study_standard', 'degree', 'year_of_study', 'subject', 'job_position', 'employer_name', 'qualification', 'company_area']
 };
 const VOLUNTEERING_STEP = {
   title: 'Volunteering',
@@ -145,7 +146,8 @@ const FIELD_ABOUT = {
   study_standard: 'Your current school standard / class.',
   degree: 'Your current college degree programme.',
   year_of_study: 'Which year of college you are currently in.',
-  subject: 'Your major, branch, or specialisation.',
+  subject: 'Your department or class, for example Computer Science or CSE-A.',
+  job_position: 'Your job title or role at work. Pick one or type your own.',
   qualification: 'Your highest educational or professional qualification.',
   participation_type: 'Choose Volunteer for free event participation, or Supporting Membership for official member benefits including a tree planted in your name or a loved one\'s name.',
   address: 'Your home address for our records and for sending official letters.',
@@ -1397,7 +1399,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
       full_name: '', phone: '', email: '', dob: '', gender: '', marital_status: '',
       blood_group: '', affiliation: '', organization_name: '',
       work_study_status: '', employer_name: '', company_area: '', occupation: '',
-      study_standard: '', degree: '', year_of_study: '', subject: '', qualification: '',
+      study_standard: '', degree: '', year_of_study: '', subject: '', job_position: '', qualification: '',
       address: '', district_id: '', native_same_as_volunteering: true, native_state: '', native_district: '', zone: '', ward: '', assembly_constituency: '', panchayat: '', pincode: '',
       wing_to_join: '', department: '', mode_of_work: '', mode_of_work_list: [], availability_days: '', availability_hours: '', preferred_designation: '',
       leadership_experience: '', leadership_areas: [], leadership_team_size: '', leadership_initiative: '',
@@ -1570,6 +1572,9 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const isSchoolStudent = isVolunteer && occupationLower === 'school student';
   const isCollegeStudent = isVolunteer && occupationLower === 'college student';
   const isWorkingOrOther = isVolunteer && Boolean(occupationLower) && !isSchoolStudent && !isCollegeStudent;
+  const showJobPosition = isWorkingOrOther && hasJobPosition(watchedOccupation);
+  // A position belongs to the occupation it was chosen for
+  useEffect(() => { setValue('job_position', ''); }, [watchedOccupation, setValue]);
 
   // Clear unrelated sub-fields when switching occupation category
   useEffect(() => {
@@ -2423,12 +2428,12 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                         )}
                       </FormField>
 
-                      <FormField id="subject" label="Subject *" error={errors.subject?.message}>
+                      <FormField id="subject" label="Department / Class *" error={errors.subject?.message}>
                         {a => (
                           <input
                             {...a}
                             type="text"
-                            placeholder="Type your subject / major"
+                            placeholder="e.g. Computer Science, CSE-A"
                             className={inputClass(errors.subject)}
                             {...register('subject')}
                           />
@@ -2440,6 +2445,25 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   {/* Category 3: Working / Other options */}
                   {isWorkingOrOther && (
                     <>
+                      {showJobPosition && (
+                        <FormField id="job_position" label="Position / Job Role" error={errors.job_position?.message}>
+                          {a => (
+                            <>
+                              <input type="hidden" {...register('job_position')} />
+                              <SearchableCombobox
+                                id={a.id}
+                                describedBy={a['aria-describedby']}
+                                options={jobPositionsFor(watchedOccupation)}
+                                value={watch('job_position') || ''}
+                                placeholder="Select or type your position"
+                                invalid={Boolean(errors.job_position)}
+                                onChange={val => setValue('job_position', val, { shouldValidate: Boolean(errors.job_position), shouldDirty: true })}
+                              />
+                            </>
+                          )}
+                        </FormField>
+                      )}
+
                       <FormField id="employer_name" label="Company / Workplace Name" error={errors.employer_name?.message}>
                         {a => (
                           <input

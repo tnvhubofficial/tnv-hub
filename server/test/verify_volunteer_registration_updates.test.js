@@ -246,6 +246,7 @@ async function run() {
       aadhaarNumber: '223456789013',
       occupation: 'Software / IT Professional',
       employer_name: 'Civic Tech Pvt Ltd',
+      job_position: 'Software Developer',
       qualification: 'M.Tech',
       mode_of_work: 'All Three',
       mode_of_work_list: ['All Three'],
@@ -257,6 +258,7 @@ async function run() {
     assert.strictEqual(workMe.data.profile.work_study_status, 'Working');
     assert.strictEqual(workMe.data.profile.employer_name, 'Civic Tech Pvt Ltd');
     assert.strictEqual(workMe.data.profile.qualification, 'M.Tech');
+    assert.strictEqual(workMe.data.profile.job_position, 'Software Developer');
     assert.strictEqual(workMe.data.profile.mode_of_work, 'All Three');
 
     // 6. TNV Club uses the exact same fields & volunteer option

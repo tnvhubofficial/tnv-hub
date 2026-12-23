@@ -4665,8 +4665,9 @@ export default function Admin() {
                             {renderBox('Standard Studying', a.study_standard)}
                             {renderBox('Degree', a.degree)}
                             {renderBox('Year of Study', a.year_of_study)}
-                            {renderBox('Subject', a.subject)}
+                            {renderBox('Department / Class', a.subject)}
                             {renderBox('Company / Workplace Name', a.employer_name)}
+                            {renderBox('Position / Job Role', a.job_position)}
                             {renderBox('Qualification', a.qualification)}
                             {renderBox('Work / College / Locality Area', a.company_area, true)}
                           </div>
