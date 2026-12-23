@@ -38,11 +38,11 @@
     },
     {
       "id": 10,
-      "name": "Kanchipuram"
+      "name": "Kancheepuram"
     },
     {
       "id": 11,
-      "name": "Kanyakumari"
+      "name": "Kanniyakumari"
     },
     {
       "id": 12,
@@ -70,7 +70,7 @@
     },
     {
       "id": 18,
-      "name": "Nilgiris"
+      "name": "The Nilgiris"
     },
     {
       "id": 19,
@@ -122,7 +122,7 @@
     },
     {
       "id": 31,
-      "name": "Tirupathur"
+      "name": "Tirupattur"
     },
     {
       "id": 32,
@@ -138,7 +138,7 @@
     },
     {
       "id": 35,
-      "name": "Tiruvarur"
+      "name": "Thiruvarur"
     },
     {
       "id": 36,
@@ -151,6 +151,14 @@
     {
       "id": 38,
       "name": "Virudhunagar"
+    },
+    {
+      "id": 39,
+      "name": "Puducherry"
+    },
+    {
+      "id": 40,
+      "name": "Karaikal"
     }
   ],
   "options": {

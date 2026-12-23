@@ -139,6 +139,10 @@ async function run() {
     const payer = await call('POST', '/api/register', base({ email: 'p1@example.com', phone: '9840070006', id_consent: true, aadhaarNumber: '567890120006' }));
     const payerId = payer.data.profile.id;
     await call('POST', '/api/record-payment', { gateway_ref: '612345678901', screenshot: LOGO }, payer.data.session.access_token);
+    const submitted = (await call('GET', '/api/my-profile', undefined, payer.data.session.access_token)).data.profile;
+    ok(!submitted.membership_paid && submitted.payment_status === 'pending_verification' &&
+      submitted.gateway_ref === '612345678901' && submitted.payment_screenshot === LOGO && submitted.payment_submitted_at,
+      'The member can reopen their submitted proof before approval');
     const approvePay = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'approve' }, A);
     ok(approvePay.status === 200 && approvePay.data.receipt_no && approvePay.data.payment_decisions.length === 1, 'Payment approved with a receipt and a history entry');
     const noRemark = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'reject' }, A);

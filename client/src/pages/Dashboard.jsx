@@ -1,3 +1,7 @@
+import { CommunityShortcut, SocialMedia, WhatsAppDirectory } from '../components/Communities';
+import { PaymentReview, PendingRow, VerificationGate } from '../components/Verification';
+import { profileDistrict } from '../data/districts';
+import { membershipState } from '../lib/dashboardHelpers';
 import ModeSwitch from '../components/ModeSwitch.jsx';
 import { Fragment, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -3024,10 +3028,16 @@ function VolunteerTasksFeed({ userProfile }) {
   );
 }
 
+const tabRoutes = {
+  idcard: '/id-card', certificates: '/certificates', appointment: '/appointment-letter',
+  social: '/social-media', whatsapp: '/social-media/whatsapp'
+};
+const credentialTitles = { idcard: 'ID Card', certificates: 'Certificates', appointment: 'Appointment Letter' };
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [paymentNotice, setPaymentNotice] = useState(() => location.state?.message || '');
+
   const [volunteerRegNotice, setVolunteerRegNotice] = useState(() => Boolean(location.state?.volunteerRegistered));
   const [profile, setProfile] = useState(null);
   const [links, setLinks] = useState(null);
@@ -3035,28 +3045,17 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Active Sidebar Navigation Tab
-  // 'overview' | 'profile' | 'membership' | 'idcard' | 'appointment' | 'whatsapp' | 'donate'
-  const [activeTab, setActiveTab] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    return params.get('tab') || 'overview';
-  });
+  const params = new URLSearchParams(location.search);
+  const activeTab = Object.keys(tabRoutes).find(tab => tabRoutes[tab] === location.pathname)
+    || params.get('tab') || 'overview';
+  const enquiry = params.get('enquiry');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [idCardSide, setIdCardSide] = useState('front'); // 'front' | 'back'
   const [showSignOutModal, setShowSignOutModal] = useState(false);
 
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const tabFromUrl = params.get('tab') || 'overview';
-    if (tabFromUrl !== activeTab) {
-      setActiveTab(tabFromUrl);
-    }
-  }, [location.search]);
-
-  const switchTab = (tab) => {
-    setActiveTab(tab);
+  const switchTab = tab => {
     setSidebarOpen(false);
-    navigate({ pathname: '/dashboard', search: tab === 'overview' ? '' : `?tab=${encodeURIComponent(tab)}` });
+    navigate(tabRoutes[tab] || (tab === 'overview' ? '/dashboard' : '/dashboard?tab=' + encodeURIComponent(tab)));
   };
 
   const activeTabRef = useRef(activeTab);
@@ -3240,7 +3239,15 @@ export default function Dashboard() {
     const res = await getMyProfile();
     if (res.ok && res.data) {
       const p = res.data.profile || res.data;
-      setProfile(p);
+      const district = profileDistrict(p);
+      const submitted = location.state?.paymentSubmitted && location.state.profileId === p.id
+        && membershipState(p) === 'UNPAID' && p.payment_status !== 'rejected';
+      setProfile({
+        ...p,
+        ...(district && { district_name: district.name }),
+        ...(submitted && { payment_status: 'pending_verification', gateway_ref: location.state.reference })
+      });
+      if (location.state?.paymentSubmitted) navigate(location.pathname + location.search, { replace: true });
 
       // Payment history comes only from the server: nothing is shown until a payment is recorded
       const paidAt = p.membership_paid_at || p.paid_at || null;
@@ -3249,7 +3256,7 @@ export default function Dashboard() {
         : null; // no made-up numbers: they open someone else's receipt
 
       setPaymentHistory(
-        p.membership_paid
+        membershipState(p) === 'ACTIVE'
           ? [{
               id: 'membership',
               receipt_no: validReceiptNo,
@@ -3299,6 +3306,18 @@ export default function Dashboard() {
     navigate('/login', { replace: true });
   };
 
+  const showSubmission = (result, reference) => {
+    setProfile(current => ({
+      ...current, payment_status: 'pending_verification',
+      gateway_ref: result.gateway_ref || reference.trim(),
+      payment_submitted_at: result.created_at || new Date().toISOString()
+    }));
+    setRenewalModalOpen(false);
+    setRenewalUtr('');
+    setShowPayModal(false);
+    switchTab('membership');
+  };
+
   const handlePayNow = async e => {
     e.preventDefault();
     if (!utr.trim()) return;
@@ -3311,6 +3330,9 @@ export default function Dashboard() {
     });
     setPayLoading(false);
 
+    if (res.ok && (res.data?.status === 'pending_verification' || res.data?.payment_status === 'pending_verification')) {
+      return showSubmission(res.data, utr);
+    }
     if (res.ok && res.data?.status === 'paid') {
       setPayMessage(`Payment recorded. Receipt: ${res.data.receipt_no}`);
       setTimeout(() => {
@@ -3341,6 +3363,9 @@ export default function Dashboard() {
     });
     setRenewalLoading(false);
 
+    if (res.ok && (res.data?.status === 'pending_verification' || res.data?.payment_status === 'pending_verification')) {
+      return showSubmission(res.data, renewalUtr);
+    }
     if (res.ok && res.data?.status === 'paid' && res.data.receipt_no && res.data.receipt_no !== profile.receipt_no) {
       setRenewalSuccess({ receipt_no: res.data.receipt_no, valid_until: validUntil(res.data.paid_at || new Date()) });
       setRenewalUtr('');
@@ -3446,9 +3471,11 @@ export default function Dashboard() {
   }
 
   const isApproved = profile.status === 'approved';
-  const isPaid = Boolean(profile.membership_paid);
-  // Proof sent but admin has not approved it yet: not paid until approval
-  const paymentPending = !isPaid && profile.payment_status === 'pending_verification';
+  const district = profileDistrict(profile);
+  const feeState = membershipState(profile);
+  const isPaid = feeState === 'ACTIVE';
+  const paymentPending = feeState === 'VERIFICATION_PENDING';
+  const verificationPill = <span className="inline-block text-center rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">Verification In Progress</span>;
   const isAdmin = profile.role === 'master_admin' || profile.role === 'dept_admin' || profile.role === 'admin';
   const initial = (profile.full_name || 'V').trim().charAt(0).toUpperCase();
   const photoSrc = profile.photo_path || profile.photo_url || '';
@@ -3490,7 +3517,7 @@ export default function Dashboard() {
   const dynamicYearString = `${dynamicStartYear} - ${dynamicStartYear + 1}`;
   const salutation = (profile.gender && String(profile.gender).toLowerCase() === 'female') ? 'Ms.' : 'Mr.';
   const membershipLabels = getMembershipCtaLabels({ isPaid, paymentHistory });
-  const currentValidity = membershipLabels.validityText;
+  const currentValidity = paymentPending ? 'Verification in progress' : membershipLabels.validityText;
   const totalAmountPaid = paymentHistory.reduce((acc, curr) => acc + (curr.amount || MEMBERSHIP_FEE), 0);
   const hasProfileMoreDetails = Boolean(
     profile.motivation ||
@@ -3499,6 +3526,84 @@ export default function Dashboard() {
     (Array.isArray(profile.skills) && profile.skills.length > 0) ||
     profile.willing_to_lead === true ||
     profile.native_same_as_volunteering === false
+  );
+
+  const certificates = (
+              isApproved && overviewCertificates.length > 0 && (
+                <div className="rounded-2xl border-2 border-brand-yellow/80 bg-gradient-to-r from-amber-50 via-emerald-50/70 to-white p-5 sm:p-6 shadow-sm">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-amber-200/60">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-yellow to-amber-500 text-neutral-900 shadow-sm">
+                        <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-black text-brand-green-dark text-base sm:text-lg font-display">
+                            Official Certificates of Appreciation ({overviewCertificates.length})
+                          </h3>
+                          <span className="px-2.5 py-0.5 rounded-full bg-brand-green text-white text-[0.625rem] font-extrabold uppercase font-display tracking-wider">
+                            Verified
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-600 mt-0.5">
+                          Official recognition certificates issued by Tamil Nadu Volunteers State Core for your field drive participation.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('events')}
+                      className="text-xs font-bold text-brand-green-dark hover:underline flex items-center gap-1 self-start sm:self-auto shrink-0"
+                    >
+                      <span>View in Drives</span>
+                      <span>&rarr;</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {overviewCertificates.map(cert => (
+                      <div
+                        key={cert.registration_id}
+                        className="rounded-xl border border-emerald-200 bg-white p-4 shadow-xs flex flex-col justify-between gap-3 hover:border-emerald-400 transition-all"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                Issued &bull; {cert.event_date || '2026'}
+                              </span>
+                              {cert.event_category && (
+                                <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                                  {cert.event_category}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[0.6875rem] font-medium text-neutral-500">
+                              📍 {cert.event_district}
+                            </span>
+                          </div>
+                          <h4 className="font-extrabold text-neutral-900 font-display text-sm sm:text-base mt-2">
+                            {cert.event_title}
+                          </h4>
+                          <div className="text-xs text-brand-green-dark font-semibold mt-1">
+                            Recipient: <span className="font-bold text-neutral-800">{cert.volunteer_name}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-3 border-t border-neutral-100">
+                          <button
+                            type="button"
+                            onClick={() => handleOverviewPreviewCertificate(cert)}
+                            className="w-full py-2 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
+                          >
+                            Preview &amp; Download Certificate
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
   );
 
   return (
@@ -3607,32 +3712,7 @@ export default function Dashboard() {
                 </button>
               )}
 
-              {/* Requirement 5: Membership & Renewal Tab */}
-              <button
-                type="button"
-                onClick={() => switchTab('membership')}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-semibold transition-all ${
-                  activeTab === 'membership'
-                    ? 'bg-brand-green text-white shadow-sm font-bold'
-                    : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  <span>Membership & Renewal</span>
-                </div>
-                {activeTab === 'membership' ? (
-                  <span className="h-2 w-2 rounded-full bg-brand-yellow" />
-                ) : (
-                  <span className="text-xs text-emerald-300/60">&rarr;</span>
-                )}
-              </button>
-
-              {isApproved && (
-                <>
-                  {/* Generate ID Card Tab */}
+                  {/* ID Card Tab */}
                   <button
                     type="button"
                     onClick={() => switchTab('idcard')}
@@ -3646,7 +3726,26 @@ export default function Dashboard() {
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2" />
                       </svg>
-                      <span>Generate ID Card</span>
+                      <span>ID Card</span>
+                    </div>
+                    <span className="text-xs text-emerald-300/60">&rarr;</span>
+                  </button>
+
+                  {/* Certificates Tab */}
+                  <button
+                    type="button"
+                    onClick={() => switchTab('certificates')}
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                      activeTab === 'certificates'
+                        ? 'bg-brand-green text-white shadow-sm font-bold'
+                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 3h16v14H4zM8 7h8M8 10h8M9 17v5l3-2 3 2v-5"/>
+                      </svg>
+                      <span>Certificates</span>
                     </div>
                     <span className="text-xs text-emerald-300/60">&rarr;</span>
                   </button>
@@ -3670,12 +3769,35 @@ export default function Dashboard() {
                     <span className="text-xs text-emerald-300/60">&rarr;</span>
                   </button>
 
-                  {/* WhatsApp Community Tab */}
+              {/* Requirement 5: Membership & Renewal Tab */}
+              <button
+                type="button"
+                onClick={() => switchTab('membership')}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-semibold transition-all ${
+                  activeTab === 'membership'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span>Membership & Renewal</span>
+                </div>
+                {activeTab === 'membership' ? (
+                  <span className="h-2 w-2 rounded-full bg-brand-yellow" />
+                ) : (
+                  <span className="text-xs text-emerald-300/60">&rarr;</span>
+                )}
+              </button>
+
+                  {/* Social Media Tab */}
                   <button
                     type="button"
-                    onClick={() => switchTab('whatsapp')}
+                    onClick={() => switchTab('social')}
                     className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
-                      activeTab === 'whatsapp'
+                      ['social', 'whatsapp'].includes(activeTab)
                         ? 'bg-brand-green text-white shadow-sm font-bold'
                         : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
                     }`}
@@ -3684,56 +3806,10 @@ export default function Dashboard() {
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
                       </svg>
-                      <span>WhatsApp Community</span>
+                      <span>Social Media</span>
                     </div>
                     <span className="text-xs text-emerald-300/60">&rarr;</span>
                   </button>
-
-                  {/* Events & Drives Tab */}
-                  <button
-                    type="button"
-                    onClick={() => switchTab('events')}
-                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
-                      activeTab === 'events'
-                        ? 'bg-brand-green text-white shadow-sm font-bold'
-                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <span>Events & Drives</span>
-                    </div>
-                    <span className="text-xs text-emerald-300/60">&rarr;</span>
-                  </button>
-
-                  {/* My Tasks Tab */}
-                  <button
-                    type="button"
-                    onClick={() => switchTab('tasks')}
-                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
-                      activeTab === 'tasks'
-                        ? 'bg-brand-green text-white shadow-sm font-bold'
-                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                      </svg>
-                      <span>My Tasks</span>
-                    </div>
-                    {activeTaskWarnings.length > 0 ? (
-                      <span className="flex items-center gap-1 bg-red-500 text-white text-[0.625rem] font-bold px-1.5 py-0.5 rounded-full animate-pulse shadow-xs">
-                        {activeTaskWarnings.length}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-emerald-300/60">&rarr;</span>
-                    )}
-                  </button>
-                </>
-              )}
 
               {/* About TNV Tab */}
               <button
@@ -3795,6 +3871,53 @@ export default function Dashboard() {
                 </div>
                 <span className="text-xs text-emerald-300/60">&rarr;</span>
               </button>
+              {isApproved && (
+                <>
+                  {/* Events & Drives Tab */}
+                  <button
+                    type="button"
+                    onClick={() => switchTab('events')}
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                      activeTab === 'events'
+                        ? 'bg-brand-green text-white shadow-sm font-bold'
+                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      <span>Events & Drives</span>
+                    </div>
+                    <span className="text-xs text-emerald-300/60">&rarr;</span>
+                  </button>
+
+                  {/* My Tasks Tab */}
+                  <button
+                    type="button"
+                    onClick={() => switchTab('tasks')}
+                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                      activeTab === 'tasks'
+                        ? 'bg-brand-green text-white shadow-sm font-bold'
+                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                      </svg>
+                      <span>My Tasks</span>
+                    </div>
+                    {activeTaskWarnings.length > 0 ? (
+                      <span className="flex items-center gap-1 bg-red-500 text-white text-[0.625rem] font-bold px-1.5 py-0.5 rounded-full animate-pulse shadow-xs">
+                        {activeTaskWarnings.length}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-emerald-300/60">&rarr;</span>
+                    )}
+                  </button>
+                </>
+              )}
             </nav>
           </div>
         </div>
@@ -3843,7 +3966,7 @@ export default function Dashboard() {
       {/* =================================================================== */}
       <div className="flex flex-1 flex-col h-full overflow-hidden min-w-0">
         {/* Top Header Bar */}
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-brand-green-tint/80 bg-white px-4 sm:px-8">
+        <header className="flex min-h-16 gap-2 py-2 shrink-0 items-center justify-between border-b border-brand-green-tint/80 bg-white px-4 sm:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -3857,8 +3980,10 @@ export default function Dashboard() {
             </button>
 
             <div>
-              <h1 className="font-display text-base sm:text-lg font-bold text-brand-green-dark">
-                {activeTab === 'profile'
+              <h1 className="font-display text-sm sm:text-lg font-bold text-brand-green-dark">
+                {activeTab === 'social' ? 'Social Media & Community'
+                  : activeTab === 'certificates' ? 'Certificates'
+                  : activeTab === 'profile'
                   ? 'Volunteer Profile & History'
                   : activeTab === 'membership'
                   ? 'Membership Status & Renewal'
@@ -3867,7 +3992,7 @@ export default function Dashboard() {
                   : activeTab === 'appointment'
                   ? 'Official Appointment Order'
                   : activeTab === 'whatsapp'
-                  ? 'District WhatsApp Network'
+                  ? 'WhatsApp Communities & Groups'
                   : activeTab === 'events'
                   ? 'Civic Action & Volunteer Drives'
                   : activeTab === 'tasks'
@@ -3878,12 +4003,13 @@ export default function Dashboard() {
                   ? 'Support & Donations'
                   : 'Volunteer Dashboard'}
               </h1>
-              <div className="text-[0.6875rem] text-neutral-muted">Tamil Nadu Volunteers / Member Workspace</div>
+              <div className="hidden sm:block text-[0.6875rem] text-neutral-muted">Tamil Nadu Volunteers / Member Workspace</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
-            {/* Quick Renewal Action in Top Bar */}
+          <div className="flex items-center gap-1 sm:gap-4">
+            <div className={activeTab === 'membership' ? 'max-sm:max-w-28' : 'hidden sm:block'}>
+              {paymentPending ? verificationPill : (
             <button
               type="button"
               onClick={() => setRenewalModalOpen(true)}
@@ -3894,13 +4020,14 @@ export default function Dashboard() {
               </svg>
               <span>{membershipLabels.actionLabel}</span>
             </button>
-
+              )}
+            </div>
             <button
               type="button"
               onClick={() => switchTab('profile')}
               aria-label="Open volunteer profile"
               title={canonicalId}
-              className="flex min-h-tap items-center gap-2.5 rounded-xl border border-brand-green-tint/80 bg-neutral-bg/60 px-2.5 py-1 text-left hover:bg-brand-green-tint/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
+              className="hidden sm:flex min-h-tap items-center gap-2.5 rounded-xl border border-brand-green-tint/80 bg-neutral-bg/60 px-2.5 py-1 text-left hover:bg-brand-green-tint/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
             >
               {renderAvatar('h-8 w-8 rounded-full ring-2 ring-brand-green/20', 'text-xs')}
               <span className="hidden sm:block max-w-[140px]">
@@ -3912,7 +4039,7 @@ export default function Dashboard() {
         </header>
 
         {/* Main Scrollable Content */}
-        <main className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-8 space-y-6">
+        <main key={activeTab} className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-8 pb-24 sm:pb-24 space-y-6">
 
           {/* Volunteer Registration Success Notice */}
           {volunteerRegNotice && (
@@ -3926,7 +4053,7 @@ export default function Dashboard() {
                 <div>
                   <h4 className="font-bold text-xs sm:text-sm text-emerald-950">Registration Successful</h4>
                   <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                    Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
+                    உங்கள் தன்னார்வலர் பதிவு முடிந்தது. தமிழ்நாடு தன்னார்வலர்கள் அமைப்புக்கு வரவேற்கிறோம்! Welcome to Tamil Nadu Volunteers! Your volunteer registration is complete and active in your volunteer portal.
                   </p>
                 </div>
               </div>
@@ -3940,30 +4067,13 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* Payment Proof Submitted Banner Notice */}
-          {paymentNotice && (
-            <div className="rounded-2xl border border-emerald-300 bg-emerald-50/90 p-4 shadow-sm flex items-start justify-between gap-3 animate-in fade-in">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-                  </svg>
-                </div>
-                <div>
-                  <h4 className="font-bold text-xs sm:text-sm text-emerald-950">Payment Proof Submitted Successfully</h4>
-                  <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                    {paymentNotice} Our administrative team is reconciling with our HDFC account. Your official receipt will be generated and emailed once verified.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPaymentNotice('')}
-                className="text-xs font-bold text-emerald-700 hover:text-emerald-900 px-2 py-1 rounded-lg hover:bg-emerald-100"
-              >
-                ✕
-              </button>
-            </div>
+          {activeTab === 'social' && <SocialMedia />}
+          {activeTab === 'whatsapp' && <WhatsAppDirectory district={district} />}
+          {!isApproved && Object.hasOwn(credentialTitles, activeTab) && (
+            <VerificationGate document={credentialTitles[activeTab]} />
+          )}
+          {activeTab === 'certificates' && isApproved && (certificates ||
+            <p className="rounded-2xl bg-white p-6">No certificates issued yet. Your certificates will appear here when issued.</p>
           )}
 
           <BirthdayBanner />
@@ -4011,7 +4121,7 @@ export default function Dashboard() {
                         </span>
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-amber-900 border border-amber-200 font-display">
                           <svg className="h-3.5 w-3.5 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                          {membershipLabels.validityBadgeText}
+                          {paymentPending ? 'Verification in progress' : membershipLabels.validityBadgeText}
                         </span>
                       </div>
                     </div>
@@ -4019,6 +4129,7 @@ export default function Dashboard() {
 
                   {/* Profile Action Buttons */}
                   <div className="flex flex-wrap sm:flex-col gap-2 shrink-0">
+              {paymentPending ? verificationPill : (
                     <button
                       type="button"
                       onClick={() => setRenewalModalOpen(true)}
@@ -4029,8 +4140,9 @@ export default function Dashboard() {
                       </svg>
                       <span>{membershipLabels.actionLabelWithAmount}</span>
                     </button>
+              )}
                     <a
-                      href={idCardPdfUrl}
+                      href={isApproved ? idCardPdfUrl : '/id-card'}
                       target="_blank"
                       rel="noreferrer"
                       className="btn-outline py-2.5 px-5 text-xs font-bold font-display flex items-center justify-center gap-1.5"
@@ -4104,7 +4216,8 @@ export default function Dashboard() {
                     <div className="space-y-3 text-xs">
                       <div>
                         <span className="text-neutral-500 block">Volunteering District</span>
-                        <span className="font-bold text-neutral-900 text-sm">{profile.volunteering_district || profile.district_name || '—'}</span>
+                        <span className="font-bold text-neutral-900 text-sm">{district?.name || profile.volunteering_district || profile.district_name || '—'}</span>
+                        {district && <p className="text-xs font-semibold text-brand-green">{district.zone}</p>}
                       </div>
                       {profile.native_same_as_volunteering === false && (profile.native_district || profile.native_state) && (
                         <div>
@@ -4296,6 +4409,7 @@ export default function Dashboard() {
               )}
 
               {/* Requirement 4: Official Payment History & Transactions Ledger */}
+              {paymentPending ? <PaymentReview memberId={memberId} /> : (
               <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-brand-green-tint pb-4">
                   <div>
@@ -4373,6 +4487,7 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
+              )}
             </div>
           )}
 
@@ -4382,6 +4497,8 @@ export default function Dashboard() {
           {activeTab === 'membership' && (
             <div className="space-y-6 animate-in fade-in duration-200">
               {/* Membership Renewal Hero Card */}
+              {paymentPending ? <PaymentReview memberId={memberId} /> : (
+              <>
               <div className="rounded-2xl border-2 border-brand-yellow/50 bg-gradient-to-r from-brand-yellow-tint/40 via-white to-brand-green-tint/30 p-6 sm:p-8 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div>
@@ -4389,7 +4506,7 @@ export default function Dashboard() {
                       Annual Membership Validity
                     </span>
                     <h2 className="font-display text-2xl font-black text-neutral-ink">
-                      {isPaid ? 'Membership Fee Paid' : paymentPending ? 'Payment Awaiting Admin Approval' : 'Membership Fee Not Paid Yet'}
+                      {isPaid ? 'Membership Fee Paid' : 'Membership Fee Not Paid Yet'}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-neutral-600 max-w-xl">
                       Your annual contribution of ₹365 (₹1/day) directly sustains volunteer mobilization, crisis relief supplies, and verified identity cards across Tamil Nadu.
@@ -4397,7 +4514,7 @@ export default function Dashboard() {
                     <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
                       <div className="flex items-center gap-1.5 font-bold text-emerald-800 bg-brand-green-tint px-3 py-1.5 rounded-xl border border-brand-green/20 font-display">
                         <span>Fee Status:</span>
-                        <span className="uppercase">{isPaid ? 'Paid' : paymentPending ? 'Awaiting approval' : 'Not paid'}</span>
+                        <span className="uppercase">{isPaid ? 'Paid' : 'Not paid'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 font-bold text-amber-900 bg-brand-yellow-tint px-3 py-1.5 rounded-xl border border-amber-300 font-display">
                         <span>Valid Until:</span>
@@ -4437,7 +4554,7 @@ export default function Dashboard() {
                   <ul className="space-y-2.5 text-xs text-neutral-700">
                     <li className="flex items-start gap-2">
                       <span className="text-brand-green font-bold">✓</span>
-                      <span><strong>Statewide Accredited Volunteer Status:</strong> Recognized identity card valid across 38 districts and government civil bodies.</span>
+                      <span><strong>Statewide Accredited Volunteer Status:</strong> Recognized identity card valid across 40 districts and regions and government civil bodies.</span>
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="text-brand-green font-bold">✓</span>
@@ -4481,6 +4598,8 @@ export default function Dashboard() {
                   </div>
                 </div>
               </div>
+              </>
+              )}
 
               {/* Payment History in Membership View */}
               <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm">
@@ -4488,8 +4607,8 @@ export default function Dashboard() {
                   Transaction & Receipt Archive
                 </h3>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
+                  <table className={paymentPending ? 'w-full text-left text-sm sm:text-xs' : 'w-full min-w-[600px] text-left text-xs'}>
+                    <thead className={paymentPending ? 'hidden sm:table-header-group' : ''}>
                       <tr className="text-[0.625rem] font-bold uppercase tracking-wider text-neutral-500 border-b border-neutral-200">
                         <th className="pb-3">RECEIPT NUMBER</th>
                         <th className="pb-3">PERIOD</th>
@@ -4500,7 +4619,8 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
-                      {paymentHistory.length === 0 && (
+                      {paymentPending && <PendingRow profile={profile} date={profile.payment_submitted_at && formatDate(profile.payment_submitted_at)} amount={MEMBERSHIP_FEE} />}
+                      {!paymentPending && paymentHistory.length === 0 && (
                         <tr><td colSpan={8} className="py-4 text-center text-xs text-neutral-500">No payment recorded yet.</td></tr>
                       )}
                       {paymentHistory.map(item => (
@@ -4538,7 +4658,7 @@ export default function Dashboard() {
           {/* =============================================================== */}
           {/* VIEW 3: OFFICIAL ID CARD TAB                                     */}
           {/* =============================================================== */}
-          {activeTab === 'idcard' && !isApproved && <NotIssuedYet title="Volunteer ID Card" />}
+
           {activeTab === 'idcard' && isApproved && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 sm:p-8 shadow-sm">
@@ -4627,7 +4747,7 @@ export default function Dashboard() {
                             {profile.full_name}
                           </h3>
                           <p className="font-sans font-bold text-[0.5938rem] leading-tight text-[#873a10] uppercase tracking-wider mt-0.5 truncate">
-                            {profile.role || profile.preferred_designation || 'Volunteer'}
+                            {profile.appointment_title || profile.role || profile.preferred_designation || 'Volunteer'}
                           </p>
                         </div>
 
@@ -4676,7 +4796,7 @@ export default function Dashboard() {
           {/* =============================================================== */}
           {/* VIEW 4: APPOINTMENT LETTER TAB                                   */}
           {/* =============================================================== */}
-          {activeTab === 'appointment' && !isApproved && <NotIssuedYet title="Appointment Letter" />}
+
           {activeTab === 'appointment' && isApproved && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 sm:p-8 shadow-sm">
@@ -4723,74 +4843,6 @@ export default function Dashboard() {
                   <p className="mt-4 text-xs text-neutral-500 font-medium text-center">
                     This official letter is issued by Tamil Nadu Volunteers State Directorate. Every word is vector-rendered and fully selectable with the blue text cursor.
                   </p>
-                </div>
-              </div>
-            </div>
-          )}
-          {/* =============================================================== */}
-          {/* VIEW 5: WHATSAPP COMMUNITY TAB                                   */}
-          {/* =============================================================== */}
-          {activeTab === 'whatsapp' && !isApproved && <NotIssuedYet title="District WhatsApp Network" />}
-          {activeTab === 'whatsapp' && isApproved && (
-            <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 sm:p-8 shadow-sm">
-                <h2 className="font-display text-xl font-bold text-brand-green-dark mb-2">
-                  District WhatsApp Command Network
-                </h2>
-                <p className="text-xs text-neutral-muted mb-6">
-                  Join verified district communication groups for real-time task alerts, event volunteering, and coordinator updates.
-                </p>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-brand-green/30 bg-brand-green-tint/40 p-5 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-green text-white font-bold text-lg">
-                        WA
-                      </div>
-                      <div>
-                        <h3 className="font-display text-sm font-bold text-brand-green-dark">
-                          {profile.district_name || 'District'} Volunteer Network
-                        </h3>
-                        <p className="text-[0.6875rem] text-neutral-500">Official District Group</p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-neutral-600">
-                      Connect with local coordinators in {profile.district_name || 'your district'} for field drives and meeting schedules.
-                    </p>
-                    <a
-                      href="https://wa.me/919087293339"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-register inline-flex w-full items-center justify-center py-2.5 text-xs font-bold"
-                    >
-                      Connect with District Coordinator &rarr;
-                    </a>
-                  </div>
-
-                  <div className="rounded-2xl border border-brand-yellow/40 bg-brand-yellow-tint/40 p-5 space-y-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-yellow text-neutral-900 font-bold text-lg">
-                        WG
-                      </div>
-                      <div>
-                        <h3 className="font-display text-sm font-bold text-neutral-900">
-                          {profile.wing_to_join || profile.wing || 'Youth'} Wing Statewide Group
-                        </h3>
-                        <p className="text-[0.6875rem] text-neutral-500">State Coordination</p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-neutral-600">
-                      Collaborate on specialized state projects including the 1 Crore Palm Plantation and tuition centres.
-                    </p>
-                    <a
-                      href="https://wa.me/919087293339"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn inline-flex w-full items-center justify-center rounded-xl bg-brand-green-dark text-white py-2.5 text-xs font-bold hover:bg-brand-green"
-                    >
-                      Join Wing Coordination &rarr;
-                    </a>
-                  </div>
                 </div>
               </div>
             </div>
@@ -4847,6 +4899,7 @@ export default function Dashboard() {
             <div className="space-y-6 animate-in fade-in duration-200">
               <SupportInquiryBox
                 variant="inline"
+                initialSubject={enquiry === 'verification' ? 'Verification & Document Activation' : enquiry === 'payment' ? 'Payment Proof Verification' : undefined}
                 idPrefix="vol-tab-sup"
                 user={profile}
                 referenceOptions={[
@@ -5352,7 +5405,7 @@ export default function Dashboard() {
                           Joined {joinedDate}
                         </span>
                         <span className="inline-flex items-center rounded-full bg-brand-yellow-tint text-amber-900 border border-amber-300 px-2.5 py-0.5 text-xs font-bold font-display">
-                          {membershipLabels.validityBadgeText}
+                          {paymentPending ? 'Verification in progress' : membershipLabels.validityBadgeText}
                         </span>
                         {myPoints && (
                           <Link
@@ -5379,6 +5432,7 @@ export default function Dashboard() {
                       <span>View Volunteer Profile</span>
                       <span>&rarr;</span>
                     </button>
+              {paymentPending ? verificationPill : (
                     <button
                       type="button"
                       onClick={() => setRenewalModalOpen(true)}
@@ -5389,86 +5443,13 @@ export default function Dashboard() {
                       </svg>
                       <span>{membershipLabels.actionLabel}</span>
                     </button>
+              )}
                   </div>
                 </div>
               </div>
 
-              {/* Official Certificates of Appreciation Spotlight (Overview Tab) */}
-              {overviewCertificates.length > 0 && (
-                <div className="rounded-2xl border-2 border-brand-yellow/80 bg-gradient-to-r from-amber-50 via-emerald-50/70 to-white p-5 sm:p-6 shadow-sm">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-amber-200/60">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-yellow to-amber-500 text-neutral-900 shadow-sm">
-                        <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" /></svg>
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-black text-brand-green-dark text-base sm:text-lg font-display">
-                            Official Certificates of Appreciation ({overviewCertificates.length})
-                          </h3>
-                          <span className="px-2.5 py-0.5 rounded-full bg-brand-green text-white text-[0.625rem] font-extrabold uppercase font-display tracking-wider">
-                            Verified
-                          </span>
-                        </div>
-                        <p className="text-xs text-neutral-600 mt-0.5">
-                          Official recognition certificates issued by Tamil Nadu Volunteers State Core for your field drive participation.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('events')}
-                      className="text-xs font-bold text-brand-green-dark hover:underline flex items-center gap-1 self-start sm:self-auto shrink-0"
-                    >
-                      <span>View in Drives</span>
-                      <span>&rarr;</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {overviewCertificates.map(cert => (
-                      <div
-                        key={cert.registration_id}
-                        className="rounded-xl border border-emerald-200 bg-white p-4 shadow-xs flex flex-col justify-between gap-3 hover:border-emerald-400 transition-all"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                Issued &bull; {cert.event_date || '2026'}
-                              </span>
-                              {cert.event_category && (
-                                <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                                  {cert.event_category}
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[0.6875rem] font-medium text-neutral-500">
-                              📍 {cert.event_district}
-                            </span>
-                          </div>
-                          <h4 className="font-extrabold text-neutral-900 font-display text-sm sm:text-base mt-2">
-                            {cert.event_title}
-                          </h4>
-                          <div className="text-xs text-brand-green-dark font-semibold mt-1">
-                            Recipient: <span className="font-bold text-neutral-800">{cert.volunteer_name}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 pt-3 border-t border-neutral-100">
-                          <button
-                            type="button"
-                            onClick={() => handleOverviewPreviewCertificate(cert)}
-                            className="w-full py-2 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
-                          >
-                            Preview &amp; Download Certificate
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <CommunityShortcut district={district} />
+              {certificates}
 
               {profile.inactive && (
                 <div role="status" className="rounded-2xl border border-amber-300 bg-brand-yellow-tint/60 p-4 text-sm text-neutral-800">
@@ -5570,7 +5551,7 @@ export default function Dashboard() {
                         <p className="mt-0.5">Generated automatically once our admin team completes your verification call and approves your application.</p>
                       </li>
                       <li>
-                        <p className="text-sm font-semibold text-neutral-ink">District WhatsApp, Events &amp; Tasks</p>
+                        <p className="text-sm font-semibold text-neutral-ink">Events &amp; Tasks</p>
                         <p className="mt-0.5">Full access to {profile?.district_name || 'Tamil Nadu'} drives, attendance certificates, and task assignments unlocks on approval.</p>
                       </li>
                     </ul>
@@ -5614,6 +5595,7 @@ export default function Dashboard() {
               {/* Two Column Section: Payment Ledger Preview & Recent Activity */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 {/* Left Card: Payment History Preview */}
+              {paymentPending ? <PaymentReview memberId={memberId} /> : (
                 <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm">
                   <div className="flex items-center justify-between border-b border-brand-green-tint/80 pb-3">
                     <h3 className="font-display text-base font-bold text-brand-green-dark">Payment History</h3>
@@ -5688,6 +5670,7 @@ export default function Dashboard() {
                     </button>
                   </div>
                 </div>
+              )}
 
                 {/* Right Card: Quick Actions & Credentials */}
                 <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm flex flex-col justify-between">
@@ -5781,7 +5764,7 @@ export default function Dashboard() {
       {/* =================================================================== */}
       {/* 3. MEMBERSHIP RENEWAL MODAL (Requirement 5)                         */}
       {/* =================================================================== */}
-      {renewalModalOpen && (
+      {renewalModalOpen && !paymentPending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-neutral-200 overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between px-6 py-4 bg-brand-green-dark text-white font-display">
@@ -6015,7 +5998,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
     { label: 'Registration saved', done: true, note: formatDate(profile.created_at) },
     { label: 'Membership fee', done: isPaid, note: isPaid ? 'Paid' : paymentPending ? 'Awaiting admin approval' : 'Not paid yet', separate: true },
     { label: 'Admin call and interview', done: isApproved || called, note: isApproved || called ? 'Done' : 'Our team will call you' },
-    { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.role || 'Approved') : 'Pending' },
+    { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.appointment_title || profile.role || 'Approved') : 'Pending' },
     { label: 'ID card and appointment letter', done: isApproved, note: isApproved ? 'Issued' : 'After approval' }
   ];
   return (
@@ -6051,7 +6034,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
       )}
       {verStatus === 'unverified' && (
         <p className="mt-4 rounded-xl bg-brand-yellow-tint/60 p-3 text-xs text-neutral-800">
-          {isPaid
+          {paymentPending ? 'We received your payment proof. Our team will call to verify your details.' : isPaid
             ? `Payment received (Ref #${payRef}). Verification is in progress and is typically completed the same day.`
             : 'Our admin team will verify your registration within 48 hours. Payment and verification are separate steps.'}
         </p>
@@ -6172,9 +6155,7 @@ function AboutTnv({ links, isApproved }) {
               Join your district WhatsApp group
             </a>
           ) : (
-            <span className="inline-flex min-h-tap items-center rounded-xl bg-neutral-100 px-3 text-xs text-neutral-600">
-              {isApproved ? 'Your district group link will be shared by your coordinator.' : 'Your district WhatsApp group link appears after approval.'}
-            </span>
+            <Link className="btn-outline" to="/social-media/whatsapp">Open WhatsApp Directory</Link>
           )}
         </div>
       </section>

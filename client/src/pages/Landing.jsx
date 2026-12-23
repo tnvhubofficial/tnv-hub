@@ -19,11 +19,18 @@ import { districtSlug } from '../data/districts.js';
 const sectionTitle = 'font-display text-2xl font-bold leading-tight text-brand-green-dark sm:text-3xl lg:text-4xl pb-1';
 
 function Hero() {
+  const variant = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('hero') : null;
+  const bleed = variant === 'full-bleed';
+  const gallery = variant === 'gallery';
   return (
-    <section className="relative overflow-hidden bg-brand-green-dark text-white lg:min-h-[calc(100svh-9.5rem)] flex items-center">
-      <div className="container-page py-6 sm:py-8 lg:py-6 w-full">
-        <div className="grid gap-8 lg:grid-cols-[1.05fr_1.15fr] lg:items-center lg:gap-10 xl:gap-14">
-          <div>
+    <section className={'relative overflow-hidden bg-brand-green-dark text-white ' +
+      (bleed ? '' : gallery ? 'flex items-center lg:min-h-[calc(100svh-13rem)]' : 'flex items-center lg:min-h-[calc(100svh-9.5rem)]')}>
+      <div className={bleed ? 'w-full' : 'container-page w-full py-6 sm:py-8 lg:py-6'}>
+        <div className={bleed
+          ? 'grid lg:min-h-[calc(100svh-12.75rem)]'
+          : 'grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:gap-10 xl:gap-14'}>
+          <div className={bleed ? 'container-page pointer-events-none relative z-10 col-start-1 row-start-1 w-full self-center pb-32 pt-10 sm:pb-28 sm:pt-16 lg:pb-28' : undefined}>
+           <div className={bleed ? 'max-w-xl' : undefined}>
             <p lang="ta" translate="no" className="notranslate font-display text-base font-bold leading-snug text-brand-yellow sm:text-xl">
               {ORG.motto}
             </p>
@@ -41,7 +48,7 @@ function Hero() {
             </p>
 
             {/* Action Buttons */}
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="pointer-events-auto mt-6 flex flex-wrap items-center gap-3">
               <Link to="/register?type=individual" className="btn-register px-6 py-2.5 text-xs sm:text-sm lg:text-base font-bold shadow-md hover:shadow-brand-yellow/20">
                 Register as Volunteer
               </Link>
@@ -49,7 +56,7 @@ function Hero() {
                 to="/register?type=institution"
                 className="btn border-2 border-brand-yellow/80 bg-brand-yellow/10 px-5 py-2.5 text-xs sm:text-sm lg:text-base font-bold text-brand-yellow hover:bg-brand-yellow hover:text-neutral-900 transition-all"
               >
-                Collaborate as Institution
+                Portfolio
               </Link>
               <Link
                 to="/donate"
@@ -66,21 +73,19 @@ function Hero() {
             </div>
 
             <p className="mt-3.5 text-xs text-brand-green-tint">
-              Free to register. Active network across all 38 districts of Tamil Nadu.
+              Free to register. Active network across all 40 districts and regions.
             </p>
           </div>
-
-          {/* Hero Slideshow - sized to comfortably fit within screen height */}
-          <div className="w-full flex items-center justify-center">
-            <HeroSlideshow />
           </div>
+
+          <HeroSlideshow variant={variant} />
         </div>
       </div>
     </section>
   );
 }
 
-// Dedicated full-width 38-District coverage section kept down below the hero
+// Dedicated full-width 40-region coverage section kept down below the hero
 function DistrictStrip() {
   return (
     <section id="zones" className="scroll-mt-32 bg-brand-green-dark border-t border-white/15 py-8 sm:py-10 text-white">
@@ -89,7 +94,7 @@ function DistrictStrip() {
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-brand-yellow animate-ping" />
             <h2 className="font-display text-sm sm:text-base font-bold uppercase tracking-wider text-brand-yellow">
-              Statewide Grassroots Presence — 9 Zones &amp; 38 Districts
+              Statewide Grassroots Presence — 4 Zones &amp; 40 Districts and Regions
             </h2>
           </div>
           <p className="text-xs text-brand-green-tint">
@@ -102,7 +107,7 @@ function DistrictStrip() {
   );
 }
 
-// The page's one load animation: all 38 districts, grouped by TNV zone,
+// The page's one load animation: all 40 districts and regions, grouped by TNV zone,
 // switch on one by one after load.
 function ZoneWall() {
   const reduced = usePrefersReducedMotion();
@@ -122,8 +127,8 @@ function ZoneWall() {
   let n = 0;
   return (
     <div>
-      <h2 className="sr-only">Our 9 zones and 38 districts</h2>
-      <dl className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+      <h2 className="sr-only">Our 4 zones and 40 districts and regions</h2>
+      <dl className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
         {ZONES.map((z, zoneIndex) => (
           <div key={z.name} className="border-l-2 border-brand-yellow/60 pl-3">
             <dt>
@@ -134,7 +139,7 @@ function ZoneWall() {
                 onClick={() => setCollapsedZones(current => ({ ...current, [z.name]: !current[z.name] }))}
                 className="min-h-tap text-left text-xs font-bold text-brand-yellow hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-yellow"
               >
-                {z.name} zone <span aria-hidden="true">{collapsedZones[z.name] ? '+' : '−'}</span>
+                {z.name} <span aria-hidden="true">{collapsedZones[z.name] ? '+' : '−'}</span>
               </button>
             </dt>
             <dd
@@ -161,9 +166,9 @@ function ZoneWall() {
       </dl>
       <p
         className={`mt-4 text-xs sm:text-sm font-semibold text-brand-yellow transition-opacity duration-700 ${lit ? 'opacity-100' : 'opacity-0'}`}
-        style={{ transitionDelay: lit && !reduced ? `${38 * step + 200}ms` : '0ms' }}
+        style={{ transitionDelay: lit && !reduced ? `${40 * step + 200}ms` : '0ms' }}
       >
-        9 zones, 38 districts. Your district decides which local group you join.
+        4 zones, 40 districts and regions. Your district decides which local group you join.
       </p>
     </div>
   );
@@ -309,7 +314,7 @@ function CollaborateSection() {
                 Join as a Volunteer
               </h3>
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-neutral-muted">
-                Join our 10,000+ volunteer network across all 38 districts of Tamil Nadu. Participate in grassroots disaster relief, environmental campaigns, student mentoring, and civic outreach.
+                Join our 10,000+ volunteer network across all 40 districts and regions. Participate in grassroots disaster relief, environmental campaigns, student mentoring, and civic outreach.
               </p>
               <ul className="mt-4 space-y-1.5 text-xs sm:text-sm font-medium text-neutral-ink">
                 <li className="flex items-center gap-2">
@@ -351,7 +356,7 @@ function CollaborateSection() {
                 For Institutions & Corporates
               </span>
               <h3 className="font-display text-lg sm:text-xl font-bold text-neutral-ink">
-                Collaborate as an Institution / NGO
+                Portfolio
               </h3>
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-neutral-muted">
                 Colleges, Universities (NSS/NCC cells), Corporate CSR teams, Schools, Clubs, and Registered NGOs can partner with TNV for statewide social impact programmes.
@@ -370,7 +375,7 @@ function CollaborateSection() {
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
   <Link
-    to="/collaborate-institution"
+    to="/portfolio"
     className="inline-flex w-full sm:w-auto items-center justify-center rounded-xl border-2 border-brand-green-dark px-6 py-2.5 text-xs sm:text-sm font-bold text-brand-green-dark hover:bg-brand-green-tint"
   >
     Learn More &rarr;
@@ -380,7 +385,7 @@ function CollaborateSection() {
     to="/register?type=institution"
     className="btn inline-flex w-full sm:w-auto items-center justify-center rounded-xl bg-brand-green-dark px-6 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-brand-green shadow-sm"
   >
-    Collaborate as Institution &rarr;
+    Portfolio &rarr;
   </Link>
 </div>
           </div>

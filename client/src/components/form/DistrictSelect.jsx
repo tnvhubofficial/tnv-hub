@@ -11,7 +11,7 @@ const DistrictSelect = forwardRef(function DistrictSelect({ invalid, ...props },
   return (
     <div className="relative">
       <select ref={ref} aria-invalid={invalid || undefined} className={`${inputClass(invalid)} appearance-none pr-10`} {...props}>
-        <option value="">Select your district</option>
+        <option value="">Select your district / மாவட்டத்தைத் தேர்ந்தெடுக்கவும்</option>
         {DISTRICTS.map(d => (
           <option key={d.id} value={d.id}>
             {d.name}

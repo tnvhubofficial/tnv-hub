@@ -8,7 +8,7 @@ import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { District } from './types.ts';
 
 /**
- * Fetches all 38 districts ordered alphabetically by name.
+ * Fetches all 40 districts and regions ordered alphabetically by name.
  * RLS allows public/everyone select access on this table.
  */
 export async function getDistricts(supabase: SupabaseClient): Promise<{ data: District[] | null; error: Error | null }> {

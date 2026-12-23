@@ -31,6 +31,8 @@ async function performRefresh() {
 
 // Small fetch wrapper. Never throws: returns { ok, status, data } and turns
 // network failures and timeouts into status 0 so screens can show a retry.
+/** @param {string} path
+ * @param {{method?: string, body?: unknown, token?: string, timeoutMs?: number, signal?: AbortSignal, _isRetry?: boolean}} [options] */
 export async function api(path, { method = 'GET', body, token, timeoutMs = 15000, signal, _isRetry = false } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

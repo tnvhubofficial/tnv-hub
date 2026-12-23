@@ -14,6 +14,12 @@ export function formatDisplayMemberId(profile) {
   return raw ? `TNV-${raw}` : 'Pending ID';
 }
 
+export function membershipState(profile) {
+  if (profile.membership_paid || profile.payment_status === 'paid') return 'ACTIVE';
+  if (profile.payment_status === 'pending_verification') return 'VERIFICATION_PENDING';
+  return 'UNPAID';
+}
+
 export function getMembershipCtaLabels({ isPaid, paymentHistory = [] }) {
   const hasPriorPaid = Boolean(isPaid) || (Array.isArray(paymentHistory) && paymentHistory.length > 0);
   if (hasPriorPaid) {

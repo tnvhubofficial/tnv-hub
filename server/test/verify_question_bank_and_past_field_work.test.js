@@ -29,83 +29,14 @@ async function runTests() {
   assert(Array.isArray(questions) && questions.length > 0, 'Questions must be an array');
   console.log(`   ✓ Loaded ${questions.length} questions from question bank.`);
 
-  // Step 3: Deactivate question 1 and verify
-  console.log('3. Deactivating Question 1...');
-  const q1 = questions[0];
-  const patchRes = await fetch(`${BASE_URL}/api/admin/questions/toggle-active`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ id: q1.id, active: false })
-  });
-  const patchData = await patchRes.json();
-  assert.strictEqual(patchRes.status, 200, 'toggle-active must return 200');
-  assert.strictEqual(patchData.active, false, 'Question 1 active must be false');
-  console.log('   ✓ Question 1 successfully deactivated.');
-
-  // Step 4: Re-activate question 1
-  console.log('4. Activating Question 1...');
-  const patchRes2 = await fetch(`${BASE_URL}/api/admin/questions/toggle-active`, {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ id: q1.id, active: true })
-  });
-  const patchData2 = await patchRes2.json();
-  assert.strictEqual(patchRes2.status, 200);
-  assert.strictEqual(patchData2.active, true, 'Question 1 active must be true');
-  console.log('   ✓ Question 1 successfully re-activated.');
-
-  // Step 5: Save Active 10 Questions
-  console.log('5. Setting 10 Active Questions...');
-  const activeTen = questions.slice(0, 10).map(q => q.id);
-  const setActiveRes = await fetch(`${BASE_URL}/api/admin/questions/set-active`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({ active_ids: activeTen })
-  });
-  const setActiveData = await setActiveRes.json();
-  assert.strictEqual(setActiveRes.status, 200, 'set-active must return 200');
-  assert.strictEqual(setActiveData.active_count, 10, 'Active count must be 10');
-  console.log('   ✓ Active set of 10 questions saved successfully.');
-
-  // Step 6: Create new question
-  console.log('6. Adding new custom question...');
-  const addRes = await fetch(`${BASE_URL}/api/admin/questions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
-    },
-    body: JSON.stringify({
-      question_en: 'How do you handle grassroots conflict during relief drives?',
-      question_ta: 'நிவாரணப் பணிகளின் போது ஏற்படும் முரண்பாடுகளை எவ்வாறு கையாளுவீர்கள்?',
-      hint: '1.0 = clear de-escalation; 0.5 = neutral; 0.0 = escalates conflict'
-    })
-  });
-  const addData = await addRes.json();
-  assert.strictEqual(addRes.status, 201, 'POST /api/admin/questions must return 201');
-  const createdQ = addData.question;
-  assert(createdQ && createdQ.id, 'Must return created question with ID');
-  console.log(`   ✓ New question created with ID: ${createdQ.id}`);
-
-  // Step 7: Delete the newly created question
-  console.log('7. Deleting the custom question...');
-  const delRes = await fetch(`${BASE_URL}/api/admin/questions?id=${createdQ.id}`, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  const delData = await delRes.json();
-  assert.strictEqual(delRes.status, 200, 'DELETE must return 200');
-  assert.strictEqual(delData.success, true);
-  console.log('   ✓ Custom question successfully deleted.');
+  assert.strictEqual(questions.filter(q=>q.active).length,16);
+  for (const [method,path] of [['PATCH','/toggle-active'],['POST','/set-active'],['DELETE','?id=1']]) {
+    const res=await fetch(BASE_URL+'/api/admin/questions'+path,{
+      method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({id:1,active:false})
+    });
+    assert.strictEqual(res.status,409,'The standard rubric must stay intact');
+  }
 
   // Step 8: Test Registration with past_field_work dropdown array
   console.log('8. Testing Volunteer Registration with past_field_work array...');

@@ -137,47 +137,7 @@ function generateTnvId(districtName) {
   return `TNV-${code}-${numStr}`;
 }
 
-// 38 Official Tamil Nadu Districts
-const DISTRICTS = [
-  { id: 1, name: 'Ariyalur' },
-  { id: 2, name: 'Chengalpattu' },
-  { id: 3, name: 'Chennai' },
-  { id: 4, name: 'Coimbatore' },
-  { id: 5, name: 'Cuddalore' },
-  { id: 6, name: 'Dharmapuri' },
-  { id: 7, name: 'Dindigul' },
-  { id: 8, name: 'Erode' },
-  { id: 9, name: 'Kallakurichi' },
-  { id: 10, name: 'Kanchipuram' },
-  { id: 11, name: 'Kanyakumari' },
-  { id: 12, name: 'Karur' },
-  { id: 13, name: 'Krishnagiri' },
-  { id: 14, name: 'Madurai' },
-  { id: 15, name: 'Mayiladuthurai' },
-  { id: 16, name: 'Nagapattinam' },
-  { id: 17, name: 'Namakkal' },
-  { id: 18, name: 'Nilgiris' },
-  { id: 19, name: 'Perambalur' },
-  { id: 20, name: 'Pudukkottai' },
-  { id: 21, name: 'Ramanathapuram' },
-  { id: 22, name: 'Ranipet' },
-  { id: 23, name: 'Salem' },
-  { id: 24, name: 'Sivaganga' },
-  { id: 25, name: 'Tenkasi' },
-  { id: 26, name: 'Thanjavur' },
-  { id: 27, name: 'Theni' },
-  { id: 28, name: 'Thoothukudi' },
-  { id: 29, name: 'Tiruchirappalli' },
-  { id: 30, name: 'Tirunelveli' },
-  { id: 31, name: 'Tirupathur' },
-  { id: 32, name: 'Tiruppur' },
-  { id: 33, name: 'Tiruvallur' },
-  { id: 34, name: 'Tiruvannamalai' },
-  { id: 35, name: 'Tiruvarur' },
-  { id: 36, name: 'Vellore' },
-  { id: 37, name: 'Viluppuram' },
-  { id: 38, name: 'Virudhunagar' }
-];
+const DISTRICTS = require('./data/districts.json');
 
 // Clean Dropdown Options
 const OPTIONS = {
@@ -202,11 +162,7 @@ const OPTIONS = {
     'Driver / Transport Worker', 'Daily Wage Worker', 'Labourer',
     'Homemaker', 'Retired', 'Unemployed', 'Other'
   ],
-  designations: [
-    'Active Member', 'General Member', 'Event Coordinator', 'Social Worker',
-    'District Coordinator', 'Block Coordinator', 'District President',
-    'Branch Manager', 'HR Manager', 'Member', 'Volunteer'
-  ]
+  designations: require('./data/designations.json').map(r => r.label)
 };
 
 // 13 Official Sectors for Step 14
@@ -882,7 +838,7 @@ function generateCollaborationLetterPdfBinary(letter = {}) {
     (verified ? '0.04 0.23 0.13 RG ' : '0.72 0.48 0.06 RG ') + '0.8 w 52 656 491.28 32 re S',
     'BT /F2 10.5 Tf ' + (verified ? '0.04 0.23 0.13' : '0.55 0.32 0.02') + ' rg 66 668 Td (' + statusBanner + ') Tj ET',
     'BT /F2 14 Tf 0.04 0.23 0.13 rg 56 620 Td (Partner of Tamil Nadu Volunteers) Tj ET',
-    'BT /F1 9 Tf 0.35 0.40 0.45 rg 56 602 Td (Official Institutional & NGO Collaboration Acknowledgment) Tj ET',
+    'BT /F1 9 Tf 0.35 0.40 0.45 rg 56 602 Td (Official Institutional & NGO Portfolio Acknowledgment) Tj ET',
     '0.97 0.98 0.97 rg 56 475 483.28 110 re f',
     '0.85 0.88 0.86 RG 0.6 w 56 475 483.28 110 re S',
     'BT /F2 8.5 Tf 0.25 0.30 0.35 rg 72 564 Td (Organisation Name:) Tj ET',
@@ -1298,7 +1254,7 @@ function generateAppointmentPdfBinary(user) {
       const payload = JSON.stringify({
         full_name: user.full_name || 'Volunteer',
         gender: user.gender || 'male',
-        role: displayRole(user.role) || user.preferred_designation || 'Volunteer',
+        role: user.appointment_title || displayRole(user.role) || user.preferred_designation || 'Volunteer',
         district_name: user.district_name || user.district || 'Tamil Nadu',
         phone: user.phone || '',
         email: user.email || '',
@@ -1543,7 +1499,7 @@ function notifyApproved(p) {
     ...mailTemplates.approved({
       full_name: p.full_name,
       tnv_id: p.tnv_id,
-      role: displayRole(p.role) || p.role,
+      role: p.appointment_title || displayRole(p.role) || p.role,
       portfolio_path: p.tnv_id ? `/volunteer/${slug}-${String(p.tnv_id).toLowerCase()}` : null
     }),
     kind: 'approval',
@@ -1733,6 +1689,7 @@ async function routeRequest(req, res) {
   // Phase 1 routes: NGO registration and portal, member extras (Chennai zone/ward,
   // linked NGO, ₹365 programme), admin access scopes, message log, event attendance
   const phase1 = createPhase1({
+    inMemoryScores, inMemoryCallLogs,
     writing,
     supabaseBridge,
     getAuthUser,
@@ -5113,7 +5070,7 @@ async function routeRequest(req, res) {
         if (spliced?.id) deletedCertificateIds.add(spliced.id);
         if (spliced?.file_name) {
           try {
-            const assetFile = path.join(CERT_ASSETS_DIR, path.basename(spliced.file_name));
+            const assetFile = path.join(__dirname, 'assets', 'templates', path.basename(spliced.file_name));
             if (fs.existsSync(assetFile)) fs.unlinkSync(assetFile);
           } catch (_e) { }
         }
@@ -5433,7 +5390,7 @@ async function routeRequest(req, res) {
   // --- GET /api/options ---
   if (req.method === 'GET' && pathname === '/api/options') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(OPTIONS));
+    res.end(JSON.stringify({...OPTIONS, designations:(await phase1.designations()).map(r=>r.label)}));
     return;
   }
 
@@ -6333,6 +6290,17 @@ async function routeRequest(req, res) {
         }
         if (stored.gateway_payment_status) publicProfile.payment_status = stored.gateway_payment_status;
       }
+      if (!publicProfile.membership_paid) {
+        // The proof snapshot is newest first. Only return this member's submission.
+        const proofs = await supabaseBridge.getSupabaseSnapshot('payment_proofs', { bypassCache: true });
+        const proof = proofs?.find(item => item.profile_id === user.id);
+        if (proof) {
+          publicProfile.payment_status = proof.status;
+          publicProfile.gateway_ref = proof.gateway_ref;
+          publicProfile.payment_submitted_at = proof.created_at;
+          publicProfile.payment_screenshot = proof.screenshot;
+        }
+      }
       publicProfile.membership_paid_at = payment?.paid_at || null;
       publicProfile.receipt_no = payment?.receipt_no || null;
     }
@@ -6670,7 +6638,10 @@ async function routeRequest(req, res) {
     const queue = inMemoryProfiles.filter(p => p.role !== 'master_admin' && p.username !== 'masteradmin').map(p => {
       const calls = inMemoryCallLogs.filter(c => c.profile_id === p.id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       const latest = calls[0] || null;
+      const marked = inMemoryScores.filter(x => x.profile_id === p.id);
       return {
+        scored_count: marked.length, appointment_title: p.appointment_title,
+        total_score: marked.length ? marked.reduce((n,x) => n+x.score,0) + (marked.some(x=>x.tie_breaker) ? 0.5 : 0) : null,
         id: p.id,
         full_name: p.full_name,
         username: p.username,
@@ -6753,7 +6724,6 @@ async function routeRequest(req, res) {
         leadership_initiative: p.leadership_initiative || null,
         availability_days: p.availability_days || null,
         availability_hours: p.availability_hours || null,
-        willing_to_lead: p.willing_to_lead !== undefined ? p.willing_to_lead : null,
         tree_dedication: p.tree_dedication || null,
         ...(() => {
           const derived = deriveMemberVerificationRecord(p, inMemoryPayments);
@@ -7552,218 +7522,11 @@ async function routeRequest(req, res) {
     return res.end(JSON.stringify({ questions: result }));
   }
 
-  // --- POST /api/admin/questions (Add New Question in Module Format) ---
-  if (req.method === 'POST' && pathname === '/api/admin/questions') {
+  if (pathname.startsWith('/api/admin/questions') && req.method !== 'GET') {
     const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'dept_admin')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Access Denied: Admin role required' }));
-    }
-
-    let bodyStr = '';
-    req.on('data', chunk => { bodyStr += chunk; });
-    req.on('end', async () => {
-      try {
-        const { question_en, question_ta, hint } = JSON.parse(bodyStr || '{}');
-        const cleanEn = sanitizeGlobalMultiLine(question_en || '');
-        const cleanTa = sanitizeGlobalMultiLine(question_ta || '');
-        const cleanHint = sanitizeGlobalMultiLine(hint || '');
-        if (!cleanEn || cleanEn.length < 5 || cleanEn.length > 500) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'English question text must be between 5 and 500 characters.', field: 'question_en' }));
-        }
-        if (cleanTa.length > 500) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'Tamil question text cannot exceed 500 characters.', field: 'question_ta' }));
-        }
-        if (cleanHint.length > 400) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: 'Evaluator hint cannot exceed 400 characters.', field: 'hint' }));
-        }
-
-        const maxId = inMemoryQuestions.reduce((m, q) => Math.max(m, q.id || 0), 0);
-        const newQ = {
-          id: maxId + 1,
-          position: inMemoryQuestions.length + 1,
-          question_en: cleanEn,
-          question_ta: cleanTa,
-          hint: cleanHint,
-          active: false
-        };
-
-        if (supabaseBridge.isConfigured()) {
-          try {
-            await supabaseBridge.saveInterviewQuestion(newQ);
-          } catch (e) {
-            console.error('Failed to save to Supabase:', e.message);
-            if (refuseHostedFallback(res, e, 'save to Supabase')) return;
-          }
-        }
-
-        inMemoryQuestions.push(newQ);
-        res.writeHead(201, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, question: newQ }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
-    });
-    return;
+    if (user?.role !== 'master_admin') return sendJson(res,403,{error:'Master Admin required.'});
+    return sendJson(res,409,{error:'The standard 16-question rubric is locked.'});
   }
-
-  // --- PUT /api/admin/questions (Edit Question) ---
-  if (req.method === 'PUT' && pathname === '/api/admin/questions') {
-    const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'dept_admin')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Access Denied: Admin role required' }));
-    }
-
-    let bodyStr = '';
-    req.on('data', chunk => { bodyStr += chunk; });
-    req.on('end', async () => {
-      try {
-        const { id, question_en, question_ta, hint } = JSON.parse(bodyStr || '{}');
-        const qId = parseInt(id, 10);
-        const q = inMemoryQuestions.find(item => item.id === qId);
-        if (!q) {
-          res.writeHead(404, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: `Question ${id} not found` }));
-        }
-
-        if (question_en !== undefined) {
-          const cleanEn = sanitizeGlobalMultiLine(question_en || '');
-          if (!cleanEn || cleanEn.length < 5 || cleanEn.length > 500) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'English question text must be between 5 and 500 characters.', field: 'question_en' }));
-          }
-          q.question_en = cleanEn;
-        }
-        if (question_ta !== undefined) q.question_ta = sanitizeGlobalMultiLine(question_ta || '').slice(0, 500);
-        if (hint !== undefined) q.hint = sanitizeGlobalMultiLine(hint || '').slice(0, 400);
-
-        if (supabaseBridge.isConfigured()) {
-          try {
-            await supabaseBridge.saveInterviewQuestion(q);
-          } catch (e) {
-            console.error('Failed to update question in Supabase:', e.message);
-            if (refuseHostedFallback(res, e, 'update question in Supabase')) return;
-          }
-        }
-
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, question: q }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
-    });
-    return;
-  }
-
-  // --- POST /api/admin/questions/set-active (Select any 10 active questions) ---
-  if (req.method === 'POST' && pathname === '/api/admin/questions/set-active') {
-    const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'dept_admin')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Access Denied: Admin role required' }));
-    }
-
-    let bodyStr = '';
-    req.on('data', chunk => { bodyStr += chunk; });
-    req.on('end', async () => {
-      try {
-        const parsedBody = JSON.parse(bodyStr || '{}');
-        const active_ids = parsedBody.active_ids || parsedBody.question_ids;
-        if (!Array.isArray(active_ids) || active_ids.length === 0) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({
-            error: `At least 1 active question must be chosen for the screening rubric.`
-          }));
-        }
-
-        const numericIds = active_ids.map(x => parseInt(x, 10));
-
-        if (supabaseBridge.isConfigured()) {
-          try {
-            await supabaseBridge.setActiveInterviewQuestions(numericIds);
-          } catch (e) {
-            console.error('Failed to set active questions in Supabase:', e.message);
-            if (refuseHostedFallback(res, e, 'set active questions in Supabase')) return;
-          }
-        }
-
-        inMemoryQuestions.forEach(q => {
-          q.active = numericIds.includes(q.id);
-        });
-
-        const activeQuestions = inMemoryQuestions.filter(q => q.active);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({
-          success: true,
-          active_count: activeQuestions.length,
-          questions: activeQuestions
-        }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
-    });
-    return;
-  }
-
-  // --- PATCH /api/admin/questions/toggle-active (Activate/Deactivate Single Question) ---
-  if (req.method === 'PATCH' && pathname === '/api/admin/questions/toggle-active') {
-    const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'dept_admin')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Access Denied: Admin role required' }));
-    }
-
-    let bodyStr = '';
-    req.on('data', chunk => { bodyStr += chunk; });
-    req.on('end', async () => {
-      try {
-        const { id, active } = JSON.parse(bodyStr || '{}');
-        const qId = parseInt(id, 10);
-        const q = inMemoryQuestions.find(item => item.id === qId);
-        if (!q) {
-          res.writeHead(404, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ error: `Question ${id} not found` }));
-        }
-
-        q.active = active !== undefined ? Boolean(active) : !q.active;
-
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, question: q, active: q.active }));
-      } catch (err) {
-        res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
-      }
-    });
-    return;
-  }
-
-  // --- DELETE /api/admin/questions (Delete Question from Bank) ---
-  if (req.method === 'DELETE' && pathname === '/api/admin/questions') {
-    const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'dept_admin')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: 'Access Denied: Admin role required' }));
-    }
-
-    const qId = parseInt(parsedUrl.query.id, 10);
-    const idx = inMemoryQuestions.findIndex(item => item.id === qId);
-    if (idx === -1) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ error: `Question ${qId} not found` }));
-    }
-
-    const removed = inMemoryQuestions.splice(idx, 1)[0];
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ success: true, removed }));
-  }
-
   // --- GET /api/admin/scores (Task T7) ---
   if (req.method === 'GET' && pathname === '/api/admin/scores') {
     const user = await getAuthUser(req);
@@ -7810,18 +7573,25 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { profile_id, scores } = JSON.parse(bodyStr || '{}');
-        if (!profile_id || !Array.isArray(scores)) {
+        const { profile_id, scores, tie_breaker = false } = JSON.parse(bodyStr || '{}');
+        if (typeof profile_id !== 'string' || !profile_id || !Array.isArray(scores)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: 'profile_id and scores array are required' }));
         }
 
-        // Validate strictly 0, 0.5, 1
+        const bank = supabaseBridge.isConfigured() ? await supabaseBridge.getInterviewQuestions(true) : STANDARD_QUESTIONS;
+        const allowed = new Set(bank.filter(q=>q.active).map(q=>Number(q.id)));
+        if (allowed.size !== 16 || !scores.length || typeof tie_breaker !== 'boolean' ||
+            scores.some(x => !x || !allowed.delete(Number(x.question_id)) || ![0,0.5,1].includes(x.score) ||
+              typeof (x.note ?? '') !== 'string' || x.note?.length > 4000) || (tie_breaker && allowed.size)) {
+          return sendJson(res,400,{error:'Check the active questions, marks and remarks. Tie-break requires a complete sheet.'});
+        }
         for (const item of scores) {
           if (!item || !/^\d+$/.test(String(item.question_id)) || !['0', '0.5', '1'].includes(String(item.score))) {
             res.writeHead(400, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify({ error: 'Each score needs a question ID and a score of 0, 0.5, or 1.' }));
           }
+          item.tie_breaker = tie_breaker;
           item.note = sanitizeGlobalMultiLine(String(item.note || ''));
         }
 
@@ -7850,6 +7620,7 @@ async function routeRequest(req, res) {
             profile_id,
             question_id: qId,
             score: sc,
+            tie_breaker,
             note: item.note || null,
             scored_by: user.id,
             updated_at: new Date().toISOString()
@@ -7894,6 +7665,9 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Only the Master Admin can assign admin roles.' }));
         }
         const assignedRole = role || 'volunteer';
+        if (assignedRole !== 'volunteer' && !(await phase1.designations()).some(r => r.label === assignedRole)) {
+          return sendJson(res,400,{error:'Select an active designation.'});
+        }
         const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
 
         if (supabaseBridge.isConfigured()) {
@@ -7906,7 +7680,7 @@ async function routeRequest(req, res) {
             if (result && !result.error) {
               const status = result.status || result.profile?.status || 'approved';
               const tnvId = result.tnv_id || result.profile?.tnv_id;
-              const assignedRoleRet = result.role || result.profile?.role || assignedRole;
+              const assignedRoleRet = assignedRole;
               const approvedProfile = result.profile?.email ? result.profile : await supabaseBridge.getProfileById(profile_id).catch(() => null);
               if (approvedProfile) await notifyApproved({ ...approvedProfile, tnv_id: tnvId || approvedProfile.tnv_id, role: assignedRoleRet });
               const approval = await phase1.recordApproval(profile_id, user);
@@ -7957,7 +7731,7 @@ async function routeRequest(req, res) {
           }));
         }
 
-        const totalScore = applicantScores.reduce((acc, s) => acc + s.score, 0);
+        const totalScore = applicantScores.reduce((acc, s) => acc + s.score, 0) + (applicantScores.some(x => x.tie_breaker) ? 0.5 : 0);
         const tnvId = generateTnvId(target.district_name);
 
         const prevStatus = normalizeVerificationStatus(target);
@@ -7970,7 +7744,8 @@ async function routeRequest(req, res) {
         target.verified_by_name = user.full_name || user.username || 'Admin';
         target.version = (Number(target.version) || 1) + 1;
         target.updated_at = nowIso;
-        target.role = assignedRole;
+        target.appointment_title = assignedRole;
+        target.role = 'volunteer';
         target.tnv_id = tnvId;
         if (wing_id) target.wing_id = wing_id;
         if (!target.wing_name && target.wing_to_join) {

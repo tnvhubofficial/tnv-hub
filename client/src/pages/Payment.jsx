@@ -1,5 +1,6 @@
 import { useEffect, useState, useId } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
+import { membershipState } from '../lib/dashboardHelpers.js';
+import { Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { recordPayment, getMyProfile } from '../lib/volunteerService.js';
 import { getToken } from '../lib/session.js';
@@ -88,7 +89,7 @@ export default function Payment() {
     });
   }, []);
 
-  const alreadyPaid = Boolean(profile?.membership_paid);
+  const alreadyPaid = profile && membershipState(profile) === 'ACTIVE';
   // Organisations and institutions pay the same fee, then go to their own portal
   const isOrg = location.state?.account === 'organisation' || profile?.role === 'ngo';
   const homePath = isOrg ? '/ngo' : '/dashboard';
@@ -201,17 +202,18 @@ export default function Payment() {
       res.data?.success === true ||
       res.data?.status === 'paid' ||
       res.data?.status === 'pending_verification' ||
-      res.data?.payment_status === 'pending_verification' ||
-      res.status === 200
+      res.data?.payment_status === 'pending_verification'
     );
 
     if (isSuccess) {
       // Immediately navigate candidate to their dashboard with success notice
-      navigate(homePath, {
+      navigate(isOrg ? homePath : '/dashboard?tab=membership', {
         replace: true,
         state: {
           justRegistered: isOrg || undefined,
-          paymentSubmitted: true,
+          paymentSubmitted: res.data?.status !== 'paid',
+          profileId: profile.id,
+          reference: utr.trim() || res.data?.gateway_ref,
           message: 'Payment proof submitted successfully! Verification is in progress.'
         }
       });
@@ -232,6 +234,8 @@ export default function Payment() {
       </div>
     );
   }
+
+  if (profile && !isOrg && membershipState(profile) === "VERIFICATION_PENDING") return <Navigate replace to="/dashboard?tab=membership" />;
 
   if (!profile) {
     return (

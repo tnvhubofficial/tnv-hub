@@ -51,6 +51,7 @@ function SupportInquiryPanel({
   title = 'Queries, Complaints & Enquiries',
   subtitle = 'Submit a question, complaint, or enquiry to TNV and track live responses.',
   onTicketsLoaded,
+  initialSubject,
   idPrefix = 'sup'
 }) {
   const [view, setView] = useState('submit'); // 'submit' | 'history'
@@ -58,7 +59,9 @@ function SupportInquiryPanel({
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState('');
 
-  const [form, setForm] = useState(() => emptyForm(user));
+  const [form, setForm] = useState(() => initialSubject
+    ? { ...emptyForm(user), inquiry_type: 'Enquiry', subject: initialSubject }
+    : emptyForm(user));
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [createdBanner, setCreatedBanner] = useState('');
@@ -451,6 +454,7 @@ export default function SupportInquiryBox({
   title,
   subtitle,
   onTicketsLoaded,
+  initialSubject,
   idPrefix = 'sup'
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -464,6 +468,7 @@ export default function SupportInquiryBox({
           title={title}
           subtitle={subtitle}
           onTicketsLoaded={onTicketsLoaded}
+          initialSubject={initialSubject}
           idPrefix={idPrefix}
         />
       )}

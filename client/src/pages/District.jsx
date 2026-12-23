@@ -10,18 +10,8 @@ const FIELD_LABELS = {
   description: 'About the district'
 };
 
-const canonicalDistrict = name => {
-  const normalized = String(name || '').toLowerCase().replace(/[^a-z]/g, '');
-  if (normalized === 'villupuram' || normalized === 'viluppuram') return 'viluppuram';
-  if (normalized === 'kanniyakumari' || normalized === 'kanyakumari') return 'kanyakumari';
-  return normalized;
-};
-
-const eventDistrictName = name => {
-  if (canonicalDistrict(name) === 'viluppuram') return 'Viluppuram';
-  if (canonicalDistrict(name) === 'kanyakumari') return 'Kanyakumari';
-  return name;
-};
+const canonicalDistrict = name =>
+  districtSlug(getDistrictBySlug(name)?.name || name || '').replace(/-/g, '');
 
 function formatEventDate(value) {
   if (!value) return '';
@@ -102,7 +92,7 @@ export default function District() {
         </Link>
 
         <header className="mt-5 rounded-2xl bg-brand-green-dark px-5 py-8 text-white sm:px-8 sm:py-10">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand-yellow">{district.zone} zone</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-yellow">{district.zone}</p>
           <h1 className="mt-2 font-display text-3xl font-extrabold sm:text-4xl">{district.name} District</h1>
         </header>
 
@@ -132,7 +122,7 @@ export default function District() {
               <h2 id="district-events-heading" className="font-display text-2xl font-bold text-brand-green-dark">Events in {district.name}</h2>
               <p className="mt-1 text-sm text-neutral-muted">Public events for this district and statewide events.</p>
             </div>
-            <Link to={`/events?district=${encodeURIComponent(eventDistrictName(district.name))}`} className="text-sm font-bold text-brand-green-dark hover:underline">
+            <Link to={`/events?district=${encodeURIComponent(district.name)}`} className="text-sm font-bold text-brand-green-dark hover:underline">
               Browse all events &rarr;
             </Link>
           </div>

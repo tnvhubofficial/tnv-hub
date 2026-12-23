@@ -26,7 +26,7 @@ async function run() {
   // Test 1: GET /api/districts (Step 1)
   const distRes = await request({ host: 'localhost', port: 3000, path: '/api/districts', method: 'GET' });
   console.log(`[TEST 1] GET /api/districts: ${distRes.data.districts.length} districts loaded`);
-  if (distRes.data.districts.length !== 38) throw new Error('Expected 38 districts');
+  if (distRes.data.districts.length !== 40) throw new Error('Expected 40 districts and regions');
 
   // Test 2: GET /api/options (Clean dropdowns)
   const optRes = await request({ host: 'localhost', port: 3000, path: '/api/options', method: 'GET' });

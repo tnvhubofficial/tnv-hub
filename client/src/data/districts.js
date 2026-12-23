@@ -1,3 +1,5 @@
+import registration from './registrationOptions.json';
+
 const PLACEHOLDERS = {
   coordinatorName: 'Coordinator',
   coordinatorContact: '1234567890',
@@ -11,66 +13,34 @@ const EMPTY_FIELDS = {
   ...PLACEHOLDERS
 };
 
-const RAW_DISTRICTS = [
-  { name: 'Chennai', zone: 'Chennai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Chengalpattu', zone: 'Chennai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tiruvallur', zone: 'Chennai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Kanchipuram', zone: 'Chennai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Vellore', zone: 'Vellore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tirupathur', zone: 'Vellore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Ranipet', zone: 'Vellore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tiruvannamalai', zone: 'Vellore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Villupuram', zone: 'Villupuram', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Kallakurichi', zone: 'Villupuram', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Cuddalore', zone: 'Villupuram', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Dharmapuri', zone: 'Dharmapuri', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Salem', zone: 'Dharmapuri', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Krishnagiri', zone: 'Dharmapuri', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Namakkal', zone: 'Dharmapuri', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Coimbatore', zone: 'Coimbatore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tiruppur', zone: 'Coimbatore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Erode', zone: 'Coimbatore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Nilgiris', zone: 'Coimbatore', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tiruchirappalli', zone: 'Trichy', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Perambalur', zone: 'Trichy', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Karur', zone: 'Trichy', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Pudukkottai', zone: 'Trichy', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Thanjavur', zone: 'Thanjavur', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tiruvarur', zone: 'Thanjavur', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Nagapattinam', zone: 'Thanjavur', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Mayiladuthurai', zone: 'Thanjavur', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Ariyalur', zone: 'Thanjavur', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Madurai', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Dindigul', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Theni', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Sivaganga', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Virudhunagar', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Ramanathapuram', zone: 'Madurai', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tirunelveli', zone: 'Tirunelveli', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Thoothukudi', zone: 'Tirunelveli', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Kanniyakumari', zone: 'Tirunelveli', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description },
-  { name: 'Tenkasi', zone: 'Tirunelveli', coordinatorName: PLACEHOLDERS.coordinatorName, coordinatorContact: PLACEHOLDERS.coordinatorContact, activities: PLACEHOLDERS.activities, description: PLACEHOLDERS.description }
-];
+export const DISTRICT_PLACEHOLDERS = PLACEHOLDERS;
 
-const withDefaults = district => Object.fromEntries(
-  Object.entries(EMPTY_FIELDS).map(([field, fallback]) => [
-    field,
-    typeof district[field] === 'string' && district[field].trim()
-      ? district[field].trim()
-      : fallback
-  ])
+const byId = new Map(registration.districts.map(d => [d.id, d.name]));
+export const ZONES = [
+  ['North Zone', [3, 2, 10, 33, 37, 5, 39, 22, 36, 34, 9, 31, 40]],
+  ['Central Zone', [26, 29, 16, 1, 20, 15, 35, 19, 12]],
+  ['West Zone', [4, 8, 23, 17, 6, 13, 32, 18]],
+  ['South Zone', [30, 28, 11, 38, 14, 7, 25, 27, 21, 24]]
+].map(([name, ids]) => ({ name, districts: ids.map(id => byId.get(id)) }));
+
+export const DISTRICTS = ZONES.flatMap(zone =>
+  zone.districts.map(name => ({ ...PLACEHOLDERS, name, zone: zone.name }))
 );
 
-export const DISTRICT_PLACEHOLDERS = PLACEHOLDERS;
-export const DISTRICTS = RAW_DISTRICTS.map(withDefaults);
+const aliases = {
+  Thoothukudi: ['Tuticorin'], Puducherry: ['Pondicherry'], Viluppuram: ['Villupuram'],
+  Tiruvallur: ['Thiruvallur'], Tiruppur: ['Tirupur'], 'The Nilgiris': ['Nilagiris', 'Nilgiris'],
+  Kancheepuram: ['Kanchipuram'], Tirupattur: ['Tirupathur'], Kanniyakumari: ['Kanyakumari'],
+  Thiruvarur: ['Tiruvarur'], Tiruchirappalli: ['Trichy']
+};
+const namesFor = name => [name, ...(aliases[name] || [])].map(districtSlug);
+export const matchesDistrict = (name, query) => namesFor(name).some(s => s.includes(districtSlug(query)));
 
-const zones = new Map();
-DISTRICTS.forEach(district => {
-  if (!zones.has(district.zone)) zones.set(district.zone, []);
-  zones.get(district.zone).push(district.name);
-});
-
-export const ZONES = Array.from(zones, ([name, districts]) => ({ name, districts }));
+export function profileDistrict(profile) {
+  return getDistrictBySlug(byId.get(Number(profile.district_id))) ||
+    getDistrictBySlug(profile.district_name) || getDistrictBySlug(profile.volunteering_district) ||
+    getDistrictBySlug(profile.district);
+}
 
 export function districtSlug(name) {
   return String(name)
@@ -81,9 +51,10 @@ export function districtSlug(name) {
     .replace(/^-|-$/g, '');
 }
 
+const districtIndex = new Map(DISTRICTS.flatMap(d => namesFor(d.name).map(key => [key, d])));
+
 export function getDistrictBySlug(slug) {
-  const normalizedSlug = String(slug || '').toLowerCase();
-  return DISTRICTS.find(district => districtSlug(district.name) === normalizedSlug) || null;
+  return slug ? districtIndex.get(districtSlug(slug)) || null : null;
 }
 
 export function getDistrictPlaceholderFields(district) {

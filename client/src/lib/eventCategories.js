@@ -3,16 +3,9 @@
  * Single source of truth across Events.jsx, EventManager.jsx, and Dashboard.jsx
  */
 
-export const TN_DISTRICTS = [
-  'All Districts',
-  'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore', 'Dharmapuri',
-  'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram', 'Kanyakumari', 'Karur',
-  'Krishnagiri', 'Madurai', 'Mayiladuthurai', 'Nagapattinam', 'Namakkal', 'Nilgiris',
-  'Perambalur', 'Pudukkottai', 'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga',
-  'Tenkasi', 'Thanjavur', 'Theni', 'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli',
-  'Tirupathur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur', 'Vellore',
-  'Viluppuram', 'Virudhunagar'
-];
+import registration from '../data/registrationOptions.json';
+
+export const TN_DISTRICTS = ['All Districts', ...registration.districts.map(d => d.name).sort()];
 
 export const EVENT_CATEGORIES = [
   'All Categories',

@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { ENABLE_TNV_365_BANNER } from '../lib/membershipConfig.js';
 
-const FREE_BULLETS = [
+export const FREE_BULLETS = [
   'Participate in social initiatives',
   'Volunteer in district-level activities',
   'Access general volunteering opportunities'
 ];
 
-const SUPPORTING_BULLETS = [
+export const SUPPORTING_BULLETS = [
   'Exclusive Supporting Member ID',
   'Annual Membership Certificate',
   "A tree will be planted in your name (or a loved one's name)",
@@ -160,7 +160,7 @@ export default function JoinChoiceSection({ showBanner = ENABLE_TNV_365_BANNER, 
         {showSecondaryLinks && (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-neutral-600">
             <Link to="/register?type=institution" className="font-semibold text-brand-green-dark hover:underline">
-              Collaborate as Institution / NGO &rarr;
+              Portfolio &rarr;
             </Link>
             <Link to="/register?type=club" className="font-semibold text-brand-green-dark hover:underline">
               Join via TNV Club &rarr;

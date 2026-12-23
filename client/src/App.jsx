@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import AppShell from './components/AppShell.jsx';
 import Landing from './pages/Landing.jsx';
 
@@ -50,7 +50,9 @@ export default function App() {
         <Route path="/join" element={<Join />} />
         <Route path="/join-volunteer" element={<JoinVolunteer />} />
         <Route path="/supporting-member" element={<SupportingMember />} />
-        <Route path="/collaborate-institution" element={<CollaborateInstitution />} />
+        <Route path="/portfolio" element={<CollaborateInstitution />} />
+        <Route path="/collab/*" element={<Navigate replace to="/portfolio" />} />
+        <Route path="/collaborate-institution" element={<Navigate replace to="/portfolio" />} />
         <Route path="/register" element={<Register />} />
         <Route path="/register/payment" element={<Payment />} />
         <Route path="/login" element={<Login />} />
@@ -71,7 +73,9 @@ export default function App() {
       </Route>
 
       {/* Autonomous Full-Screen Portals (Self-contained sidebars, top headers & workbenches) */}
-      <Route path="/dashboard" element={<Dashboard />} />
+      {['/dashboard', '/id-card', '/certificates', '/appointment-letter', '/social-media', '/social-media/whatsapp'].map(path => (
+        <Route key={path} path={path} element={<Dashboard />} />
+      ))}
       <Route path="/ngo" element={<NgoPortal />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/queue" element={<Admin />} />

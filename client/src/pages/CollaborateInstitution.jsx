@@ -219,7 +219,7 @@ export default function CollaborateInstitution() {
         </div>
       </section>
 
-      {/* Collaboration Process */}
+      {/* Portfolio Process */}
       <section className="bg-brand-green-tint/30 py-12 sm:py-16">
         <div className="container-page">
           <h2 className="font-display text-2xl font-bold text-brand-green-dark sm:text-3xl">
@@ -253,11 +253,11 @@ export default function CollaborateInstitution() {
         </div>
       </section>
 
-      {/* Existing Collaborations */}
+      {/* Existing Portfolio */}
       <section className="py-12 sm:py-16">
         <div className="container-page">
           <h2 className="font-display text-2xl font-bold text-brand-green-dark sm:text-3xl">
-            Our Collaboration Highlights
+            Our Portfolio Highlights
           </h2>
 
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-neutral-muted sm:text-base">

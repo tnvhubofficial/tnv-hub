@@ -168,7 +168,7 @@ export default function InstitutionPortfolio() {
 
           {Array.isArray(org.interests) && org.interests.length > 0 && (
             <div className="mt-6 border-t border-brand-green/10 pt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Areas of Collaboration</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Areas of Portfolio</h2>
               <div className="mt-2 flex flex-wrap gap-2">
                 {org.interests.map(tag => (
                   <span key={tag} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-green-dark ring-1 ring-brand-green/25">
@@ -181,7 +181,7 @@ export default function InstitutionPortfolio() {
 
           {org.proposal && (
             <div className="mt-5 rounded-xl border border-neutral-200 bg-white/90 p-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Collaboration &amp; Mission</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Portfolio &amp; Mission</h2>
               <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-neutral-ink">{org.proposal}</p>
             </div>
           )}

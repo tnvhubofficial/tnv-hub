@@ -1,5 +1,6 @@
 // Simple brand glyphs drawn at 24x24, filled with currentColor
 const PATHS = {
+  website: 'M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zM3 11a9 9 0 0 1 5.5-7.3A20 20 0 0 0 7 11zm6 0c0-4 2-8 3-8s3 4 3 8zm8 0a20 20 0 0 0-1.5-7.3A9 9 0 0 1 21 11zm4 2a9 9 0 0 1-5.5 7.3A20 20 0 0 0 17 13zm-6 0c0 4-2 8-3 8s-3-4-3-8zm-8 0a20 20 0 0 0 1.5 7.3A9 9 0 0 1 3 13z',
   facebook:
     'M14 8.5V6.8c0-.8.2-1.3 1.4-1.3H17V2.6c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2H8.2v3.2h2.6V21H14v-9.3h2.6l.4-3.2H14z',
   instagram:

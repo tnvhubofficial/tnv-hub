@@ -1,12 +1,9 @@
+import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
 import { lazy, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   getQueue,
   getQuestions,
-  saveQuestion,
-  setActiveQuestions,
-  toggleQuestionActive,
-  deleteQuestion,
   revealAadhaar,
   logCall,
   getCallLogs,
@@ -23,7 +20,7 @@ import { api } from '../lib/api.js';
 import { getToken } from '../lib/session.js';
 import { getCurrentUser, logout } from '../lib/authService.js';
 import REGISTRATION from '../data/registrationOptions.json';
-import { CHENNAI_ZONES, zoneLabel } from '../data/chennaiZones.js';
+import { ZONES, profileDistrict } from '../data/districts.js';
 import { formatPhoneDisplay } from '../lib/phone.js';
 import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 import { sanitizeMultiLine } from '../lib/collabValidation.js';
@@ -57,16 +54,8 @@ const AdminSupportDesk = lazy(() => import('../components/admin/AdminSupportDesk
 const Register = lazy(() => import('./Register.jsx'));
 
 
-// 38 Districts of Tamil Nadu for filter
-const TN_DISTRICTS = [
-  'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore', 'Dharmapuri',
-  'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram', 'Kanyakumari', 'Karur',
-  'Krishnagiri', 'Madurai', 'Mayiladuthurai', 'Nagapattinam', 'Namakkal', 'Nilgiris',
-  'Perambalur', 'Pudukkottai', 'Ramanathapuram', 'Ranipet', 'Salem', 'Sivaganga',
-  'Tenkasi', 'Thanjavur', 'Theni', 'Thoothukudi', 'Tiruchirappalli', 'Tirunelveli',
-  'Tirupathur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai', 'Tiruvarur', 'Vellore',
-  'Viluppuram', 'Virudhunagar'
-];
+const TN_DISTRICTS = REGISTRATION.districts.map(d => d.name).sort();
+
 
 const WINGS = [
   'Youth Wing',
@@ -157,9 +146,9 @@ const NAV_LABELS = {
   calls: 'Call Log Operations',
   payments: 'Payment Tracking',
   programmes: '₹365 Members: Food & Tree Planting',
-  'collab-pending': 'Collaboration Partners: Pending',
-  'collab-approved': 'Collaboration Partners: Approved',
-  'collab-rejected': 'Collaboration Partners: Rejected',
+  'collab-pending': 'Portfolio: Pending',
+  'collab-approved': 'Portfolio: Approved',
+  'collab-rejected': 'Portfolio: Rejected',
   'collab-requests': 'Partner Requests to TNV',
   'collab-activities': 'Partner Tasks & Events Review',
   birthdays: 'Birthday Wishes',
@@ -417,7 +406,6 @@ export default function Admin() {
   const [collab, setCollab] = useState({ status: 'loading', items: [] }); // status: 'loading' | 'ok' | 'unavailable'
   const [collabRemarks, setCollabRemarks] = useState({});
   const [collabBusy, setCollabBusy] = useState(null);
-  const [questionSet, setQuestionSet] = useState('volunteer'); // 'volunteer' | 'collaboration'
   const [openMenus, setOpenMenus] = useState({ members: true });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -431,6 +419,10 @@ export default function Admin() {
 
   // Main Data States
   const [applicants, setApplicants] = useState([]);
+  const [roles,setRoles] = useState([]);
+  const [tieBreaker,setTieBreaker] = useState(false);
+  const scoreRequest = useRef(0);
+  const [scoreLoading,setScoreLoading] = useState(false);
   const [questions, setQuestions] = useState([]);
   const [activeQuestionIds, setActiveQuestionIds] = useState(new Set());
   const [allRecentCallLogs, setAllRecentCallLogs] = useState([]);
@@ -538,7 +530,7 @@ export default function Admin() {
   const [callErrorMessage, setCallErrorMessage] = useState('');
 
   // ----------------------------------------------------
-  // DOSSIER & 10-QUESTION INTERVIEW SCORING MODAL
+  // DOSSIER & 16-QUESTION INTERVIEW SCORING MODAL
   // ----------------------------------------------------
   const [selectedApplicant, setSelectedApplicant] = useState(null);
   const [modalTab, setModalTab] = useState('dossier'); // 'dossier' | 'evaluation' | 'aadhaar' | 'appointment'
@@ -562,19 +554,6 @@ export default function Admin() {
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState('');
   const [approvalSuccess, setApprovalSuccess] = useState('');
-
-  // ----------------------------------------------------
-  // QUESTION MANAGEMENT
-  // ----------------------------------------------------
-  const [showAddQuestionModal, setShowAddQuestionModal] = useState(false);
-  const [newQuestionEn, setNewQuestionEn] = useState('');
-  const [newQuestionTa, setNewQuestionTa] = useState('');
-  const [newQuestionHint, setNewQuestionHint] = useState('');
-  const [questionModalError, setQuestionModalError] = useState('');
-  const [questionEnError, setQuestionEnError] = useState('');
-  const [savingQuestionSet, setSavingQuestionSet] = useState(false);
-  const [questionSetFeedback, setQuestionSetFeedback] = useState('');
-  const [questionFilterTab, setQuestionFilterTab] = useState('all'); // 'all' | 'active' | 'inactive'
 
   useEffect(() => {
     const user = getCurrentUser();
@@ -627,6 +606,7 @@ export default function Admin() {
     setLoading(true);
     loadCollab();
     loadMyAccess();
+    directory('roles').then(data=>setRoles(data.roles)).catch(err=>setApprovalError(err.message));
     loadPendingDonations();
     try {
       const [qRes, questRes] = await Promise.all([
@@ -703,6 +683,7 @@ export default function Admin() {
   // ----------------------------------------------------
   const handleOpenCallModal = async (applicant) => {
     setCallModalApplicant(applicant);
+    setCallFollowUp('');
     setCallStatus(['Attending', 'Not Attending', 'No Answer'].includes(applicant.call_status) ? applicant.call_status : 'Attending');
     setNoAnswerReason('Busy');
     setCallNotes('');
@@ -810,11 +791,16 @@ export default function Admin() {
   // ----------------------------------------------------
   // DOSSIER & INTERVIEW SCORING HANDLERS
   // ----------------------------------------------------
-  const handleOpenEvaluation = async (applicant) => {
+  const handleOpenEvaluation = async (applicant,tab='dossier') => {
+    const request = ++scoreRequest.current;
+    setScoreLoading(true);
+    setApplicantScores({});
+    setApplicantNotes({});
+    setTieBreaker(false);
     setSelectedApplicant(applicant);
-    setModalTab('dossier');
+    setModalTab(tab);
     setAssignedWing(getShortWing(applicant?.wing_to_join || applicant?.wing_name));
-    setAssignedRole(applicant?.preferred_designation || 'District Coordinator');
+    setAssignedRole(applicant.appointment_title || recommend(roles,applicant.total_score || 0));
     setRevealedAadhaar('');
     setMasterPasskey('');
     setAadhaarError('');
@@ -826,12 +812,14 @@ export default function Admin() {
     // Load existing scores
     try {
       const sRes = await getScores(applicant.id);
+      if (request !== scoreRequest.current) return;
       if (sRes.ok && sRes.data) {
         const loaded = {};
         const loadedNotes = {};
         const scoreArr = sRes.data.scores || [];
+        setTieBreaker(scoreArr.some(s=>s.tie_breaker));
         scoreArr.forEach(s => {
-          loaded[s.question_id] = s.score;
+          loaded[s.question_id] = Number(s.score);
           if (s.note) loadedNotes[s.question_id] = s.note;
         });
         setApplicantScores(loaded);
@@ -843,8 +831,19 @@ export default function Admin() {
     } catch (_err) {
       setApplicantScores({});
       setApplicantNotes({});
-    }
+    } finally { if(request === scoreRequest.current) setScoreLoading(false); }
   };
+
+  const openedMember = useRef(null);
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get('member');
+    if (!id || loading || !roles.length || openedMember.current === id) return;
+    const member = applicants.find(a => a.id === id);
+    if (member) {
+      openedMember.current = id;
+      handleOpenEvaluation(member);
+    }
+  }, [location.search, loading, roles, applicants]);
 
   const handleCloseEvaluation = () => {
     setSelectedApplicant(null);
@@ -919,16 +918,8 @@ export default function Admin() {
     return qList.filter(q => q && (activeQuestionIds.has(q.id) || q.active || q.is_active));
   }, [questions, activeQuestionIds]);
 
-  const currentTotalScore = useMemo(() => {
-    return Object.values(applicantScores).reduce((sum, val) => sum + (Number(val) || 0), 0);
-  }, [applicantScores]);
-
-  const getRecommendedRole = (score) => {
-    if (score >= 8.5) return 'State Executive / District Coordinator';
-    if (score >= 6.5) return 'Wing Secretary / Taluk Lead';
-    if (score >= 4.5) return 'Active Field Volunteer';
-    return 'General Volunteer / Supporter';
-  };
+  const currentTotalScore = activeQuestionsList.reduce((n,q)=>n+Number(applicantScores[q.id]||0),0)+(tieBreaker?0.5:0);
+  const getRecommendedRole = score => recommend(roles,score);
 
   const handleScoreChange = (qId, val) => {
     setApplicantScores(prev => ({
@@ -945,18 +936,19 @@ export default function Admin() {
     try {
       const res = await saveScores({
         profile_id: selectedApplicant.id,
-        scores: applicantScores,
+        scores: applicantScores, tie_breaker:tieBreaker,
         notes: applicantNotes,
         total_score: currentTotalScore,
         suggested_role: getRecommendedRole(currentTotalScore)
       });
 
       if (res.ok) {
+        setAssignedRole(getRecommendedRole(currentTotalScore));
         setScoreFeedback(`Saved! Total Score: ${currentTotalScore.toFixed(1)} / ${activeQuestionsList.length} — Recommended: ${getRecommendedRole(currentTotalScore)}`);
         // Update local applicant
         setApplicants(prev => (Array.isArray(prev) ? prev : []).map(a => {
           if (a.id === selectedApplicant.id) {
-            return { ...a, total_score: currentTotalScore, interview_scored: true };
+            return { ...a, total_score: currentTotalScore, scored_count:Object.keys(applicantScores).length, interview_scored: Object.keys(applicantScores).length===16 };
           }
           return a;
         }));
@@ -1021,14 +1013,14 @@ export default function Admin() {
           approved_at: res.data?.approved_at || new Date().toISOString()
         };
         setApprovalSuccess(`${approvalLine(approval)}. Member ID ${tnvId}.`);
-        setSelectedApplicant(sel => (sel ? { ...sel, ...approval, role: assignedRole, tnv_id: tnvId } : sel));
+        setSelectedApplicant(sel => (sel ? { ...sel, ...approval, appointment_title: assignedRole, tnv_id: tnvId } : sel));
         // Update applicant in local state
         setApplicants(prev => (Array.isArray(prev) ? prev : []).map(a => {
           if (a.id === selectedApplicant.id) {
             return {
               ...a,
               ...approval,
-              role: assignedRole,
+              appointment_title: assignedRole,
               tnv_id: tnvId
             };
           }
@@ -1036,150 +1028,12 @@ export default function Admin() {
         }));
         loadPortalData();
       } else {
-        setApprovalError(res.data?.error || 'Approval failed. Verify all 10 questions are scored.');
+        setApprovalError(res.data?.error || 'Approval failed. Verify all 16 questions are scored.');
       }
     } catch (err) {
       setApprovalError(err.message || 'Approval request failed.');
     } finally {
       setApproving(false);
-    }
-  };
-
-  // ----------------------------------------------------
-  // QUESTION BANK MANAGEMENT HANDLERS
-  // ----------------------------------------------------
-  const handleToggleQuestionActive = (qId) => {
-    setActiveQuestionIds(prev => {
-      const next = new Set(prev);
-      if (next.has(qId)) {
-        next.delete(qId);
-      } else {
-        next.add(qId);
-      }
-      return next;
-    });
-  };
-
-  const handleDeactivateQuestion = (qId) => {
-    setActiveQuestionIds(prev => {
-      const next = new Set(prev);
-      next.delete(qId);
-      return next;
-    });
-  };
-
-  const handleActivateQuestion = (qId) => {
-    setActiveQuestionIds(prev => {
-      const next = new Set(prev);
-      next.add(qId);
-      return next;
-    });
-  };
-
-  const handleSelectTop10 = () => {
-    const top10 = questions.slice(0, 10).map(q => q.id);
-    setActiveQuestionIds(new Set(top10));
-    setQuestionSetFeedback('Selected top 10 questions. Click "Save Active Questions" to apply.');
-  };
-
-  const handleClearAllActive = () => {
-    setActiveQuestionIds(new Set());
-    setQuestionSetFeedback('All questions unchosen/deactivated. Select your desired questions and click Save.');
-  };
-
-  const handleDeleteQuestion = async (qId) => {
-    if (!window.confirm('Are you sure you want to permanently delete this question from the Question Bank?')) return;
-    try {
-      const res = await deleteQuestion(qId);
-      if (res && (res.ok || res.data?.success)) {
-        setActiveQuestionIds(prev => {
-          const next = new Set(prev);
-          next.delete(qId);
-          return next;
-        });
-        setQuestions(prev => prev.filter(q => q.id !== qId));
-        setQuestionSetFeedback('Question successfully deleted from the Question Bank.');
-      } else {
-        alert(res?.data?.error || 'Failed to delete question');
-      }
-    } catch (err) {
-      alert('Error deleting question: ' + err.message);
-    }
-  };
-
-  const handleSaveActiveQuestions = async () => {
-    if (activeQuestionIds.size === 0) {
-      setQuestionSetFeedback('Please select at least 1 question for the active screening rubric.');
-      return;
-    }
-    setSavingQuestionSet(true);
-    setQuestionSetFeedback('');
-    try {
-      const activeIdsList = Array.from(activeQuestionIds).map(Number);
-      const res = await setActiveQuestions(activeIdsList);
-      if (res && (res.ok || res.data?.success)) {
-        setQuestionSetFeedback(`âœ“ Success! ${activeIdsList.length} questions are now active and synchronized across all interviewer scorecards.`);
-        // Reload questions to ensure backend and local states are 100% in sync
-        const questRes = await getQuestions(false);
-        if (questRes.ok && questRes.data) {
-          const qs = questRes.data.questions || questRes.data || [];
-          setQuestions(qs);
-          const activeIds = new Set(qs.filter(q => q.active).map(q => q.id));
-          setActiveQuestionIds(activeIds);
-        }
-      } else {
-        setQuestionSetFeedback(res?.data?.error || 'Failed to save active questions.');
-      }
-    } catch (err) {
-      setQuestionSetFeedback('Error updating question set: ' + err.message);
-    } finally {
-      setSavingQuestionSet(false);
-    }
-  };
-
-  const handleCreateNewQuestion = async (e) => {
-    e.preventDefault();
-    const cleanEn = sanitizeMultiLine(newQuestionEn);
-    const cleanTa = sanitizeMultiLine(newQuestionTa);
-    const cleanHint = sanitizeMultiLine(newQuestionHint);
-    if (!cleanEn || cleanEn.length < 5 || cleanEn.length > 500) {
-      const msg = 'English question text must be between 5 and 500 characters.';
-      setQuestionEnError(msg);
-      setQuestionModalError(msg);
-      document.getElementById('add-question-en')?.focus();
-      return;
-    }
-    if (cleanTa.length > 500 || cleanHint.length > 400) {
-      setQuestionModalError('Tamil question (max 500 chars) or hint (max 400 chars) exceeds maximum length.');
-      return;
-    }
-    setQuestionModalError('');
-    setQuestionEnError('');
-
-    try {
-      const res = await saveQuestion({
-        question_en: cleanEn,
-        question_ta: cleanTa,
-        hint: cleanHint
-      });
-
-      if (res.ok) {
-        setShowAddQuestionModal(false);
-        setNewQuestionEn('');
-        setNewQuestionTa('');
-        setNewQuestionHint('');
-        setQuestionSetFeedback('New question successfully added to the Question Bank.');
-        // Reload questions
-        const questRes = await getQuestions(false);
-        if (questRes.ok && questRes.data) {
-          const qs = questRes.data.questions || questRes.data || [];
-          setQuestions(qs);
-        }
-      } else {
-        setQuestionModalError(res.data?.error || 'Failed to add question');
-      }
-    } catch (err) {
-      setQuestionModalError('Network error adding question');
     }
   };
 
@@ -1196,7 +1050,7 @@ export default function Admin() {
     const approvedCount = list.filter(a => a && a.status === 'approved').length;
     const totalCalls = list.reduce((acc, a) => acc + (a?.total_call_attempts || (a?.call_status && a?.call_status !== 'Not Called' && a?.call_status !== 'not_called' ? 1 : 0)), 0);
     const totalMembershipFees = paidApplicants * MEMBERSHIP_FEE;
-    const scoredCount = list.filter(a => a && (a.interview_scored || (a.total_score !== undefined && a.total_score !== null))).length;
+    const scoredCount = list.filter(a => a && (Number(a.scored_count) === 16)).length;
     const attendedCount = list.filter(a => a && (a.call_status === 'Attending' || a.call_status === 'attended')).length;
     const postponedCount = list.filter(a => a && (a.call_status === 'Postponed' || a.call_status === 'postponed' || a.call_status === 'scheduled')).length;
     const noAnswerCount = list.filter(a => a && (a.call_status === 'No Answer' || a.call_status === 'no_answer')).length;
@@ -1379,17 +1233,9 @@ export default function Admin() {
   const districtCoverage = useMemo(() => {
     const list = Array.isArray(applicants) ? applicants : [];
 
-    const districtCounts = TN_DISTRICTS.map(district => {
-      const name = typeof district === 'string'
-        ? district
-        : district.name;
-
-      const count = list.filter(applicant =>
-        applicant &&
-        (applicant.district_name || '').trim().toLowerCase() ===
-        name.trim().toLowerCase()
-      ).length;
-
+    const districtNames = list.map(applicant => applicant && profileDistrict(applicant)?.name);
+    const districtCounts = TN_DISTRICTS.map(name => {
+      const count = districtNames.filter(d => d === name).length;
       return { name, count };
     });
 
@@ -1453,8 +1299,6 @@ export default function Admin() {
         : Math.max(0, stages[index - 1].count - stage.count)
     }));
   }, [applicants, metrics]);
-
-
 
   // Quick Stats: today, this month, and previous month
   const quickStats = useMemo(() => {
@@ -1745,7 +1589,7 @@ export default function Admin() {
     }
   };
 
-  // The organisation whose members are shown under Collaboration Partners
+  // The organisation whose members are shown under Portfolio
   const [ngoView, setNgoView] = useState(null); // { id, name }
 
   const openNav = (nav) => {
@@ -1815,8 +1659,7 @@ export default function Admin() {
       return {
         name,
         count: list.filter(app =>
-          (app.district_name || '').trim().toLowerCase() ===
-          name.trim().toLowerCase() &&
+          profileDistrict(app)?.name === name &&
           (app.status || app.application_status || '').toLowerCase() ===
           'approved'
         ).length
@@ -1916,7 +1759,7 @@ export default function Admin() {
         if (!fields.some(v => String(v || '').toLowerCase().includes(q))) return false;
       }
       // District filter
-      if (filterDistrict && app.district_name !== filterDistrict) {
+      if (filterDistrict && profileDistrict(app)?.name !== filterDistrict) {
         return false;
       }
       if (filterConstituency && app.assembly_constituency !== filterConstituency) return false;
@@ -1942,7 +1785,7 @@ export default function Admin() {
       if (filterAffiliation && (app.affiliation || app.category) !== filterAffiliation) return false;
       if (filterNgo === '__none' && app.ngo_id) return false;
       if (filterNgo && filterNgo !== '__none' && app.ngo_id !== filterNgo) return false;
-      if (filterZone && String(app.zone || '') !== filterZone) return false;
+      if (filterZone && profileDistrict(app)?.zone !== filterZone) return false;
       if (filterProgramme === 'none' && app.programme) return false;
       if (filterProgramme && filterProgramme !== 'none' && app.programme !== filterProgramme) return false;
       if (!matchesRegistrationWay(app, filterRegistrationType)) return false;
@@ -2091,7 +1934,7 @@ export default function Admin() {
           items: [...memberNav, { id: 'add-member', label: 'Add Member' }]
         },
         {
-          id: 'collab', module: 'collab', label: 'Collaboration Partners', icon: 'briefcase',
+          id: 'collab', module: 'collab', label: 'Portfolio', icon: 'briefcase',
           badge: collabCount('pending') || null,
           items: [
             { id: 'collab-pending', label: 'Pending', count: collabCount('pending') },
@@ -2133,7 +1976,7 @@ export default function Admin() {
           ]
         },
         { ...soonMenu('donations', [['all', 'All Donations'], ['paid', 'Paid / Success']]), module: 'donations' },
-        soonMenu('designations', [['all', 'All Designations'], ['active', 'Active'], ['inactive', 'Inactive']])
+        { id: 'designations', label:'Designations', icon:'designation', module:'members', nav:'members-all' }
       ]
     },
     {
@@ -2162,7 +2005,7 @@ export default function Admin() {
     },
     {
       title: 'Interview & Governance',
-      menus: [{ id: 'questions', module: 'questions', label: `Question Bank (${questions.length} Qs)`, icon: 'question', nav: 'questions', badge: `${activeQuestionIds.size} / 10` }]
+      menus: [{ id: 'questions', module: 'questions', label: `Question Bank (${questions.length} Qs)`, icon: 'question', nav: 'questions', badge: `${activeQuestionIds.size} / 16` }]
     },
     {
       title: 'System',
@@ -3232,7 +3075,7 @@ export default function Admin() {
                     Members by district
                   </h2>
                   <p className="mt-0.5 text-sm text-neutral-muted">
-                    Approved members in each of the 38 districts.
+                    Approved members in each of the 40 districts and regions.
                     {' '}
                     {(n => (n ? `${n} district${n === 1 ? ' has' : 's have'} none yet.` : 'Every district has members.'))(districtCounts.filter(d => d.count === 0).length)}
                   </p>
@@ -3306,281 +3149,14 @@ export default function Admin() {
           {/* 4. MAIN OPERATIONAL WORKBENCH                        */}
           {/* ==================================================== */}
           {activeNav === 'questions' ? (
-            /* Dedicated Question Bank Workbench */
-            <div className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-5 sm:p-6 space-y-6">
-              {/* Separate question sets: volunteer interviews and collaboration evaluations */}
-              <div className="flex w-fit max-w-full rounded-xl bg-neutral-100 p-1 text-xs font-bold">
-                {[
-                  { id: 'volunteer', label: 'Volunteer interview' },
-                  { id: 'collaboration', label: 'Collaboration evaluation' }
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setQuestionSet(tab.id)}
-                    className={`min-h-9 px-3 rounded-lg transition-colors ${questionSet === tab.id ? 'bg-white text-brand-green-dark shadow-sm' : 'text-neutral-600 hover:text-neutral-900'}`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+            <section className="space-y-3 bg-white rounded-xl p-5">
+              <h2 className="font-bold">Standard interview · 16 questions</h2>
+              {questions.filter(q=>q.active).map((q,i)=><details key={q.id} className="border-b py-2 text-sm">
+                <summary>{i+1}. {q.question_en}</summary><p lang="ta">{q.question_ta}</p>
+                <p className="whitespace-pre-line">{q.hint?.replace(/\\n/g,'\n')}</p>
+              </details>)}
+            </section>
 
-              {questionSet === 'collaboration' && (
-                <div className="rounded-xl border border-brand-yellow/50 bg-brand-yellow-tint/50 p-5 text-sm text-neutral-800">
-                  <p className="font-bold">Collaboration evaluation questions</p>
-                  <p className="mt-1 text-xs">
-                    This set is kept separate from the volunteer interview questions. Adding questions here needs the server to store which set each question belongs to, which isn't set up yet.
-                    Until then, questions you add go to the volunteer interview set.
-                  </p>
-                </div>
-              )}
-
-              <div className={questionSet === 'collaboration' ? 'hidden' : 'space-y-6'}>
-                {/* Question Bank Header */}
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-neutral-200/80">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-brand-green animate-pulse" />
-                      <span className="text-[0.6875rem] font-bold text-brand-green uppercase tracking-wider font-display">
-                        Interview Rubric Governance
-                      </span>
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-black text-brand-green-dark font-display mt-1">
-                      Interview Question Bank ({questions.length} Questions)
-                    </h2>
-                    <p className="text-xs text-neutral-muted mt-0.5">
-                      Official bilingual screening rubric. Choose or unchoose questions to activate or deactivate them. Exactly 10 questions are used for candidate interview scoring.
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {/* Live Counter Pill */}
-                    <div
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-2 border transition-all ${activeQuestionIds.size === 10
-                        ? 'bg-emerald-50 text-emerald-900 border-emerald-300 shadow-xs'
-                        : 'bg-amber-50 text-amber-900 border-amber-300'
-                        }`}
-                    >
-                      <span className="font-mono text-sm">{activeQuestionIds.size} / 10 Active</span>
-                      <span>
-                        {activeQuestionIds.size === 10
-                          ? 'âœ“ Standard Rubric (Ready to Save)'
-                          : `(${activeQuestionIds.size < 10 ? `Select ${10 - activeQuestionIds.size} more` : `Unchoose ${activeQuestionIds.size - 10} questions`})`}
-                      </span>
-                    </div>
-
-                    {/* Add New Question Button */}
-                    <button
-                      type="button"
-                      onClick={() => setShowAddQuestionModal(true)}
-                      className="px-4 py-2 rounded-xl bg-white border border-brand-green text-brand-green hover:bg-brand-green-tint font-bold text-xs transition-colors shadow-sm flex items-center gap-1.5"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                      </svg>
-                      <span>Add Question</span>
-                    </button>
-
-                    {/* Save Active Set Button */}
-                    <button
-                      type="button"
-                      onClick={handleSaveActiveQuestions}
-                      disabled={savingQuestionSet || activeQuestionIds.size === 0}
-                      className="px-4 py-2 rounded-xl bg-brand-yellow hover:bg-yellow-400 text-neutral-900 font-extrabold text-xs shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {savingQuestionSet ? (
-                        <span>Saving Active Set...</span>
-                      ) : (
-                        <>
-                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                          </svg>
-                          <span>Save Active ({activeQuestionIds.size}) Questions</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Feedback Alert */}
-                {questionSetFeedback && (
-                  <div
-                    className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between ${questionSetFeedback.includes('âœ“') || questionSetFeedback.includes('successfully') || questionSetFeedback.includes('updated')
-                      ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                      : 'bg-amber-50 text-amber-900 border-amber-200'
-                      }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <svg className="w-4 h-4 shrink-0 text-brand-green" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                      </svg>
-                      <span>{questionSetFeedback}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setQuestionSetFeedback('')}
-                      className="text-neutral-500 hover:text-neutral-900 font-bold ml-3"
-                    >
-                      âœ•
-                    </button>
-                  </div>
-                )}
-
-                {/* Filter Tabs & Quick Actions Bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-neutral-50/80 rounded-xl border border-neutral-200/80">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setQuestionFilterTab('all')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${questionFilterTab === 'all'
-                        ? 'bg-brand-green text-white shadow-2xs'
-                        : 'text-neutral-600 hover:bg-neutral-200/60'
-                        }`}
-                    >
-                      All Questions ({questions.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuestionFilterTab('active')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 ${questionFilterTab === 'active'
-                        ? 'bg-brand-green text-white shadow-2xs'
-                        : 'text-neutral-600 hover:bg-neutral-200/60'
-                        }`}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                      <span>Active ({activeQuestionIds.size})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuestionFilterTab('inactive')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 ${questionFilterTab === 'inactive'
-                        ? 'bg-brand-green text-white shadow-2xs'
-                        : 'text-neutral-600 hover:bg-neutral-200/60'
-                        }`}
-                    >
-                      <span className="w-2 h-2 rounded-full bg-neutral-400" />
-                      <span>Deactivated ({Math.max(0, questions.length - activeQuestionIds.size)})</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleSelectTop10}
-                      className="px-2.5 py-1 rounded-lg text-xs font-bold text-brand-green bg-white border border-brand-green/30 hover:bg-brand-green-tint transition-colors"
-                    >
-                      Select Top 10
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleClearAllActive}
-                      className="px-2.5 py-1 rounded-lg text-xs font-bold text-neutral-600 bg-white border border-neutral-300 hover:bg-neutral-100 transition-colors"
-                    >
-                      Deactivate All
-                    </button>
-                  </div>
-                </div>
-
-                {/* Question Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {questions
-                    .filter(q => {
-                      if (questionFilterTab === 'active') return activeQuestionIds.has(q.id);
-                      if (questionFilterTab === 'inactive') return !activeQuestionIds.has(q.id);
-                      return true;
-                    })
-                    .map((q, idx) => {
-                      const isActive = activeQuestionIds.has(q.id);
-                      return (
-                        <div
-                          key={q.id || idx}
-                          className={`p-5 rounded-2xl border transition-all flex flex-col justify-between ${isActive
-                            ? 'bg-white border-brand-green shadow-sm ring-2 ring-brand-green/20'
-                            : 'bg-neutral-50/70 border-neutral-200/80 hover:border-neutral-300'
-                            }`}
-                        >
-                          <div>
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-extrabold px-2.5 py-1 rounded-md bg-neutral-100 text-neutral-800">
-                                  Q{q.position || idx + 1}
-                                </span>
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-full text-[0.6875rem] font-extrabold flex items-center gap-1.5 border ${isActive
-                                    ? 'bg-brand-green-tint text-brand-green-dark border-brand-green/30'
-                                    : 'bg-neutral-200/80 text-neutral-600 border-neutral-300'
-                                    }`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-brand-green animate-pulse' : 'bg-neutral-400'}`} />
-                                  <span>{isActive ? 'Active Rubric' : 'Deactivated'}</span>
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-1.5">
-                                {/* Direct Activate / Deactivate Toggle Button */}
-                                {isActive ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeactivateQuestion(q.id)}
-                                    className="px-3 py-1 rounded-lg text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition-colors flex items-center gap-1"
-                                    title="Deactivate this question"
-                                  >
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                    </svg>
-                                    <span>Deactivate</span>
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleActivateQuestion(q.id)}
-                                    className="px-3 py-1 rounded-lg text-xs font-bold text-white bg-brand-green hover:bg-brand-green-dark shadow-2xs transition-colors flex items-center gap-1"
-                                    title="Activate this question"
-                                  >
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                    </svg>
-                                    <span>Activate</span>
-                                  </button>
-                                )}
-
-                                {/* Delete Question Button */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteQuestion(q.id)}
-                                  className="p-1 text-neutral-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                                  title="Delete from Question Bank"
-                                  aria-label={`Delete question ${q.id}`}
-                                >
-                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                  </svg>
-                                </button>
-                              </div>
-                            </div>
-
-                            <div className="space-y-2">
-                              <div className="font-bold text-neutral-900 text-sm leading-snug">
-                                {q.question_en}
-                              </div>
-                              <div className="font-display font-semibold text-brand-green-dark text-sm leading-relaxed">
-                                {q.question_ta}
-                              </div>
-                            </div>
-                          </div>
-
-                          {q.hint && (
-                            <div className="mt-3.5 bg-brand-green-tint/40 border border-brand-green-tint rounded-xl p-2.5 text-xs text-neutral-700">
-                              <span className="font-bold text-brand-green-dark">Evaluator Hint: </span>
-                              <span className="italic">{q.hint}</span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            </div>
           ) : (activeNav === 'crowdfunding' || activeNav.startsWith('crowdfunding') || soonKey === 'crowdfunding') ? (
             <AdminCrowdfunding />
           ) : (activeNav === 'beneficiaries' || activeNav.startsWith('beneficiaries') || soonKey === 'beneficiaries') ? (
@@ -3663,11 +3239,12 @@ export default function Admin() {
                 </p>
               </div>
 
+              {isMasterAdmin && <a className="text-brand-green font-bold text-sm" href="/register?type=institution&from=portfolio">Add Portfolio entry</a>}
               {collab.status === 'loading' ? (
                 <div className="py-12 text-center"><Spinner className="mx-auto" /></div>
               ) : collab.status === 'unavailable' ? (
                 <div className="rounded-xl border border-brand-yellow/50 bg-brand-yellow-tint/50 p-5 text-sm text-neutral-800">
-                  <p className="font-bold">Collaboration applications couldn't be loaded.</p>
+                  <p className="font-bold">Portfolio applications couldn't be loaded.</p>
                   <p className="mt-1 text-xs">Check your connection and use the refresh button at the top.</p>
                 </div>
               ) : (() => {
@@ -3736,6 +3313,8 @@ export default function Admin() {
                             {app.interests.map(i => <span key={i} className="rounded-full bg-brand-green-tint px-2 py-0.5 text-[0.625rem] font-semibold text-brand-green-dark">{i}</span>)}
                           </div>
                         )}
+                        {isMasterAdmin && <Editor resource="portfolio" row={app} reload={loadCollab}/>}
+                        <History portfolio calls={app.calls} master={isMasterAdmin} parent={app.id} reload={loadCollab}/>
                         {app.proposal && <p className="text-xs text-neutral-700 whitespace-pre-line">{app.proposal}</p>}
                         {(app.status || 'pending') === 'pending' ? (
                           <div className="space-y-2 border-t border-neutral-100 pt-3">
@@ -3943,6 +3522,7 @@ export default function Admin() {
             />
           ) : activeNav === 'dashboard' ? null : (
             <div className="space-y-5">
+              {activeNav==='members-all' && <Roster members={applicants} open={handleOpenEvaluation} call={handleOpenCallModal} roles={roles} setRoles={setRoles} master={isMasterAdmin}/>}
               {/* Member overview: coloured counts, each opens its list */}
               {activeNav.startsWith('members-') && (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3">
@@ -4031,8 +3611,8 @@ export default function Admin() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 pt-2 border-t border-neutral-100">
                   {[
                     {
-                      label: 'District', value: filterDistrict, set: (v) => { setFilterDistrict(v); setFilterConstituency(''); setFilterZone(''); },
-                      options: [['', 'All 38 districts'], ...TN_DISTRICTS.map(d => [d, d])]
+                      label: 'District', value: filterDistrict, set: (v) => { setFilterDistrict(v); setFilterConstituency(''); },
+                      options: [['', filterZone ? 'All in ' + filterZone : 'All 40 districts and regions'], ...(ZONES.find(z => z.name === filterZone)?.districts || TN_DISTRICTS).map(d => [d, d])]
                     },
                     {
                       label: 'Constituency', value: filterConstituency, set: setFilterConstituency,
@@ -4087,7 +3667,7 @@ export default function Admin() {
                       { label: 'Blood group', value: filterBlood, set: setFilterBlood, options: [['', 'Any blood group'], ...['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(b => [b, b])] },
                       { label: 'Affiliation', value: filterAffiliation, set: setFilterAffiliation, options: [['', 'Any affiliation'], ...REGISTRATION.options.affiliations.filter(a => !/type manually/i.test(a)).map(a => [a, a])] },
                       { label: 'Organisation', value: filterNgo, set: setFilterNgo, hidden: activeNav === 'members-ngo', options: [['', 'Any organisation'], ['__none', 'Not linked to one'], ...ngoOptions.map(o => [o.id, o.name])] },
-                      { label: 'Chennai zone', value: filterZone, set: setFilterZone, hidden: filterDistrict && filterDistrict !== 'Chennai', options: [['', 'Any zone'], ...CHENNAI_ZONES.map(z => [String(z.no), zoneLabel(z)])] },
+                      { label: 'TNV zone', value: filterZone, set: v => { setFilterZone(v); setFilterDistrict(''); setFilterConstituency(''); }, options: [['', 'Any zone'], ...ZONES.map(z => [z.name, z.name])] },
                       { label: 'Programme', value: filterProgramme, set: setFilterProgramme, options: [['', 'Any programme'], ['food', 'Food distribution'], ['tree', 'Tree planting'], ['none', 'Not assigned']] }
                     ].filter(f => !f.hidden).map(f => (
                       <label key={f.label} className="min-w-0">
@@ -4514,56 +4094,8 @@ export default function Admin() {
                 </div>
               )}
 
-              {/* Call History Timeline for Candidate */}
-              <div>
-                <h4 className="text-xs font-bold text-neutral-700 uppercase tracking-wider mb-2 flex items-center justify-between">
-                  <span>Previous Call Attempts</span>
-                  <span className="text-neutral-400 font-normal lowercase">({callModalLogs.length} logged)</span>
-                </h4>
-
-                {callModalLoadingLogs ? (
-                  <div className="py-4 text-center text-xs text-neutral-400">Loading call history...</div>
-                ) : callModalLogs.length === 0 ? (
-                  <div className="p-3 rounded-xl bg-neutral-50 text-neutral-500 text-xs italic border border-neutral-100">
-                    No previous calls logged for this candidate. First screening call.
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-                    {callModalLogs.map((log) => (
-                      <div
-                        key={log.id}
-                        className="p-2.5 rounded-xl border border-neutral-200 bg-neutral-50 text-xs flex flex-col gap-1"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[0.625rem] font-bold ${log.status === 'Attending'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : log.status === 'No Answer'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-rose-100 text-rose-800'
-                              }`}
-                          >
-                            {log.status}
-                          </span>
-                          <span className="text-[0.625rem] text-neutral-400">
-                            {formatSafeDateTime(log.created_at)}
-                          </span>
-                        </div>
-                        {log.notes && (
-                          <p className="text-neutral-700 text-[0.6875rem] italic">
-                            "{log.notes}"
-                          </p>
-                        )}
-                        {log.callback_at && (
-                          <p className="text-[0.6875rem] font-semibold text-amber-800">
-                            Follow-up: {formatSafeDateTime(log.callback_at)}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {callModalLoadingLogs ? 'Loading…' : <History calls={callModalLogs} master={isMasterAdmin} parent={callModalApplicant.id}
+                reload={()=>{handleOpenCallModal(callModalApplicant);loadPortalData()}}/>}
 
               {/* Form: New Call Entry */}
               <form onSubmit={(e) => handleSubmitCallLog(e, false)} className="space-y-4 pt-3 border-t border-neutral-200">
@@ -4749,7 +4281,7 @@ export default function Admin() {
                   : 'border-transparent hover:text-neutral-900'
                   }`}
               >
-                10-Question Scoresheet ({currentTotalScore.toFixed(1)} / {activeQuestionsList.length})
+                16-Question Scoresheet ({currentTotalScore.toFixed(1)} / {activeQuestionsList.length})
               </button>
               <button
                 type="button"
@@ -4768,11 +4300,12 @@ export default function Admin() {
               {/* TAB 1: 10-QUESTION INTERVIEW SCORING */}
               {modalTab === 'evaluation' && (
                 <div className="space-y-6">
-                  {/* Score Summary Banner */}
+                  {isMasterAdmin && <Editor resource="scores" removeOnly label="Delete scoresheet" row={selectedApplicant} reload={()=>{handleCloseEvaluation();loadPortalData()}}/>}
                   <div className="p-4 rounded-xl bg-brand-green-tint/60 border border-brand-green-tint flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-bold text-brand-green-dark uppercase tracking-wider font-display">
-                        Current Interview Evaluation
+                        Current Interview Evaluation Â· {Object.keys(applicantScores).length} of 16 scored
+                        <label className="block"><input type="checkbox" checked={tieBreaker} onChange={e=>setTieBreaker(e.target.checked)}/> Tie-break (+0.5)</label>
                       </div>
                       <div className="text-2xl font-black text-brand-green-dark font-display mt-0.5">
                         {currentTotalScore.toFixed(1)} <span className="text-sm font-semibold text-brand-green">/ {activeQuestionsList.length} marks</span>
@@ -4785,7 +4318,7 @@ export default function Admin() {
                     <button
                       type="button"
                       onClick={handleSaveInterviewScores}
-                      disabled={savingScores}
+                      disabled={savingScores || scoreLoading || activeQuestionsList.length!==16 || Object.keys(applicantScores).length!==16}
                       className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs shadow-sm transition-all"
                     >
                       {savingScores ? 'Saving Rubric...' : 'Save Scores'}
@@ -4798,7 +4331,7 @@ export default function Admin() {
                     </div>
                   )}
 
-                  {/* 10 Active Bilingual Questions */}
+                  {/* 16 Active Bilingual Questions */}
                   <div className="space-y-4">
                     {activeQuestionsList.map((q, idx) => {
                       const currentVal = applicantScores[q.id] !== undefined ? applicantScores[q.id] : '';
@@ -4808,7 +4341,7 @@ export default function Admin() {
                           key={q.id}
                           className="p-4 rounded-xl border border-neutral-200 bg-white hover:border-neutral-300 transition-colors space-y-3"
                         >
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
                             <span className="w-6 h-6 rounded-full bg-brand-green-tint text-brand-green-dark font-bold font-display text-xs flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
@@ -4826,12 +4359,12 @@ export default function Admin() {
                                   <svg className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                   </svg>
-                                  <span><strong>Evaluator Hint:</strong> {q.hint}</span>
+                                  <span><strong>Evaluator Hint:</strong> {q.hint.replace(/\\n/g,'\n')}</span>
                                 </p>
                               )}
                             </div>
 
-                            {/* Strict 0 / 0.5 / 1 Marks Radio Pills */}
+                            {/* Marks */}
                             <div className="flex items-center gap-1.5 shrink-0 bg-neutral-100 p-1 rounded-xl">
                               <button
                                 type="button"
@@ -4841,7 +4374,7 @@ export default function Admin() {
                                   : 'text-neutral-600 hover:text-neutral-900'
                                   }`}
                               >
-                                0.0 (Poor)
+                                0 (Inadequate)
                               </button>
                               <button
                                 type="button"
@@ -4851,7 +4384,7 @@ export default function Admin() {
                                   : 'text-neutral-600 hover:text-neutral-900'
                                   }`}
                               >
-                                0.5 (Average)
+                                0.5 (Partial)
                               </button>
                               <button
                                 type="button"
@@ -4861,7 +4394,7 @@ export default function Admin() {
                                   : 'text-neutral-600 hover:text-neutral-900'
                                   }`}
                               >
-                                1.0 (Excellent)
+                                1 (Clear)
                               </button>
                             </div>
                           </div>
@@ -4870,7 +4403,7 @@ export default function Admin() {
                             <span className="sr-only">Answer and remarks for question {idx + 1}</span>
                             <textarea
                               rows="2"
-                              value={applicantNotes[q.id] || ''}
+                              maxLength={4000} value={applicantNotes[q.id] || ''}
                               onChange={(e) => setApplicantNotes(prev => ({ ...prev, [q.id]: e.target.value }))}
                               placeholder="Candidate's answer and your remarks"
                               className="w-full p-2.5 rounded-xl border border-neutral-200 text-xs focus:ring-2 focus:ring-brand-green focus:border-brand-green"
@@ -4914,10 +4447,9 @@ export default function Admin() {
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                         <h4 className="font-display text-lg font-black text-brand-green-dark">
                           {selectedApplicant.full_name}
+
                         </h4>
-                        <span className="font-mono text-xs font-bold text-brand-green bg-brand-green-tint px-2 py-0.5 rounded-md border border-brand-green/30">
-                          @{selectedApplicant.username}
-                        </span>
+                        {isMasterAdmin && <Editor resource="member" roles={roles} row={selectedApplicant} reload={()=>{handleCloseEvaluation();loadPortalData()}}/>}
                         {selectedApplicant.tnv_id && (
                           <span className="font-mono text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-300">
                             {selectedApplicant.tnv_id}
@@ -5331,12 +4863,8 @@ export default function Admin() {
                             onChange={(e) => setAssignedRole(e.target.value)}
                             className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs bg-white focus:ring-2 focus:ring-brand-green font-semibold"
                           >
-                            <option value="District Coordinator">District Coordinator</option>
-                            <option value="Taluk Lead">Taluk Lead</option>
-                            <option value="Wing Secretary">Wing Secretary</option>
-                            <option value="State Executive">State Executive</option>
-                            <option value="Active Field Volunteer">Active Field Volunteer</option>
-                            <option value="volunteer">General Volunteer</option>
+                            {roles.map(r=><option key={r.id}>{r.label}</option>)}
+
                           </select>
                         </div>
                       </div>
@@ -5374,162 +4902,6 @@ export default function Admin() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================== */}
-      {/* 7. ADD NEW QUESTION MODAL                           */}
-      {/* ==================================================== */}
-      {showAddQuestionModal && (
-        <div className="fixed inset-0 z-50 bg-neutral-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-2xl border border-brand-green-tint/80 w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8">
-            {/* Modal Header */}
-            <div className="px-6 py-5 bg-brand-green-dark text-white flex items-center justify-between border-b border-brand-green">
-              <div className="flex items-center gap-3">
-                <span className="w-9 h-9 rounded-xl bg-brand-yellow text-neutral-900 flex items-center justify-center font-black text-lg font-display shadow-sm">
-                  +
-                </span>
-                <div>
-                  <h3 className="font-extrabold text-lg font-display tracking-tight">Add Question to Question Bank</h3>
-                  <p className="text-xs text-brand-green-tint/80 mt-0.5">
-                    Craft a bilingual candidate screening question. New questions are saved to the bank and can be chosen for scorecards.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddQuestionModal(false)}
-                className="text-emerald-200 hover:text-white p-2 rounded-xl hover:bg-white/10 transition-colors"
-                aria-label="Close modal"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            {/* Modal Form */}
-            <form onSubmit={handleCreateNewQuestion} noValidate className="p-6 sm:p-8 space-y-6">
-              {questionModalError && (
-                <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
-                  {questionModalError}
-                </div>
-              )}
-              {/* Bilingual Inputs Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* English Question */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="add-question-en" className="block text-xs font-bold text-neutral-800 uppercase tracking-wider font-display">
-                      Question in English *
-                    </label>
-                    <span className="text-[0.6875rem] text-neutral-400">Primary</span>
-                  </div>
-                  <textarea
-                    id="add-question-en"
-                    required
-                    rows="4"
-                    maxLength={500}
-                    aria-invalid={questionEnError ? 'true' : 'false'}
-                    value={newQuestionEn}
-                    onChange={(e) => {
-                      setNewQuestionEn(e.target.value);
-                      if (questionEnError) setQuestionEnError('');
-                      if (questionModalError) setQuestionModalError('');
-                    }}
-                    onBlur={() => {
-                      const c = sanitizeMultiLine(newQuestionEn);
-                      if (!c || c.length < 5) setQuestionEnError('English question text must be at least 5 characters.');
-                    }}
-                    className={`w-full p-3.5 rounded-2xl border text-sm focus:ring-2 focus:ring-brand-green leading-relaxed transition-all ${questionEnError ? 'border-rose-500' : 'border-neutral-300 focus:border-brand-green'}`}
-                  />
-                  {questionEnError && <p className="text-xs font-semibold text-rose-600">{questionEnError}</p>}
-                  <p className="text-[0.6875rem] text-neutral-400">Clear and concise phrasing for telephone interviewers.</p>
-                </div>
-
-                {/* Tamil Question */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-bold text-brand-green-dark uppercase tracking-wider font-display">
-                      கேள்வி (தமிழ்) *
-                    </label>
-                    <span className="text-[0.6875rem] text-brand-green font-semibold">Bilingual Rubric</span>
-                  </div>
-                  <textarea
-                    rows="4"
-                    value={newQuestionTa}
-                    onChange={(e) => setNewQuestionTa(e.target.value)}
-                    className="w-full p-3.5 rounded-2xl border border-neutral-300 text-sm focus:ring-2 focus:ring-brand-green focus:border-brand-green leading-relaxed font-display transition-all"
-                  />
-                  <p className="text-[0.6875rem] text-neutral-400 font-display">தமிழ் தன்னார்வலர்களுக்கான துல்லியமான கேள்வி விளக்கம்.</p>
-                </div>
-              </div>
-
-              {/* Evaluator Hint / Rubric Guidelines */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-neutral-800 uppercase tracking-wider font-display">
-                    Evaluator Scoring Rubric Hint / Guide (Optional)
-                  </label>
-                  <span className="text-[0.6875rem] text-neutral-400">Shown during evaluation</span>
-                </div>
-                <textarea
-                  rows="3"
-                  value={newQuestionHint}
-                  onChange={(e) => setNewQuestionHint(e.target.value)}
-                  className="w-full p-3.5 rounded-2xl border border-neutral-300 text-sm focus:ring-2 focus:ring-brand-green focus:border-brand-green leading-relaxed transition-all"
-                />
-              </div>
-
-              {/* Live Preview Box */}
-              {(newQuestionEn || newQuestionTa) && (
-                <div className="p-4 rounded-2xl bg-neutral-50 border border-brand-green-tint">
-                  <span className="text-[0.625rem] font-extrabold uppercase tracking-wider text-neutral-400 block mb-2 font-display">
-                    Card Preview in Question Bank
-                  </span>
-                  <div className="bg-white p-4 rounded-xl border border-neutral-200/80 shadow-2xs space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded bg-neutral-100 text-neutral-800">
-                        Q{questions.length + 1}
-                      </span>
-                      <span className="text-[0.6875rem] font-bold text-neutral-500 bg-neutral-100 px-2 py-0.5 rounded-full">
-                        Inactive (New)
-                      </span>
-                    </div>
-                    {newQuestionEn && <p className="text-sm font-bold text-neutral-900">{newQuestionEn}</p>}
-                    {newQuestionTa && <p className="text-sm font-semibold text-brand-green-dark font-display">{newQuestionTa}</p>}
-                    {newQuestionHint && (
-                      <div className="bg-brand-green-tint/40 border border-brand-green-tint rounded-lg p-2 text-xs text-neutral-700 italic">
-                        <span className="font-bold not-italic text-brand-green-dark">Evaluator Hint: </span>
-                        {newQuestionHint}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-neutral-100">
-                <button
-                  type="button"
-                  onClick={() => setShowAddQuestionModal(false)}
-                  className="px-5 py-2.5 text-xs font-bold text-neutral-600 hover:text-neutral-900 rounded-xl hover:bg-neutral-100 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!newQuestionEn.trim()}
-                  className="px-6 py-2.5 text-xs font-extrabold text-neutral-900 bg-brand-yellow hover:bg-yellow-400 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-md transition-all flex items-center gap-1.5"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span>Save to Question Bank</span>
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

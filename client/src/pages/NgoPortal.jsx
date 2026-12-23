@@ -424,7 +424,7 @@ export default function NgoPortal() {
               {showWelcomeBanner && (
                 <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/90 p-4 text-sm font-semibold text-emerald-950">
                   <span>
-                    Registered successfully! Welcome to Tamil Nadu Volunteers. Your Organisation ID is{' '}
+                    அமைப்பின் பதிவு வெற்றிகரமாக முடிந்தது! Registered successfully! Welcome to Tamil Nadu Volunteers. Your Organisation ID is{' '}
                     <span className="font-mono font-bold">{orgCode}</span>.
                   </span>
                   <button
@@ -838,7 +838,7 @@ export default function NgoPortal() {
                     <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 space-y-4">
                       {Array.isArray(org.interests) && org.interests.length > 0 && (
                         <div>
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Areas of Collaboration</h3>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Portfolio areas</h3>
                           <div className="mt-2 flex flex-wrap gap-2">
                             {org.interests.map(tag => (
                               <span key={tag} className="rounded-full bg-brand-green-tint px-3 py-1 text-xs font-semibold text-brand-green-dark">

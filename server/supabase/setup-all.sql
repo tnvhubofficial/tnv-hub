@@ -27,47 +27,56 @@ create policy "Districts are viewable by everyone"
     for select
     using (true);
 
--- 4. Seed Data: All 38 Tamil Nadu districts
-insert into districts (name) values
-    ('Ariyalur'),
-    ('Chengalpattu'),
-    ('Chennai'),
-    ('Coimbatore'),
-    ('Cuddalore'),
-    ('Dharmapuri'),
-    ('Dindigul'),
-    ('Erode'),
-    ('Kallakurichi'),
-    ('Kanchipuram'),
-    ('Kanyakumari'),
-    ('Karur'),
-    ('Krishnagiri'),
-    ('Madurai'),
-    ('Mayiladuthurai'),
-    ('Nagapattinam'),
-    ('Namakkal'),
-    ('Nilgiris'),
-    ('Perambalur'),
-    ('Pudukkottai'),
-    ('Ramanathapuram'),
-    ('Ranipet'),
-    ('Salem'),
-    ('Sivaganga'),
-    ('Tenkasi'),
-    ('Thanjavur'),
-    ('Theni'),
-    ('Thoothukudi'),
-    ('Tiruchirappalli'),
-    ('Tirunelveli'),
-    ('Tirupathur'),
-    ('Tiruppur'),
-    ('Tiruvallur'),
-    ('Tiruvannamalai'),
-    ('Tiruvarur'),
-    ('Vellore'),
-    ('Viluppuram'),
-    ('Virudhunagar')
+-- Preserve district IDs used by member profiles and registration.
+update public.districts set name = 'Kancheepuram' where id = 10 and name = 'Kanchipuram';
+update public.districts set name = 'Kanniyakumari' where id = 11 and name = 'Kanyakumari';
+update public.districts set name = 'The Nilgiris' where id = 18 and name = 'Nilgiris';
+update public.districts set name = 'Tirupattur' where id = 31 and name = 'Tirupathur';
+update public.districts set name = 'Thiruvarur' where id = 35 and name = 'Tiruvarur';
+insert into public.districts (id, name) values
+    (1, 'Ariyalur'),
+    (2, 'Chengalpattu'),
+    (3, 'Chennai'),
+    (4, 'Coimbatore'),
+    (5, 'Cuddalore'),
+    (6, 'Dharmapuri'),
+    (7, 'Dindigul'),
+    (8, 'Erode'),
+    (9, 'Kallakurichi'),
+    (10, 'Kancheepuram'),
+    (11, 'Kanniyakumari'),
+    (12, 'Karur'),
+    (13, 'Krishnagiri'),
+    (14, 'Madurai'),
+    (15, 'Mayiladuthurai'),
+    (16, 'Nagapattinam'),
+    (17, 'Namakkal'),
+    (18, 'The Nilgiris'),
+    (19, 'Perambalur'),
+    (20, 'Pudukkottai'),
+    (21, 'Ramanathapuram'),
+    (22, 'Ranipet'),
+    (23, 'Salem'),
+    (24, 'Sivaganga'),
+    (25, 'Tenkasi'),
+    (26, 'Thanjavur'),
+    (27, 'Theni'),
+    (28, 'Thoothukudi'),
+    (29, 'Tiruchirappalli'),
+    (30, 'Tirunelveli'),
+    (31, 'Tirupattur'),
+    (32, 'Tiruppur'),
+    (33, 'Tiruvallur'),
+    (34, 'Tiruvannamalai'),
+    (35, 'Thiruvarur'),
+    (36, 'Vellore'),
+    (37, 'Viluppuram'),
+    (38, 'Virudhunagar'),
+    (39, 'Puducherry'),
+    (40, 'Karaikal')
 on conflict (name) do nothing;
+select setval(pg_get_serial_sequence('public.districts','id'), (select max(id) from public.districts));
+
 
 -- ===== migrations/20261020000002_create_profiles_and_username_available.sql =====
 -- =====================================================================
