@@ -1667,8 +1667,8 @@ async function routeRequest(req, res) {
     return;
   }
 
-  // --- GET /api/og/events-overview (Dynamic 1200x630 JPEG banner for /events directory & fallback) ---
-  if (req.method === 'GET' && (pathname === '/api/og/events-overview' || pathname === '/api/og/events-overview/')) {
+  // --- GET/HEAD /api/og/events-overview (Dynamic 1200x630 JPEG banner for /events directory & fallback) ---
+  if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/api/og/events-overview' || pathname === '/api/og/events-overview/')) {
     try {
       await syncEventsFromStorage({ bypassCache: false });
       const upcomingCount = inMemoryEvents.filter(e => {
@@ -1681,19 +1681,20 @@ async function routeRequest(req, res) {
       res.writeHead(200, {
         'Content-Type': 'image/jpeg',
         'Content-Length': jpegBuf.length,
-        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+        'CDN-Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400'
       });
-      res.end(jpegBuf);
+      res.end(req.method === 'HEAD' ? undefined : jpegBuf);
     } catch (err) {
       console.error('[OG OVERVIEW ERROR]', err);
       res.writeHead(500, { 'Content-Type': 'text/plain' });
-      res.end('Unable to render OG overview image');
+      res.end(req.method === 'HEAD' ? undefined : 'Unable to render OG overview image');
     }
     return;
   }
 
-  // --- GET /api/og/event/:id (Dynamic 1200x630 TNV Event Card JPEG for WhatsApp & social previews) ---
-  if (req.method === 'GET' && pathname.startsWith('/api/og/event/')) {
+  // --- GET/HEAD /api/og/event/:id (Dynamic 1200x630 TNV Event Card JPEG for WhatsApp & social previews) ---
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/api/og/event/')) {
     const rawId = pathname.slice('/api/og/event/'.length).replace(/\/+$/, '');
     let evtId = '';
     try { evtId = decodeURIComponent(rawId).trim(); } catch (_e) { evtId = rawId.trim(); }
@@ -1718,9 +1719,12 @@ async function routeRequest(req, res) {
         'Content-Length': jpegBuf.length,
         'Cache-Control': isPublic
           ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
-          : 'public, max-age=60, s-maxage=300'
+          : 'public, max-age=60, s-maxage=300',
+        'CDN-Cache-Control': isPublic
+          ? 'public, s-maxage=3600, stale-while-revalidate=86400'
+          : 'public, s-maxage=300'
       });
-      res.end(jpegBuf);
+      res.end(req.method === 'HEAD' ? undefined : jpegBuf);
     } catch (err) {
       console.error('[OG EVENT ERROR]', evtId, err);
       try {
@@ -1731,10 +1735,10 @@ async function routeRequest(req, res) {
           'Content-Length': fallbackBuf.length,
           'Cache-Control': 'public, max-age=60, s-maxage=300'
         });
-        res.end(fallbackBuf);
+        res.end(req.method === 'HEAD' ? undefined : fallbackBuf);
       } catch (_fallbackErr) {
         res.writeHead(500, { 'Content-Type': 'text/plain' });
-        res.end('Unable to render OG event image');
+        res.end(req.method === 'HEAD' ? undefined : 'Unable to render OG event image');
       }
     }
     return;
@@ -1745,7 +1749,7 @@ async function routeRequest(req, res) {
   const isEventDetailOgPath = Boolean(eventPathMatch && eventPathMatch[1].toLowerCase() !== 'scan');
   const isSharePageEndpoint = pathname === '/api/events/share-page';
   const isEventsDirectoryPath = pathname === '/events' || pathname === '/events/';
-  if (req.method === 'GET' && (isSharePageEndpoint || isEventDetailOgPath || isEventsDirectoryPath)) {
+  if ((req.method === 'GET' || req.method === 'HEAD') && (isSharePageEndpoint || isEventDetailOgPath || isEventsDirectoryPath)) {
     const queryEventId = String((parsedUrl.query && parsedUrl.query.event) || '').trim();
     let pathEventId = '';
     if (isEventDetailOgPath) {
@@ -1803,7 +1807,7 @@ async function routeRequest(req, res) {
         'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
         'Vary': 'User-Agent'
       });
-      res.end(html);
+      res.end(req.method === 'HEAD' ? undefined : html);
       return;
     }
   }
