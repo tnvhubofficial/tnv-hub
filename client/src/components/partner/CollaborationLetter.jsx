@@ -46,13 +46,13 @@ export default function CollaborationLetter({ org, letter, compact = false, onOp
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `TNV-Portfolio-Letter-${orgCode}.pdf`;
+      a.download = `TNV-Collaboration-Letter-${orgCode}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
     } catch (_e) {
-      setNotice({ ok: false, text: 'Could not download Portfolio Letter PDF. Try printing the letter instead.' });
+      setNotice({ ok: false, text: 'Could not download Collaboration Letter PDF. Try printing the letter instead.' });
     } finally {
       setDownloading(false);
     }
@@ -68,9 +68,9 @@ export default function CollaborationLetter({ org, letter, compact = false, onOp
     });
     setEmailing(false);
     if (res.ok) {
-      setNotice({ ok: true, text: res.data?.message || 'Portfolio letter sent to your registered organisation email.' });
+      setNotice({ ok: true, text: res.data?.message || 'Collaboration letter sent to your registered organisation email.' });
     } else {
-      setNotice({ ok: false, text: res.data?.error || 'Could not email the Portfolio Letter right now.' });
+      setNotice({ ok: false, text: res.data?.error || 'Could not email the Collaboration Letter right now.' });
     }
   };
 
@@ -134,7 +134,7 @@ ${!isVerified ? '<div class="watermark">PROVISIONAL ACKNOWLEDGMENT<br>PENDING VE
               Partner of Tamil Nadu Volunteers
             </h3>
             <p className="mt-0.5 text-xs text-neutral-700">
-              Portfolio Letter · Org ID <span className="font-mono font-bold">{orgCode}</span> · Ref <span className="font-mono">{refId}</span>
+              Collaboration Letter · Org ID <span className="font-mono font-bold">{orgCode}</span> · Ref <span className="font-mono">{refId}</span>
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -167,7 +167,7 @@ ${!isVerified ? '<div class="watermark">PROVISIONAL ACKNOWLEDGMENT<br>PENDING VE
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-display text-lg font-bold text-brand-green-dark">
-            Portfolio Letter — Partner of Tamil Nadu Volunteers
+            Collaboration Letter — Partner of Tamil Nadu Volunteers
           </h3>
           <p className="text-xs text-neutral-muted">
             {isVerified
@@ -268,7 +268,7 @@ ${!isVerified ? '<div class="watermark">PROVISIONAL ACKNOWLEDGMENT<br>PENDING VE
           <p className="text-sm leading-relaxed text-neutral-800">
             {isVerified ? (
               <>
-                This Portfolio Letter formally recognises <strong>{org.organisation_name}</strong> (<span className="font-mono font-semibold">{orgCode}</span>) as a <strong>Verified Partner</strong> of Tamil Nadu Volunteers for joint grassroots volunteering, civic campaigns, and community initiatives across Tamil Nadu.
+                This Collaboration Letter formally recognises <strong>{org.organisation_name}</strong> (<span className="font-mono font-semibold">{orgCode}</span>) as a <strong>Verified Partner</strong> of Tamil Nadu Volunteers for joint grassroots volunteering, civic campaigns, and community initiatives across Tamil Nadu.
               </>
             ) : (
               <>

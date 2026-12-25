@@ -8,7 +8,7 @@ import {
 import { sanitizeMultiLine } from '../../lib/collabValidation.js';
 import Spinner from '../Spinner.jsx';
 
-export default function AdminCollabOps({ mode = 'requests' }) {
+export default function AdminCollabOps({ mode = 'requests', orgId }) {
   const isRequests = mode === 'requests';
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -26,13 +26,13 @@ export default function AdminCollabOps({ mode = 'requests' }) {
       setError(res.data?.error || 'Could not load partner items.');
       return;
     }
-    setItems(isRequests ? (res.data?.requests || []) : (res.data?.activities || []));
+    setItems((isRequests ? res.data?.requests : res.data?.activities)?.filter(item => !orgId || item.org_id === orgId) || []);
   };
 
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode]);
+  }, [mode, orgId]);
 
   const handleRequestDecision = async (item, status) => {
     const cleanNote = sanitizeMultiLine(notes[item.id] ?? item.admin_notes ?? '');
@@ -77,11 +77,11 @@ export default function AdminCollabOps({ mode = 'requests' }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-bold text-brand-green-dark text-base font-display">
-            {isRequests ? 'Partner Requests to TNV' : 'Partner Tasks & Events Review'}
+            {isRequests ? 'Collaboration Requests' : 'Joint Events & Tasks'}
           </h3>
           <p className="text-xs text-neutral-muted mt-0.5">
             {isRequests
-              ? 'Approve or respond to Partner requests. Approving "Volunteer Contact Access" unlocks linked volunteer contact details for that organisation.'
+              ? 'Approve or respond to collaboration requests. Approving "Volunteer Contact Access" unlocks linked volunteer contact details for that organisation.'
               : 'Review partner-submitted Tasks & Events before publishing.'}
           </p>
         </div>
@@ -96,7 +96,7 @@ export default function AdminCollabOps({ mode = 'requests' }) {
         <div className="py-10 text-center"><Spinner className="mx-auto" /></div>
       ) : items.length === 0 ? (
         <p className="py-10 text-center text-sm text-neutral-500">
-          {isRequests ? 'No partner requests submitted yet.' : 'No partner tasks or events submitted yet.'}
+          {isRequests ? 'No collaboration requests submitted yet.' : 'No joint events or tasks submitted yet.'}
         </p>
       ) : (
         <ul className="space-y-4">

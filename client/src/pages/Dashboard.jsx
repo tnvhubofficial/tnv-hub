@@ -3071,6 +3071,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
 }
 
 const tabRoutes = {
+  collaboration: '/collaboration',
   idcard: '/id-card', certificates: '/certificates', appointment: '/appointment-letter',
   events: '/events', tasks: '/tasks', notifications: '/notifications',
   social: '/social-media', whatsapp: '/social-media/whatsapp'
@@ -3767,17 +3768,17 @@ export default function Dashboard() {
                 )}
               </button>
 
-              {/* Public Portfolio Link */}
+              {/* Public Collaboration Link */}
               {isApproved && profile.tnv_id ? (
                 <Link
-                  to={portfolioPath(profile.full_name, profile.tnv_id)}
+                  to="/collaboration"
                   className="flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-semibold text-emerald-100/75 hover:bg-white/10 hover:text-white transition-all"
                 >
                   <div className="flex items-center gap-3">
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
                     </svg>
-                    <span>My Portfolio</span>
+                    <span>My Collaboration</span>
                   </div>
                   <span className="text-xs font-bold text-brand-yellow">
                     {myPoints ? `${myPoints.points || 0} pts` : '↗'}
@@ -3786,14 +3787,14 @@ export default function Dashboard() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => switchTab('profile')}
+                  onClick={() => switchTab('collaboration')}
                   className="flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-semibold text-emerald-100/75 hover:bg-white/10 hover:text-white transition-all"
                 >
                   <div className="flex items-center gap-3">
                     <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
                     </svg>
-                    <span>My Portfolio</span>
+                    <span>My Collaboration</span>
                   </div>
                   <span className="text-[0.625rem] font-semibold text-emerald-200/70">Pending</span>
                 </button>
@@ -4121,6 +4122,7 @@ export default function Dashboard() {
           )}
 
           <BirthdayBanner />
+          {activeTab === 'collaboration' && <PortfolioCard workspace />}
 
           {/* =============================================================== */}
           {/* VIEW 1: VOLUNTEER PROFILE SECTION (Requirement 4)               */}

@@ -291,7 +291,7 @@ export default function OrgActivitiesTab({ members = [], onSummaryChange }) {
     <div className="space-y-6">
       <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green-tint/80 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-bold text-brand-green-dark">Organisation Tasks &amp; Events</h2>
+          <h2 className="font-display text-lg font-bold text-brand-green-dark">Joint Events &amp; Tasks</h2>
           <p className="text-xs text-neutral-muted">
             Create and manage tasks, events, campaigns, or workshops scoped strictly to your linked volunteers.
           </p>

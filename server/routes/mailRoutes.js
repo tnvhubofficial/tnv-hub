@@ -8,7 +8,7 @@
 //   POST /api/admin/mail/birthdays/run  Send today's birthday cards now
 //   POST /api/admin/mail/flush          Send queued emails now
 //   POST /api/admin/mail/broadcast      Email a message to members { subject, body, recipient_ids }
-//   GET  /api/cron/daily                Daily job (Vercel Cron, 7:00 AM IST): birthday cards + queue
+//   GET  /api/cron/daily                Daily job (Vercel Cron, 8:00 AM IST): birthday cards + queue
 
 const portal = require('../lib/portal');
 const crypto = require('crypto');
@@ -56,6 +56,23 @@ function birthdayToday(dob, today = todayIST()) {
   const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
   const day = d.month === 2 && d.day === 29 && !leap ? 28 : d.day;
   return d.month === mo && day === da ? { year: y, turning: y - d.year } : null;
+}
+
+function birthdayWindow(dob,today=todayIST()){
+  for(let i=0;i<=7;i++){
+    const date=new Date(Date.parse(today)-i*86400000).toISOString().slice(0,10)
+    const birthday=birthdayToday(dob,date)
+    if(birthday)return {...birthday,date}
+  }
+  return null
+}
+
+function birthdayDate(dob,year){
+ const d=parseDob(dob)
+ if(!d)return null
+ const day=d.month===2&&d.day===29?new Date(Date.UTC(year,2,0)).getUTCDate():d.day
+ const date=new Date(Date.UTC(year,d.month-1,day)).toISOString().slice(0,10)
+ return birthdayToday(dob,date)?date:null
 }
 
 function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, districts = [], isHosted }) {
@@ -124,14 +141,14 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
   }
 
   // Everyone who can get email from TNV: members (not staff, not blocked) with an address
-  async function listMembers() {
+  async function listMembers(includeMissingEmail=false) {
     let rows = [];
     if (supabaseBridge.isConfigured()) {
       try { rows = await supabaseBridge.getAdminQueue(null, { directory: true, compact: true }); } catch (_e) { rows = []; }
     }
     if (!Array.isArray(rows) || !rows.length) rows = inMemoryProfiles;
     return rows
-      .filter(p => p && !p.blocked && p.role !== 'master_admin' && p.email)
+      .filter(p => p && !p.blocked && p.role !== 'master_admin' && (includeMissingEmail || p.email))
       .map(p => ({ ...p, district_name: districtName(p) }));
   }
 
@@ -167,35 +184,56 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
     return { ...user, district_name: districtName(user) };
   }
 
-  function birthdayMessage(member, year, turning) {
-    const card = pickBirthdayCard(member.id, year);
-    const t = templates.birthday({ member, card, turning });
-    return {
-      to: member.email,
-      toName: member.full_name,
-      ...t,
-      kind: 'birthday',
-      meta: { profile_id: member.id, card: card.id, year },
-      // One birthday card per member per year, however often the job runs
-      idempotencyKey: `birthday-${member.id}-${year}`
-    };
+  const wishes=require('../mail/wishLog')(supabaseBridge)
+  const eligible=m=>!m.blocked&&!['master_admin','dept_admin','ngo'].includes(m.role)&&!['rejected','blocked','inactive','deleted'].includes(m.status)
+  async function postcard(member,year){
+    const photo_path=member.photo_path||(supabaseBridge.isConfigured()?await supabaseBridge.getProfilePhoto(member.id):null)
+    const png=await require('../mail/postcard').renderPostcard({...member,photo_path},birthdayDate(member.dob,year))
+    return {content:png.toString('base64'),size:png.length,contentType:'image/png',filename:'TNV-Birthday-Wish-'+String(member.full_name||'Volunteer').replace(/[^\p{L}\p{M}\d -]/gu,'')+'.png'}
   }
-
-  async function runBirthdays() {
-    const today = todayIST();
-    const members = await listMembers();
-    const due = members
-      .map(m => ({ m, b: birthdayToday(m.dob, today) }))
-      .filter(x => x.b);
-    const records = await mailer.sendMany(due.map(({ m, b }) => birthdayMessage(m, b.year, b.turning)));
-    return {
-      date: today,
-      birthdays: due.length,
-      sent: records.filter(r => r.status === 'sent' || r.status === 'logged').length,
-      queued: records.filter(r => r.status === 'queued').length,
-      failed: records.filter(r => r.status === 'failed').length,
-      already_sent: due.length - records.length
-    };
+  async function dispatch(member,year,triggeredBy,resend=false,queueId=null){
+    const claim=await wishes.claim(member.id,year,triggeredBy,resend,queueId)
+    if(!claim)return null
+    let record
+    try{
+      const card=pickBirthdayCard(member.id,year)
+      const key='birthday-'+member.id+'-'+year
+      record=await mailer.send({
+        to:member.email,toName:member.full_name,...templates.birthday({member}),
+        kind:'birthday',meta:{profile_id:member.id,card:card.id,year,triggeredBy:claim.triggeredBy},
+        attachments:[await postcard(member,year)],
+        idempotencyKey:claim.resend?key+'-'+claim.id:key
+      },{queueOverLimit:false})
+      // Re-render deferred cards instead of retaining photographs in mail logs.
+      if(record.status==='skipped'&&record.error?.startsWith('Daily limit'))record.status='queued'
+      if(record.error==='Already sent.'){
+        const prior=(await mailer.listLog({kind:'birthday',limit:5000})).find(e=>e.idempotency_key===key&&['sent','queued','logged'].includes(e.status))
+        if(prior)record=prior
+      }
+    }catch(err){
+      record={status:'failed',error:'Birthday delivery failed.'}
+      console.error('Birthday delivery failed',err.message)
+    }
+    await wishes.finish(claim.id,record)
+    return record
+  }
+  async function runBirthdays(trigger='auto',members=null){
+    const today=todayIST()
+    const roster=(members||await listMembers()).filter(eligible)
+    const records=[]
+    if(trigger==='auto'){
+      for(const item of (await wishes.read()).filter(r=>r.status==='queued').reverse()){
+        const m=roster.find(m=>m.id===item.userId)
+        if(m)await dispatch(m,item.year,item.triggeredBy,false,item.id)
+      }
+    }
+    const due=roster.filter(m=>m.email&&birthdayToday(m.dob,today))
+    for(const m of due){
+      const result=await dispatch(m,Number(today.slice(0,4)),trigger)
+      if(result)records.push(result)
+    }
+    return {date:today,birthdays:due.length,sent:records.filter(r=>['sent','logged'].includes(r.status)).length,
+      queued:records.filter(r=>r.status==='queued').length,failed:records.filter(r=>['failed','skipped'].includes(r.status)).length,already_sent:due.length-records.length}
   }
 
   async function runDaily() {
@@ -228,16 +266,16 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
         const user = await getAuthUser(req);
         if (!user || user.role === 'ngo') return fail(401, 'Please sign in.');
         const member = await fullProfile(user);
-        const b = birthdayToday(member.dob);
+        const b = birthdayWindow(member.dob);
         if (!b) return (sendJson(res, 200, { ok: true, is_birthday: false }), true);
         const card = fillCard(pickBirthdayCard(member.id, b.year), member);
-        const log = await mailer.listLog({ kind: 'birthday', limit: 1500 });
-        const mailed = log.find(e => e.idempotency_key === `birthday-${member.id}-${b.year}` && ['sent', 'logged', 'queued'].includes(e.status));
+        const mailed=(await wishes.read()).find(e=>e.userId===member.id&&e.year===b.year&&e.status==='sent')
         return (sendJson(res, 200, {
           ok: true,
           is_birthday: true,
           year: b.year,
           turning: b.turning,
+          image: await postcard(member,b.year),
           card: { id: card.id, emoji: card.emoji, title: card.title, subtitle: card.subtitle, message: card.message },
           district_name: member.district_name,
           emailed: Boolean(mailed && mailed.status === 'sent')
@@ -249,6 +287,12 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
       const user = await getAuthUser(req);
       if (!isAdmin(user)) return fail(403, 'Admin sign-in required.');
 
+      const scopedMembers=async()=>req.phase1.decorateQueue((await listMembers(true)).filter(eligible),user,{includeActivity:false})
+      if(method==='GET' && pathname==='/api/admin/mail/birthdays/status'){
+        const allowed=new Set((await scopedMembers()).map(m=>m.id))
+        const entries=(await wishes.read()).filter(e=>allowed.has(e.userId))
+        return (sendJson(res,200,{ok:true,entries}),true)
+      }
       if (method === 'GET' && pathname === '/api/admin/mail/status') {
         return (sendJson(res, 200, { ok: true, ...(await mailer.status()) }), true);
       }
@@ -486,19 +530,21 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
         return (sendJson(res, rec.status === 'failed' ? 502 : 200, { ok: rec.status !== 'failed', entry: rec, error: rec.error || undefined }), true);
       }
 
-      if (pathname === '/api/admin/mail/birthday') {
-        const members = await listMembers();
-        const m = members.find(x => x.id === body.profile_id);
-        if (!m) return fail(404, 'Member not found, or they have no email address.');
-        const d = parseDob(m.dob);
-        const year = Number(todayIST().slice(0, 4));
-        const rec = await mailer.send(birthdayMessage(m, year, d ? year - d.year : null));
-        if (rec.status === 'skipped' && rec.error === 'Already sent.') return fail(409, `${m.full_name}'s birthday card for ${year} was already sent.`);
-        return (sendJson(res, 200, { ok: rec.status !== 'failed', entry: rec, error: rec.error || undefined }), true);
+      if (['/api/admin/mail/birthday','/api/admin/mail/birthday/preview'].includes(pathname)) {
+        const m=(await scopedMembers()).find(x=>x.id===body.profile_id)
+        if(!m)return fail(404,'Volunteer not found.')
+        const current=Number(todayIST().slice(0,4))
+        const year=Number(body.year||current)
+        if(!Number.isInteger(year)||Math.abs(year-current)>1||!birthdayDate(m.dob,year))return fail(400,'Invalid birthday.')
+        if(pathname.endsWith('/preview'))return (sendJson(res,200,{ok:true,image:await postcard(m,year)}),true)
+        if(!m.email)return fail(400,'No email on file.')
+        const rec=await dispatch(m,year,'admin',body.resend===true)
+        if(!rec)return fail(409,'Already sent or scheduled.')
+        return (sendJson(res,200,{ok:!['failed','skipped'].includes(rec.status),entry:rec,error:rec.error}),true)
       }
 
       if (pathname === '/api/admin/mail/birthdays/run') {
-        return (sendJson(res, 200, { ok: true, ...(await runBirthdays()) }), true);
+        return (sendJson(res, 200, { ok: true, ...(await runBirthdays('admin',await scopedMembers())) }), true);
       }
 
       if (pathname === '/api/admin/mail/flush') {
@@ -546,4 +592,4 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
   return { handle, runDaily, birthdayToday };
 }
 
-module.exports = { createMailRoutes, birthdayToday, parseDob };
+module.exports = { createMailRoutes, birthdayToday, birthdayWindow, parseDob };

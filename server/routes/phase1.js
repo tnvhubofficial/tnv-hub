@@ -627,7 +627,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
   }
 
   // ---------------------------------------------------------------------------
-  // Public volunteer portfolio
+  // Public volunteer collaboration
   // Every approved member has one at /volunteer/<name>-<tnv id>, unless they hide it.
   // Only public-safe fields leave the server: never phone, email, address, Aadhaar,
   // date of birth, blood group or ward.
@@ -930,7 +930,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
           key.endsWith(x.id)
         );
         if (!item || item.status !== 'approved') {
-          return fail(404, 'No public portfolio was found for this institution.'), true;
+          return fail(404, 'No public collaboration was found for this institution.'), true;
         }
         const extras = await loadMap(KEYS.extras);
         const memberIds = Object.keys(extras).filter(id => extras[id] && extras[id].ngo_id === item.id);
@@ -1002,15 +1002,15 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
       if (method === 'GET' && pathname.startsWith('/api/portfolio/')) {
         const key = decodeURIComponent(pathname.slice('/api/portfolio/'.length));
         const p = await findApprovedByTnvId(key);
-        if (!p) return fail(404, 'No public portfolio was found for this volunteer.'), true;
+        if (!p) return fail(404, 'No public collaboration was found for this volunteer.'), true;
         const extras = await loadMap(KEYS.extras);
         if (extras[p.id] && extras[p.id].portfolio_hidden) {
-          return fail(404, 'This volunteer has chosen to keep their portfolio private.', { private: true }), true;
+          return fail(404, 'This volunteer has chosen to keep their collaboration private.', { private: true }), true;
         }
         return sendJson(res, 200, { ok: true, portfolio: await buildPortfolio(p, extras) }), true;
       }
 
-      // ---- Signed-in member: their own portfolio link and whether it is public ----
+      // ---- Signed-in member: their own collaboration link and whether it is public ----
       if (pathname === '/api/my-portfolio') {
         const user = await getAuthUser(req);
         if (!user || user.role === 'ngo') return fail(401, 'Please sign in.'), true;
@@ -1023,6 +1023,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         if (method === 'GET' || method === 'POST') {
           return sendJson(res, 200, {
             ok: true,
+            organisation: extras[user.id]?.ngo_id ? (await loadCollabList()).filter(o=>o.id===extras[user.id].ngo_id).map(o=>({name:o.organisation_name,code:o.org_code,status:o.status}))[0] : null,
             available: user.status === 'approved' && Boolean(user.tnv_id),
             tnv_id: user.tnv_id || null,
             full_name: user.full_name,
@@ -1352,6 +1353,14 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
           const resource = pathname.split('/').pop();
           const ok = (data = {}) => { sendJson(res, 200, { ok: true, ...data }); return true; };
           const roles = await designations();
+          if(resource==='participation' && method==='GET'){
+            const member=await findMember(query.id)
+            if(!member)return fail(404,'Member not found.'),true
+            const [visible]=await decorateQueue([{...member,district_name:member.district_name||districts.find(d=>d.id===Number(member.district_id))?.name}],user,{includeActivity:false})
+            if(!visible)return fail(403,'Outside your district.'),true
+            const {events,stats}=await buildPortfolio(visible,{})
+            return ok({events,stats})
+          }
           if (resource === 'roles' && method === 'GET') return ok({ roles });
           const newCall = resource === 'portfolio-calls' && method === 'POST';
           if (!isMaster && !newCall) return fail(403, 'Master Admin required.'), true;
@@ -1449,7 +1458,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
           const body = await readJson(req);
           if (!['approved', 'rejected', 'pending'].includes(body.decision)) return fail(400, 'Choose approve or reject.'), true;
           const remarks = str(body.remarks);
-          if (body.decision === 'rejected' && !remarks) return fail(400, 'Add a remark explaining why the application is rejected.'), true;
+
           const list = await loadCollabList();
           const item = list.find(x => x.id === body.id);
           if (!item) return fail(404, 'Application not found.'), true;

@@ -165,7 +165,7 @@ export default function JoinChoiceSection({ showBanner = ENABLE_TNV_365_BANNER, 
         {showSecondaryLinks && (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-neutral-600">
             <Link to="/register?type=institution" className="font-semibold text-brand-green-dark hover:underline">
-              Portfolio &rarr;
+              Collaboration &rarr;
             </Link>
             <Link to="/register?type=club" className="font-semibold text-brand-green-dark hover:underline">
               Join via TNV Club &rarr;

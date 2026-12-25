@@ -5,10 +5,16 @@
   "description": "TNV Hub REST API Server",
   "main": "server.js",
   "scripts": {
+    "postinstall": "node sync-signature.js",
     "start": "node server.js",
     "dev": "node server.js",
     "test": "node ../scripts/test.js",
     "test:events": "node test/verify_event_management.test.js",
     "test:tasks": "node test/verify_task_management.test.js"
+  },
+  "dependencies": {
+    "@fontsource/libre-baskerville": "^5.3.1",
+    "@fontsource/noto-sans-tamil": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1"
   }
 }

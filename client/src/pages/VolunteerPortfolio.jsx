@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import Spinner from '../components/Spinner.jsx';
 import { getPortfolio, portfolioPath, tnvIdFromSlug } from '../lib/portfolio.js';
 
-// Public volunteer portfolio: who the volunteer is in TNV and what they have done,
+// Public volunteer collaboration: who the volunteer is in TNV and what they have done,
 // compiled from TNV records. Laid out like a public officer profile: a profile card,
 // a written summary, the current role, a year-at-a-glance strip, computed facts and
 // a sortable list of every event they joined. Private details are never shown.
@@ -95,7 +95,7 @@ export default function VolunteerPortfolio() {
     setState({ loading: true, error: '', isPrivate: false, portfolio: null });
     setShowAll(false);
     if (!tnvId) {
-      setState({ loading: false, error: 'This portfolio link is not valid.', isPrivate: false, portfolio: null });
+      setState({ loading: false, error: 'This collaboration link is not valid.', isPrivate: false, portfolio: null });
       return undefined;
     }
     getPortfolio(tnvId).then(res => {
@@ -105,7 +105,7 @@ export default function VolunteerPortfolio() {
         loading: false,
         isPrivate: Boolean(res.data?.private),
         portfolio: null,
-        error: res.status === 0 ? "We couldn't reach the TNV server. Please try again." : res.data?.error || 'This portfolio could not be found.'
+        error: res.status === 0 ? "We couldn't reach the TNV server. Please try again." : res.data?.error || 'This collaboration could not be found.'
       });
     });
     return () => { alive = false; };
@@ -114,7 +114,7 @@ export default function VolunteerPortfolio() {
   const p = state.portfolio;
 
   useEffect(() => {
-    if (p) document.title = `${p.full_name} – TNV Volunteer Portfolio`;
+    if (p) document.title = `${p.full_name} – TNV Volunteer Collaboration`;
   }, [p]);
 
   // Events joined in each of the last 12 months
@@ -174,7 +174,7 @@ export default function VolunteerPortfolio() {
       <section className="bg-neutral-bg py-16">
         <div className="container-page max-w-lg text-center">
           <div className="rounded-2xl bg-white p-8 shadow-sm ring-1 ring-brand-green-tint/80">
-            <h1 className="font-display text-2xl font-bold text-neutral-ink">{state.isPrivate ? 'This portfolio is private' : 'Portfolio not found'}</h1>
+            <h1 className="font-display text-2xl font-bold text-neutral-ink">{state.isPrivate ? 'This collaboration is private' : 'Collaboration not found'}</h1>
             <p className="mt-2 text-sm text-neutral-muted">{state.error}</p>
             <Link to="/" className="btn-primary mt-6 inline-flex min-h-tap px-5">Go to the home page</Link>
           </div>
@@ -436,7 +436,7 @@ export default function VolunteerPortfolio() {
         )}
 
         <p className="px-1 text-xs text-neutral-500">
-          Compiled from Tamil Nadu Volunteers records. Contact details are never shown on this page. Volunteers can make their portfolio private from their dashboard.
+          Compiled from Tamil Nadu Volunteers records. Contact details are never shown on this page. Volunteers can make their collaboration private from their dashboard.
         </p>
       </div>
     </section>

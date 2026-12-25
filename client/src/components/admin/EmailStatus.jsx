@@ -119,7 +119,7 @@ export default function EmailStatus({ adminEmail = '' }) {
                 tone={logOnly || !status.configured ? 'text-amber-700' : 'text-brand-green-dark'}
               />
               <Tile label="Sent today" value={`${status.sent_today} / ${status.daily_limit}`} note={`${status.remaining_today} left today`} />
-              <Tile label="Queued" value={status.queued} note="Sent by the 7:00 AM daily job" tone={status.queued ? 'text-amber-700' : 'text-neutral-900'} />
+              <Tile label="Queued" value={status.queued} note="Sent by the 8:00 AM IST daily job" tone={status.queued ? 'text-amber-700' : 'text-neutral-900'} />
               <Tile label="Failed" value={status.failed} note="See the reason in the log" tone={status.failed ? 'text-rose-700' : 'text-neutral-900'} />
             </div>
 

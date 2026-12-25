@@ -57,3 +57,5 @@ function fillCard(card, member) {
 }
 
 module.exports = { BIRTHDAY_CARDS, pickBirthdayCard, fillCard };
+
+module.exports.birthdayGreeting = process.env.TNV_BIRTHDAY_MESSAGE?.trim().slice(0,350) || 'Wishing you a very Happy Birthday! Thank you for your selfless dedication and service to the people of Tamil Nadu. May this year bring you good health, happiness, and continued strength to inspire change.'

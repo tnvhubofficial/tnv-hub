@@ -45,6 +45,7 @@ const PageFallback = (
 export default function App() {
   const location = useLocation();
   const user = getCurrentUser();
+  const collaborationPortal = getToken() && location.search !== '?public=1';
   const memberEvents = location.pathname === '/events' && !location.search && getToken()
     && user?.role !== 'ngo';
   return (
@@ -56,9 +57,10 @@ export default function App() {
         <Route path="/join" element={<Join />} />
         <Route path="/join-volunteer" element={<JoinVolunteer />} />
         <Route path="/supporting-member" element={<SupportingMember />} />
-        <Route path="/portfolio" element={<CollaborateInstitution />} />
-        <Route path="/collab/*" element={<Navigate replace to="/portfolio" />} />
-        <Route path="/collaborate-institution" element={<Navigate replace to="/portfolio" />} />
+        {!collaborationPortal && <Route path="/collaboration" element={<CollaborateInstitution />} />}
+        <Route path="/events/:eventId" element={<Events />} />
+        <Route path="/collab/*" element={<Navigate replace to="/collaboration" />} />
+        <Route path="/collaborate-institution" element={<Navigate replace to="/collaboration" />} />
         <Route path="/register" element={<Register />} />
         <Route path="/register/payment" element={<Payment />} />
         <Route path="/login" element={<Login />} />
@@ -83,7 +85,11 @@ export default function App() {
       {['/dashboard', '/tasks', '/notifications', '/id-card', '/certificates', '/appointment-letter', '/social-media', '/social-media/whatsapp'].map(path => (
         <Route key={path} path={path} element={<Dashboard />} />
       ))}
-      <Route path="/ngo" element={<NgoPortal />} />
+      {collaborationPortal && <Route path="/collaboration" element={user?.role === 'ngo' ? <NgoPortal /> : <Dashboard />} />}
+      <Route path="/collaborations" element={<Admin />} />
+      {['/portfolio/*','/portfolios/*','/admin/portfolio/*','/admin/portfolios/*','/dashboard/portfolio/*'].map(path =>
+        <Route key={path} path={path} element={<Navigate replace to={{ pathname: path.startsWith('/admin') || path === '/portfolios/*' ? '/collaborations' : '/collaboration', search:location.search, hash:location.hash }} />} />)}
+      <Route path="/ngo"  element={<NgoPortal />} />
       <Route path="/admin" element={<Admin />} />
       <Route path="/admin/queue" element={<Admin />} />
       <Route path="/admin/applicants/:id" element={<AdminReview />} />

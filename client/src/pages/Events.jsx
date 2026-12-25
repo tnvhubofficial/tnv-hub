@@ -1,8 +1,9 @@
+import {EventQRButton} from '../components/EventQRModal.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { getDistrictBySlug } from '../data/districts';
 import { eventTabs, WhatsAppShare } from '../components/EventShare';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   getEvents,
   registerForEvent,
@@ -97,7 +98,8 @@ export default function Events() {
   const [search, setSearch] = useState('');
   
   // Modals & User Interaction
-  const selectedEventId = searchParams.get('event');
+  const {eventId}=useParams();
+  const selectedEventId = eventId || searchParams.get('event');
   const openEvent = id => {
     const next = new URLSearchParams(searchParams);
     next.set('event', id);
@@ -182,6 +184,7 @@ export default function Events() {
 
   const closeEventDetails = () => {
 
+    if(eventId)return navigate('/events?public=1',{replace:true});
     if (searchParams.has('event')) {
       const next = new URLSearchParams(searchParams);
       next.delete('event');
@@ -1042,7 +1045,8 @@ export default function Events() {
                       </span>
                     </div>
 
-                    <div className="absolute z-20 top-3 right-3 flex items-center gap-1.5">
+                    <div className="absolute z-20 top-3 right-3 flex flex-col-reverse sm:flex-row items-end sm:items-center gap-1.5">
+                      <EventQRButton event={evt} compact/>
                       {evt.status !== 'Completed' && (
                         evt.is_checkout_open ? (
                           <button
@@ -1059,24 +1063,9 @@ export default function Events() {
                               <path d="M12 2l2.92 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.08-1.01L12 2z" />
                             </svg>
                           </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenVisitorRegister(evt, true);
-                            }}
-                            className="p-2 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white ring-2 ring-white shadow-md transition-transform hover:scale-105"
-                            title="Show QR Pass"
-                            aria-label={`Show QR Pass for ${evt.title}`}
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6m-6-6h2m4 0h0" />
-                            </svg>
-                          </button>
-                        )
+                        ) : null
                       )}
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-xs text-white">
+                      <span className="max-w-[8rem] truncate text-xs font-bold px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-xs text-white">
                         📍 {evt.district}
                       </span>
                     </div>
@@ -2144,6 +2133,7 @@ export default function Events() {
                 &larr; Back to All Events
               </button>
               <div className="flex flex-wrap items-center gap-2">
+                <EventQRButton event={selectedEvent} />
                 {selectedEvent.status !== 'Completed' && (
                   selectedEvent.is_checkout_open ? (
                     <button
@@ -2161,23 +2151,7 @@ export default function Events() {
                       </svg>
                       <span>Checkout</span>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleOpenVisitorRegister(selectedEvent, true);
-                        closeEventDetails();
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white ring-2 ring-emerald-200 text-xs font-extrabold shadow-sm transition-transform hover:scale-105"
-                      title="Show QR Pass"
-                      aria-label={`Show QR Pass for ${selectedEvent.title}`}
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6" />
-                      </svg>
-                      <span>Show QR</span>
-                    </button>
-                  )
+                  ) : null
                 )}
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-brand-green-tint text-brand-green-dark">
                   {getEventCategory(selectedEvent)}

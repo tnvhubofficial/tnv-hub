@@ -99,7 +99,7 @@ export async function deleteMember(profile_id) {
   });
 }
 
-// Portfolio & partnership applications (separate workflow from volunteers)
+// Collaboration & partnership applications (separate workflow from volunteers)
 export async function getCollabApplications() {
   const token = getToken();
   return await api('/api/admin/collab', { token });
@@ -218,8 +218,8 @@ export async function sendTestEmail(to) {
   return await api('/api/admin/mail/test', { method: 'POST', token: getToken(), body: { to } });
 }
 
-export async function sendBirthdayEmail(profile_id) {
-  return await api('/api/admin/mail/birthday', { method: 'POST', token: getToken(), body: { profile_id } });
+export async function sendBirthdayEmail(profile_id, year, resend) {
+  return await api('/api/admin/mail/birthday', { method: 'POST', token: getToken(), body: { profile_id, year, resend } });
 }
 
 export async function runBirthdayEmails() {

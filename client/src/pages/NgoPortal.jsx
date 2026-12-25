@@ -13,7 +13,7 @@ import Spinner from '../components/Spinner.jsx';
 
 const STATUS = {
   pending: { label: 'Under review', cls: 'border-amber-200 bg-amber-50 text-amber-800', text: 'Our team is reviewing your application and will be in touch shortly.' },
-  approved: { label: 'Approved Partner', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800', text: 'Your organisation is an approved TNV partner.' },
+  approved: { label: 'Active Partner', cls: 'border-emerald-200 bg-emerald-50 text-emerald-800', text: 'Your organisation is an approved TNV partner.' },
   rejected: { label: 'Not approved', cls: 'border-rose-200 bg-rose-50 text-rose-800', text: 'This application was not approved.' }
 };
 
@@ -202,10 +202,10 @@ export default function NgoPortal() {
 
   // Modular WORKSPACE navigation leaving a clean slot before Sign Out for Phase 4
   const navItems = [
-    { id: 'overview', label: 'Overview', icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z' },
+    { id: 'overview', label: 'My Collaboration', icon: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z' },
     { id: 'volunteers', label: `Our Volunteers (${stats.total})`, badgeCount: stats.total, icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
-    { id: 'activities', label: 'Tasks & Events', badgeCount: stats.upcomingEvents || null, icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
-    { id: 'requests', label: 'Requests to TNV', badgeCount: stats.pendingRequests || null, icon: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' },
+    { id: 'activities', label: 'Joint Events & Tasks', badgeCount: stats.upcomingEvents || null, icon: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z' },
+    { id: 'requests', label: 'Collaboration Requests', badgeCount: stats.pendingRequests || null, icon: 'M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z' },
     { id: 'support', label: 'Queries & Support', icon: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z' },
     { id: 'profile', label: 'Organisation Profile', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' }
   ];
@@ -327,7 +327,7 @@ export default function NgoPortal() {
                     <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
                     </svg>
-                    <span>Public Portfolio</span>
+                    <span>Public Collaboration</span>
                   </span>
                   <span className="text-xs font-bold text-brand-yellow">↗</span>
                 </Link>
@@ -375,9 +375,9 @@ export default function NgoPortal() {
                 {activeTab === 'volunteers'
                   ? 'Linked Volunteers Roster'
                   : activeTab === 'activities'
-                  ? 'Tasks & Events'
+                  ? 'Joint Events & Tasks'
                   : activeTab === 'requests'
-                  ? 'Requests to TNV'
+                  ? 'Collaboration Requests'
                   : activeTab === 'support'
                   ? 'Queries & Support'
                   : activeTab === 'profile'
@@ -488,7 +488,7 @@ export default function NgoPortal() {
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {orgCode && (
                               <span className="inline-flex items-center rounded-full border border-brand-green/30 bg-white px-3 py-0.5 font-mono text-xs font-bold text-brand-green-dark">
-                                ID: {orgCode}
+                                Org ID: {orgCode}
                               </span>
                             )}
                             <span className={`inline-block rounded-full border px-3 py-0.5 text-xs font-bold ${status.cls}`}>
@@ -509,7 +509,7 @@ export default function NgoPortal() {
                             to={portfolioUrl}
                             className="btn-register min-h-tap px-4 text-xs font-bold flex items-center justify-center gap-1.5"
                           >
-                            View Public Portfolio ↗
+                            View Public Collaboration ↗
                           </Link>
                         )}
                         <button
@@ -526,10 +526,12 @@ export default function NgoPortal() {
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <KpiCard label="Total Volunteers" value={stats.total} note="Linked to your organisation" />
                     <KpiCard label="Active Members" value={stats.active} note="Approved by TNV" accent="text-emerald-700" />
-                    <KpiCard label="Upcoming Events" value={stats.upcomingEvents} note="Tasks & Events pipeline" />
-                    <KpiCard label="Pending Requests" value={stats.pendingRequests} note="Awaiting TNV response" accent="text-amber-700" />
+                    <KpiCard label="Upcoming Events" value={stats.upcomingEvents} note="Joint Events & Tasks pipeline" />
+
+                    <KpiCard label="Pending Requests"  value={stats.pendingRequests} note="Awaiting TNV response" accent="text-amber-700" />
                   </div>
 
+                  {org.status === 'approved' && <button type="button" onClick={() => switchTab('requests')} className="rounded-xl bg-brand-yellow p-3 text-sm font-bold text-brand-green-dark">Submit Collaboration Request</button>}
                   {/* Collaboration Letter Summary Card */}
                   <CollaborationLetter
                     org={org}
@@ -542,7 +544,7 @@ export default function NgoPortal() {
                     <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green-tint/80">
                       <div className="flex items-center justify-between gap-3">
                         <div>
-                          <h3 className="font-display text-base font-bold text-brand-green-dark">Upcoming Org Tasks &amp; Events</h3>
+                          <h3 className="font-display text-base font-bold text-brand-green-dark">Upcoming Joint Events &amp; Tasks</h3>
                           <p className="text-xs text-neutral-muted">Activities scoped to your organisation</p>
                         </div>
                         <button type="button" onClick={() => switchTab('activities')} className="text-xs font-bold text-brand-green hover:underline">
@@ -551,7 +553,7 @@ export default function NgoPortal() {
                       </div>
                       {(state.summary?.upcoming_activities || []).length === 0 ? (
                         <p className="py-8 text-center text-sm text-neutral-500">
-                          No upcoming tasks or events yet. Create one under Tasks &amp; Events.
+                          No upcoming tasks or events yet. Create one under Joint Events &amp; Tasks.
                         </p>
                       ) : (
                         <ul className="mt-3 divide-y divide-neutral-100">
@@ -773,7 +775,7 @@ export default function NgoPortal() {
                         )}
                         {portfolioUrl && (
                           <Link to={portfolioUrl} className="btn-outline min-h-tap px-4 text-xs font-bold">
-                            Open Public Portfolio ↗
+                            Open Public Collaboration ↗
                           </Link>
                         )}
                       </div>
@@ -838,7 +840,7 @@ export default function NgoPortal() {
                     <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 space-y-4">
                       {Array.isArray(org.interests) && org.interests.length > 0 && (
                         <div>
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Portfolio areas</h3>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Collaboration areas</h3>
                           <div className="mt-2 flex flex-wrap gap-2">
                             {org.interests.map(tag => (
                               <span key={tag} className="rounded-full bg-brand-green-tint px-3 py-1 text-xs font-semibold text-brand-green-dark">

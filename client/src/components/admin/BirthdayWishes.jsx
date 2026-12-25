@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BirthdayCard from '../BirthdayCard.jsx';
-import { pickBirthdayCard, fillCard } from '../../data/birthdayCards.js';
+import {api} from '../../lib/api'
+import {getToken} from '../../lib/session'
+import {getQueue} from '../../lib/adminService'
 import { sendBirthdayEmail, runBirthdayEmails } from '../../lib/adminService.js';
 
 // Birthday Wishes: pick a range (today, next days, a month, or between two dates),
@@ -9,10 +11,6 @@ import { sendBirthdayEmail, runBirthdayEmails } from '../../lib/adminService.js'
 // by WhatsApp or email. Emails can carry a link, such as a greeting card or a page
 // on the TNV site.
 //
-// Every member also gets one of four designed birthday cards (picked at random for the
-// year). The portal emails it at 7:00 AM on their birthday and shows it on their
-// dashboard; admins can preview it here and send it by email straight away.
-
 const TEMPLATES = [
   {
     id: 'warm',
@@ -81,8 +79,8 @@ function emailLink(email, subject, body) {
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-export default function BirthdayWishes({ members, initialRange = 'today' }) {
-  const today = startOfDay(new Date());
+export default function BirthdayWishes({ members, openMember, initialRange = 'today' }) {
+  const today = startOfDay(new Date(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})+'T00:00:00'));
   const [range, setRange] = useState(initialRange); // today | week | month30 | month | between
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [fromDate, setFromDate] = useState(ymd(today));
@@ -110,7 +108,7 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
     }
 
     return (members || [])
-      .filter(m => m && !m.blocked && (!district || m.district_name === district))
+      .filter(m => m && !m.blocked && !['master_admin','dept_admin','ngo'].includes(m.role) && !['rejected','blocked','inactive','deleted'].includes(m.status) && (!district || m.district_name === district))
       .map(m => {
         const dob = parseDob(m.dob);
         if (!dob) return null;
@@ -156,14 +154,46 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
   const preview = messageFor(sample);
   const emails = list.map(m => m.email).filter(Boolean);
   const isToday = m => m.date.getTime() === today.getTime();
-  const cardFor = m => fillCard(pickBirthdayCard(m.id, m.date.getFullYear()), m);
+  const [photos,setPhotos]=useState({})
+  const [logs,setLogs]=useState([])
+  const ids=list.filter(m=>!m.photo_path&&!m.photo_url&&!Object.hasOwn(photos,m.id)).map(m=>m.id).join(',')
+  useEffect(()=>{
+    if(!ids)return
+    let alive=true
+    async function load(){
+      const pending=ids.split(','),next={}
+      while(alive&&pending.length){
+        const group=pending.splice(0,20)
+        const result=await getQueue({photos:group.join(',')})
+        if(!result.ok)return
+        for(const id of group)next[id]=null
+        for(const row of result.data.queue)next[row.id]=row.photo_path
+      }
+      if(alive)setPhotos(old=>({...old,...next}))
+    }
+    load()
+    return ()=>{alive=false}
+  },[ids])
+  async function refresh(){
+    const res=await api('/api/admin/mail/birthdays/status',{token:getToken()})
+    if(res.ok)setLogs(res.data.entries)
+  }
+  useEffect(()=>{
+   refresh()
+   const timer=setInterval(refresh,20000)
+   return ()=>clearInterval(timer)
+  },[])
+  const status=m=>logs.find(row=>row.userId===m.id&&row.year===m.date.getFullYear())?.status
   const todaysCount = list.filter(isToday).length;
 
   const sendCard = async m => {
+    const resend=['sent','logged'].includes(status(m))
+    if((resend||!isToday(m))&&!window.confirm((resend?'Resend':'Send')+' the birthday email now to '+m.full_name+'?'))return
     setMailState(st => ({ ...st, [m.id]: 'sending' }));
-    const res = await sendBirthdayEmail(m.id);
-    const result = res.ok
-      ? (res.data.entry && res.data.entry.status === 'queued' ? 'Queued: today’s email limit is reached, it goes out tomorrow.' : 'sent')
+    const res = await sendBirthdayEmail(m.id,m.date.getFullYear(),resend);
+    refresh();
+    const result = res.ok && res.data.ok !== false
+      ? (res.data.entry?.status === 'logged' ? 'Test mode · email logged only.' : res.data.entry?.status === 'queued' ? 'Queued: today’s email limit is reached, it goes out tomorrow.' : 'sent')
       : res.status === 409 ? 'Already emailed this year.' : (res.data.error || 'Could not send. Try again.');
     setMailState(st => ({ ...st, [m.id]: result }));
   };
@@ -171,6 +201,7 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
   const runToday = async () => {
     setRunState('running');
     const res = await runBirthdayEmails();
+    refresh();
     if (!res.ok) return setRunState({ tone: 'error', text: res.data.error || 'Could not send the birthday cards. Try again.' });
     const d = res.data;
     const parts = [`${d.sent} sent`];
@@ -203,7 +234,7 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-neutral-900">🎂 Birthday cards go out by themselves</p>
           <p className="text-xs text-neutral-700 mt-0.5">
-            At 7:00 AM on their birthday each member gets one of four card designs by email, and the same card on their dashboard.
+            Personalized cards are scheduled for 8:00 AM IST and stay on the dashboard through the following seven days.
             Click a card below to preview it.
           </p>
           {runState && runState !== 'running' && (
@@ -338,40 +369,37 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
               return (
                 <li key={m.id} className="min-w-0 flex flex-col gap-3 rounded-xl border border-neutral-200 p-3.5">
                   <div className="flex items-center gap-3 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMember(m)}
-                      className="w-28 shrink-0 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
-                      aria-label={`Preview ${m.full_name || 'member'}’s birthday card`}
-                      title="Preview birthday card"
-                    >
-                      <BirthdayCard card={cardFor(m)} size="sm" />
+                    <button onClick={()=>openMember(m)} className="h-14 w-14 rounded-full bg-emerald-50 shrink-0 overflow-hidden">
+                     {m.photo_path||m.photo_url||photos[m.id]?<img className="h-full w-full object-cover" alt={m.full_name} src={m.photo_path||m.photo_url||photos[m.id]}/>:m.full_name?.[0]}
                     </button>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-neutral-900 truncate">{m.full_name || m.username}</p>
+                      <button onClick={()=>openMember(m)} className="text-left text-sm font-bold text-brand-green-dark">{m.full_name || m.username}</button>
+                      <p className="text-xs">{m.tnv_id||'ID pending'} · {m.appointment_title||m.role||'Volunteer'}</p>
                       <p className="text-[0.6875rem] text-neutral-500 truncate">
                         <span className={isToday(m) ? 'font-bold text-amber-700' : ''}>{isToday(m) ? 'Today' : formatDay(m.date)}</span> · turns {m.turning}{m.district_name ? ` · ${m.district_name}` : ''}
                       </p>
-                      <p className="text-[0.6875rem] text-neutral-400 truncate">{cardFor(m).name} card</p>
+                      <span className="inline-block bg-emerald-50 text-brand-green-dark text-xs font-bold rounded-full px-2 py-1">{status(m)==='sent'?'Birthday Email Sent ✓':['sending','queued'].includes(status(m))||(!status(m)&&m.email&&m.date>today)?'Scheduled':'Pending'}</span>
                       {mailState[m.id] && !['sending', 'sent'].includes(mailState[m.id]) && (
                         <p role="status" className="text-[0.6875rem] font-bold text-amber-800">{mailState[m.id]}</p>
                       )}
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
+                    <button className="rounded-lg border p-2 text-xs font-bold" onClick={()=>openMember(m)}>View Profile →</button>
+                    <button className="rounded-lg border p-2 text-xs font-bold" onClick={()=>setPreviewMember(m)}>Preview Birthday Card</button>
                     {wa && (
                       <a href={wa} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                         WhatsApp
                       </a>
                     )}
-                    {m.email && isToday(m) && (
+                    {m.email && (
                       <button
                         type="button"
                         onClick={() => sendCard(m)}
-                        disabled={mailState[m.id] === 'sending' || mailState[m.id] === 'sent'}
+                        disabled={mailState[m.id] === 'sending' || ['sending','queued'].includes(status(m))}
                         className="px-3 py-2 rounded-lg bg-brand-green-dark text-white text-xs font-bold hover:bg-brand-green disabled:opacity-60"
                       >
-                        {mailState[m.id] === 'sending' ? 'Sending…' : mailState[m.id] === 'sent' ? 'Card emailed' : 'Email card'}
+                        {mailState[m.id] === 'sending' ? 'Sending…' : ['sent','logged'].includes(status(m)) ? 'Resend Wish Email' : 'Send Wish Email'}
                       </button>
                     )}
                     {mail && (
@@ -400,14 +428,10 @@ export default function BirthdayWishes({ members, initialRange = 'today' }) {
           onKeyDown={e => e.key === 'Escape' && setPreviewMember(null)}
         >
           <div className="w-full max-w-2xl" onClick={e => e.stopPropagation()}>
-            <BirthdayCard
-              card={cardFor(previewMember)}
-              turning={previewMember.turning}
-              footer={`With love from ${previewMember.district_name || 'Tamil Nadu'}`}
-            />
+            <BirthdayCard member={previewMember} />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-white">
-                {cardFor(previewMember).name} design · {isToday(previewMember) ? 'today' : formatDay(previewMember.date)}
+                TNV Birthday Card · {isToday(previewMember) ? 'today' : formatDay(previewMember.date)}
               </p>
               <button type="button" autoFocus onClick={() => setPreviewMember(null)} className="px-4 py-2 rounded-lg bg-white text-xs font-bold text-neutral-900 hover:bg-neutral-100">
                 Close

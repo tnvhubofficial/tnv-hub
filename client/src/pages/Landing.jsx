@@ -56,7 +56,7 @@ function Hero() {
                 to="/register?type=institution"
                 className="btn border-2 border-brand-yellow/80 bg-brand-yellow/10 px-5 py-2.5 text-xs sm:text-sm lg:text-base font-bold text-brand-yellow hover:bg-brand-yellow hover:text-neutral-900 transition-all"
               >
-                Portfolio
+                Collaboration
               </Link>
               <Link
                 to="/donate"
@@ -356,7 +356,7 @@ function CollaborateSection() {
                 For Institutions & Corporates
               </span>
               <h3 className="font-display text-lg sm:text-xl font-bold text-neutral-ink">
-                Portfolio
+                Collaboration
               </h3>
               <p className="mt-2 text-xs sm:text-sm leading-relaxed text-neutral-muted">
                 Colleges, Universities (NSS/NCC cells), Corporate CSR teams, Schools, Clubs, and Registered NGOs can partner with TNV for statewide social impact programmes.
@@ -375,7 +375,7 @@ function CollaborateSection() {
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
   <Link
-    to="/portfolio"
+    to="/collaboration"
     className="inline-flex w-full sm:w-auto items-center justify-center rounded-xl border-2 border-brand-green-dark px-6 py-2.5 text-xs sm:text-sm font-bold text-brand-green-dark hover:bg-brand-green-tint"
   >
     Learn More &rarr;
@@ -385,7 +385,7 @@ function CollaborateSection() {
     to="/register?type=institution"
     className="btn inline-flex w-full sm:w-auto items-center justify-center rounded-xl bg-brand-green-dark px-6 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-brand-green shadow-sm"
   >
-    Portfolio &rarr;
+    Collaboration &rarr;
   </Link>
 </div>
           </div>

@@ -2,7 +2,7 @@
 // Gmail, Outlook and phone mail apps. Every template returns { subject, html, text }.
 // Rule kept from the original spec: emails never contain a password.
 
-const { fillCard } = require('./birthdayCards');
+const { birthdayGreeting } = require('./birthdayCards');
 const { qrDataUri, qrPngBuffer } = require('../lib/qr');
 const ORG = require('../data/org');
 
@@ -78,11 +78,11 @@ function approved({ full_name, tnv_id, role, portfolio_path }) {
 <span style="font-size:12px;color:${BRAND.muted}">Your TNV ID</span><br><strong style="font-size:20px;font-family:'Courier New',monospace;color:${BRAND.green}">${esc(tnv_id || '—')}</strong>
 ${role ? `<br><span style="font-size:13px;color:${BRAND.ink}">Role: ${esc(role)}</span>` : ''}
 </td></tr></table>
-<p style="margin:16px 0 0">Your ID card and appointment letter are now ready on your dashboard${portfolio_path ? ', and you have your own public volunteer portfolio' : ''}.</p>
+<p style="margin:16px 0 0">Your ID card and appointment letter are now ready on your dashboard${portfolio_path ? ', and you have your own public volunteer collaboration' : ''}.</p>
 ${button(portalUrl('/dashboard'), 'Download ID card')}
-${portfolio_path ? `<p style="margin:0;font-size:14px">Your portfolio: <a href="${esc(portalUrl(portfolio_path))}" style="color:${BRAND.green}">${esc(portalUrl(portfolio_path))}</a></p>` : ''}`
+${portfolio_path ? `<p style="margin:0;font-size:14px">Your collaboration: <a href="${esc(portalUrl(portfolio_path))}" style="color:${BRAND.green}">${esc(portalUrl(portfolio_path))}</a></p>` : ''}`
   });
-  const text = `Congratulations, ${firstName(full_name)}!\n\nYour application is approved. Your TNV ID: ${tnv_id || '-'}${role ? `\nRole: ${role}` : ''}\n\nDownload your ID card and appointment letter: ${portalUrl('/dashboard')}${portfolio_path ? `\nYour portfolio: ${portalUrl(portfolio_path)}` : ''}`;
+  const text = `Congratulations, ${firstName(full_name)}!\n\nYour application is approved. Your TNV ID: ${tnv_id || '-'}${role ? `\nRole: ${role}` : ''}\n\nDownload your ID card and appointment letter: ${portalUrl('/dashboard')}${portfolio_path ? `\nYour collaboration: ${portalUrl(portfolio_path)}` : ''}`;
   return { subject, html, text };
 }
 
@@ -154,7 +154,7 @@ function ngoDecision({ organisation_name, org_code, decision, remarks }) {
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">${ok ? 'Your application is approved' : 'Your application was not approved'}</h1>
 ${org_code ? `<p style="margin:0 0 10px;font-size:13px;color:#374151">Organisation ID: <strong>${esc(org_code)}</strong></p>` : ''}
 <p style="margin:0 0 12px">${ok
-  ? `${esc(organisation_name)} is now a Tamil Nadu Volunteers collaboration partner. Your official Portfolio Letter is ready in the Partner Portal.`
+  ? `${esc(organisation_name)} is now a Tamil Nadu Volunteers collaboration partner. Your official Collaboration Letter is ready in the Partner Portal.`
   : `Thank you for your interest in partnering with Tamil Nadu Volunteers. We are unable to approve the application for ${esc(organisation_name)} at this time.`}</p>
 ${remarks ? `<p style="margin:0 0 12px;padding:12px;background:#F9FAFB;border-radius:6px"><strong>Note from TNV:</strong> ${esc(remarks)}</p>` : ''}
 ${button(portalUrl('/ngo'), 'Open your organisation portal')}`
@@ -165,13 +165,13 @@ ${button(portalUrl('/ngo'), 'Open your organisation portal')}`
 
 function collaborationLetter({ organisation_name, org_code, reference_id, status_label, location, is_verified, issued_at }) {
   const subject = is_verified
-    ? `Partner of Tamil Nadu Volunteers — Portfolio Letter (${org_code})`
-    : `Provisional Portfolio Acknowledgment — ${organisation_name} (${org_code})`;
+    ? `Partner of Tamil Nadu Volunteers — Collaboration Letter (${org_code})`
+    : `Provisional Collaboration Acknowledgment — ${organisation_name} (${org_code})`;
   const html = layout({
-    preheader: `Portfolio Letter for ${organisation_name} (${org_code}).`,
+    preheader: `Collaboration Letter for ${organisation_name} (${org_code}).`,
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">Partner of Tamil Nadu Volunteers</h1>
 <p style="margin:0 0 14px">${is_verified
-  ? `Your official Portfolio Letter recognising <strong>${esc(organisation_name)}</strong> as a Verified Partner is enclosed below.`
+  ? `Your official Collaboration Letter recognising <strong>${esc(organisation_name)}</strong> as a Verified Partner is enclosed below.`
   : `This is a provisional acknowledgment for <strong>${esc(organisation_name)}</strong> while TNV completes partner verification.`}</p>
 <table role="presentation" width="100%" style="background:#F8FAF9;border:1px solid #D1FAE5;border-radius:8px;padding:12px;margin:0 0 16px;font-size:13px">
 <tr><td style="padding:4px 8px;color:#6B7280">Organisation ID</td><td style="padding:4px 8px;font-weight:700">${esc(org_code)}</td></tr>
@@ -180,7 +180,7 @@ function collaborationLetter({ organisation_name, org_code, reference_id, status
 ${location ? `<tr><td style="padding:4px 8px;color:#6B7280">Location</td><td style="padding:4px 8px">${esc(location)}</td></tr>` : ''}
 ${issued_at ? `<tr><td style="padding:4px 8px;color:#6B7280">Issued On</td><td style="padding:4px 8px">${esc(new Date(issued_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }))}</td></tr>` : ''}
 </table>
-${button(portalUrl('/ngo'), 'Open Portfolio Letter in Portal')}`
+${button(portalUrl('/ngo'), 'Open Collaboration Letter in Portal')}`
   });
   const text = `Partner of Tamil Nadu Volunteers\n\nOrganisation: ${organisation_name}\nOrganisation ID: ${org_code}\nStatus: ${status_label}\nReference: ${reference_id}\n${location ? `Location: ${location}\n` : ''}\nPortal: ${portalUrl('/ngo')}`;
   return { subject, html, text };
@@ -198,45 +198,13 @@ function broadcast({ full_name, subject, body }) {
 }
 
 // ---- Birthday card ----
-function birthday({ member, card, turning }) {
-  const c = fillCard(card, member);
-  const k = c.colors;
-  const dark = c.id === 'palm';
-  // Text colour for headings: the confetti yellow is too light on cream, so use amber
-  const strong = dark ? '#FFFFFF' : c.id === 'confetti' ? '#B45309' : k.accent;
-  const subject = `${c.emoji} Happy Birthday, ${firstName(member.full_name)}!`;
-  const confetti = c.id === 'confetti'
-    ? `<div style="font-size:22px;letter-spacing:6px;line-height:1">🎊 🎈 🎁 🎈 🎊</div>`
-    : c.id === 'kolam'
-      ? `<div style="font-size:18px;letter-spacing:10px;color:${k.accent};line-height:1">✦ · ✦ · ✦ · ✦</div>`
-      : c.id === 'palm'
-        ? `<div style="font-size:22px;letter-spacing:8px;line-height:1">🌱 🌴 🌱</div>`
-        : `<div style="font-size:22px;letter-spacing:8px;line-height:1">☀️ 🌼 ☀️</div>`;
-  const html = layout({
-    header: false, // the card carries the logo and name itself
-    preheader: `${c.title} – a wish from Tamil Nadu Volunteers`,
-    body: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${k.bg}" style="background:${c.id === 'sunrise' ? `linear-gradient(135deg,#FFE8DC,#FDE68A)` : k.bg};border:3px solid ${k.border};border-radius:16px">
-<tr><td style="padding:18px 18px 6px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="64" style="width:64px;vertical-align:middle"><img src="${esc(logoUrl())}" width="58" height="58" alt="TNV logo" style="display:block;width:58px;height:58px;border-radius:29px;background:#ffffff;border:3px solid ${k.border}"></td>
-<td align="center" style="vertical-align:middle;font-family:Arial,Helvetica,sans-serif"><span style="font-size:17px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:${dark ? k.accent : k.text}">Tamil Nadu Volunteers</span><br><span style="font-size:12px;font-weight:bold;color:${dark ? '#D1FAE5' : k.muted}">தமிழ்நாடு தன்னார்வலர்கள்</span></td>
-<td width="64" style="width:64px">&nbsp;</td>
-</tr></table>
-</td></tr>
-<tr><td align="center" style="padding:8px 20px 6px">${confetti}</td></tr>
-<tr><td align="center" style="padding:6px 20px 0;font-size:52px;line-height:1">${c.emoji}</td></tr>
-<tr><td align="center" style="padding:14px 24px 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:bold;color:${strong}">${esc(c.title)}</td></tr>
-<tr><td align="center" style="padding:6px 24px 0;font-family:Arial,Helvetica,sans-serif;font-size:15px;color:${dark ? k.accent : k.muted}">${esc(c.subtitle)}${turning ? ` · Turning ${esc(turning)} today` : ''}</td></tr>
-<tr><td style="padding:20px 24px 28px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${k.panel}" style="background:${k.panel};border-radius:12px"><tr><td style="padding:18px 20px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:${dark ? '#FFFFFF' : k.text};text-align:center">
-${esc(c.message)}<br><br><strong style="color:${dark ? k.accent : strong}">– Tamil Nadu Volunteers, ${esc(member.district_name || 'Tamil Nadu')}</strong>
-</td></tr></table>
-</td></tr>
-</table>
-${button(portalUrl('/dashboard'), 'See your birthday card', dark ? BRAND.green : k.accent)}`
-  });
-  const text = `${c.title}\n${c.subtitle}\n\n${c.message}\n\n– Tamil Nadu Volunteers, ${member.district_name || 'Tamil Nadu'}\n\nSee your card: ${portalUrl('/dashboard')}`;
-  return { subject, html, text };
+function birthday({member}) {
+  const subject = 'Happy Birthday, '+firstName(member.full_name)+'! — Warm Wishes from Tamil Nadu Volunteers';
+  const link = portalUrl('/dashboard');
+  const title = 'Dear '+member.full_name+',';
+  const closing = 'Hari Krishnan N · Tamil Nadu Volunteers, '+(member.district_name || 'Tamil Nadu');
+  const html = layout({preheader:subject,body:`<h2>${esc(title)}</h2><p>${esc(birthdayGreeting)}</p><p>${esc(closing)}</p>${button(link,'View & Download Your Birthday Card')}`});
+  return {subject,html,text:[title,birthdayGreeting,closing,link].join('\n\n')};
 }
 
 // ---- Visitor query received confirmation ----
@@ -416,7 +384,7 @@ ${badgeLabel}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:14px;margin:20px 0">
 <tr><td style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1E40AF">
 <strong>Enjoyed taking part in civic action?</strong><br>
-Thinking long term? Convert to a permanent TNV Volunteer in 2 minutes to get volunteer portfolios, state ID cards, and access to all drives across Tamil Nadu.<br>
+Thinking long term? Convert to a permanent TNV Volunteer in 2 minutes to get volunteer collaborations, state ID cards, and access to all drives across Tamil Nadu.<br>
 <a href="${esc(registerLink)}" style="display:inline-block;margin-top:8px;color:#1D4ED8;font-weight:bold;text-decoration:underline">Register as TNV Volunteer &rarr;</a>
 </td></tr>
 </table>` : '';

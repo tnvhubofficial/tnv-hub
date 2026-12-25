@@ -13,7 +13,7 @@ const constituenciesOf = names => names.flatMap(n => (REGISTRATION.options.const
 
 export const MODULE_LABELS = {
   members: 'Members Management',
-  collab: 'Portfolio',
+  collab: 'Collaborations',
   payments: 'Payments & ₹365 programmes',
   birthdays: 'Birthday Wishes',
   messages: 'Send Message',

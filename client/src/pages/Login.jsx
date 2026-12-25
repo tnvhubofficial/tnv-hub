@@ -107,7 +107,7 @@ export default function Login() {
       if (role === 'admin' || role === 'master_admin' || role === 'dept_admin') {
         navigate(fromPath && fromPath.startsWith('/admin') ? fromPath : '/admin', { replace: true });
       } else if (role === 'ngo') {
-        navigate('/ngo', { replace: true });
+        navigate('/collaboration', { replace: true });
       } else {
         navigate(fromPath || '/dashboard', { replace: true });
       }

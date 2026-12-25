@@ -5,7 +5,7 @@ import { useScrollFrame } from '../lib/motion.js';
 
 const NAV = [
   { label: 'About', href: '/#about' },
-  { label: 'Portfolio', href: '/portfolio' },
+  { label: 'Collaborate', href: '/collaboration' },
   { label: 'Our services', href: '/#programs' },
   { label: 'Gallery', href: '/#gallery' },
   { label: 'How joining works', href: '/#join' },

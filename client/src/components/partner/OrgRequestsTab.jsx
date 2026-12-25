@@ -156,7 +156,7 @@ export default function OrgRequestsTab({ org, members = [], activities = [], onS
     <div className="space-y-6">
       <section className="rounded-2xl bg-white p-5 sm:p-6 shadow-sm ring-1 ring-brand-green-tint/80 space-y-5">
         <div>
-          <h2 className="font-display text-lg font-bold text-brand-green-dark">Requests to TNV</h2>
+          <h2 className="font-display text-lg font-bold text-brand-green-dark">Collaboration Requests</h2>
           <p className="text-xs text-neutral-muted">
             Coordinate elevated partner access, approved volunteer contact access, event support, or organisation updates with the central TNV team.
           </p>

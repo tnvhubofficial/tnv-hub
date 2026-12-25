@@ -21,7 +21,7 @@ const POSTERS = [
     src: '/gallery/images/6152070404600696418.jpg',
     category: 'environment',
     partner: 'Govt Dept of Environment & Forest',
-    partnerBadge: 'Govt Portfolio',
+    partnerBadge: 'Govt Collaboration',
     title: '1 Crore Palm Seeds Plantation Mission',
     titleTa: 'ஒரு கோடி பனை விதை நடும் பேரியக்கம்',
     desc: 'Statewide eco-restoration planting 11.25 lakh palm seeds in Erode and over 45 lakh palm seeds across 38 districts with 63,500+ volunteers, geo-tagged via the Udhavi App.',

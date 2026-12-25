@@ -830,7 +830,7 @@ function generateCollaborationLetterPdfBinary(letter = {}) {
     (verified ? '0.04 0.23 0.13 RG ' : '0.72 0.48 0.06 RG ') + '0.8 w 52 656 491.28 32 re S',
     'BT /F2 10.5 Tf ' + (verified ? '0.04 0.23 0.13' : '0.55 0.32 0.02') + ' rg 66 668 Td (' + statusBanner + ') Tj ET',
     'BT /F2 14 Tf 0.04 0.23 0.13 rg 56 620 Td (Partner of Tamil Nadu Volunteers) Tj ET',
-    'BT /F1 9 Tf 0.35 0.40 0.45 rg 56 602 Td (Official Institutional & NGO Portfolio Acknowledgment) Tj ET',
+    'BT /F1 9 Tf 0.35 0.40 0.45 rg 56 602 Td (Official Institutional & NGO Collaboration Acknowledgment) Tj ET',
     '0.97 0.98 0.97 rg 56 475 483.28 110 re f',
     '0.85 0.88 0.86 RG 0.6 w 56 475 483.28 110 re S',
     'BT /F2 8.5 Tf 0.25 0.30 0.35 rg 72 564 Td (Organisation Name:) Tj ET',

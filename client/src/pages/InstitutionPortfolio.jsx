@@ -24,7 +24,7 @@ export default function InstitutionPortfolio() {
     getInstitutionPortfolio(slug || '').then(res => {
       if (!active) return;
       if (!res.ok || !res.data?.portfolio) {
-        setState({ loading: false, error: res.data?.error || 'Institution portfolio not found.', data: null });
+        setState({ loading: false, error: res.data?.error || 'Institution collaboration not found.', data: null });
       } else {
         setState({ loading: false, error: '', data: res.data.portfolio });
       }
@@ -55,7 +55,7 @@ export default function InstitutionPortfolio() {
   if (state.error || !state.data) {
     return (
       <div className="container-page max-w-2xl py-16 text-center space-y-4">
-        <h1 className="font-display text-2xl font-bold text-neutral-ink">Institution Portfolio Unavailable</h1>
+        <h1 className="font-display text-2xl font-bold text-neutral-ink">Institution Collaboration Unavailable</h1>
         <p className="text-sm text-neutral-muted">{state.error}</p>
         <Link to="/" className="inline-flex min-h-tap items-center rounded-xl bg-brand-green px-5 py-2.5 text-sm font-bold text-white hover:bg-brand-green-dark">
           Back to Home
@@ -141,7 +141,7 @@ export default function InstitutionPortfolio() {
                   onClick={handleShare}
                   className="inline-flex min-h-tap items-center gap-1.5 rounded-xl border border-brand-green/40 bg-white px-3.5 py-1.5 text-xs font-bold text-brand-green-dark hover:bg-brand-green-tint/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
                 >
-                  {copied ? 'Link Copied' : 'Share Portfolio'}
+                  {copied ? 'Link Copied' : 'Share Collaboration'}
                 </button>
               </div>
             </div>
@@ -168,7 +168,7 @@ export default function InstitutionPortfolio() {
 
           {Array.isArray(org.interests) && org.interests.length > 0 && (
             <div className="mt-6 border-t border-brand-green/10 pt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Areas of Portfolio</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Areas of Collaboration</h2>
               <div className="mt-2 flex flex-wrap gap-2">
                 {org.interests.map(tag => (
                   <span key={tag} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand-green-dark ring-1 ring-brand-green/25">
@@ -181,7 +181,7 @@ export default function InstitutionPortfolio() {
 
           {org.proposal && (
             <div className="mt-5 rounded-xl border border-neutral-200 bg-white/90 p-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Portfolio &amp; Mission</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">Collaboration &amp; Mission</h2>
               <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-neutral-ink">{org.proposal}</p>
             </div>
           )}

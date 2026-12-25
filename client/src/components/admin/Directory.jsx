@@ -31,6 +31,7 @@ export function Editor({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const resourceName = resource === 'portfolio' ? 'Collaboration' : resource;
   const call = resource.endsWith('-calls');
   const fields = {
     roles: { label: 'Designation', min: 'Minimum score' },
@@ -97,14 +98,14 @@ export function Editor({
           className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={label || resource}
+          aria-label={label || resourceName}
         >
           <FeedbackForm
             onSubmit={save}
             className="bg-white text-neutral-900 rounded-2xl p-5 grid gap-3 w-full max-w-md text-sm max-h-[90vh] overflow-auto"
           >
             <h3 className="font-bold">
-              {create ? 'Add' : 'Edit'} {call ? 'call' : resource}
+              {create ? 'Add' : 'Edit'} {call ? 'call' : resourceName}
             </h3>
             {call ? (
               <>
@@ -199,13 +200,13 @@ export function Editor({
   );
 }
 
-export function History({ calls = [], portfolio, master, reload, parent }) {
+export function History({ calls = [], portfolio, hideLog, master, reload, parent }) {
   const sorted = [...calls].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const latest = sorted[0];
   return (
     <div className="space-y-2 text-xs text-neutral-800">
-      {portfolio && (
-        <Editor create label="Log call" resource="portfolio-calls" parent={parent} reload={reload} />
+      {portfolio && !hideLog && (
+        <Editor create label="Log Call" resource="portfolio-calls" parent={parent} reload={reload} />
       )}
       <details open={!portfolio}>
         <summary className="cursor-pointer font-semibold">

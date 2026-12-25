@@ -21,7 +21,7 @@ for (const k of ['MAIL_PROVIDER', 'RESEND_API_KEY', 'ZEPTOMAIL_TOKEN', 'ZEPTOMAI
 const { createMailer, mailConfig } = require('../mail/mailer');
 const templates = require('../mail/templates');
 const { BIRTHDAY_CARDS, pickBirthdayCard } = require('../mail/birthdayCards');
-const { birthdayToday } = require('../routes/mailRoutes');
+const { birthdayToday, birthdayWindow } = require('../routes/mailRoutes');
 
 let passed = 0;
 const ok = (cond, label) => { assert.ok(cond, label); passed += 1; console.log(`  ✓ ${label}`); };
@@ -120,6 +120,7 @@ async function unitChecks() {
   ok(spread.size === 4, 'Cards are spread across all four designs');
   ok(birthdayToday('2000-11-14', '2026-11-14').turning === 26 && birthdayToday('14-11-2000', '2026-11-14') && !birthdayToday('2000-11-15', '2026-11-14'), 'Birthday detection (YYYY-MM-DD and DD-MM-YYYY)');
   ok(birthdayToday('2004-02-29', '2026-02-28') && birthdayToday('2004-02-29', '2028-02-29') && !birthdayToday('2004-02-29', '2028-02-28'), '29 February birthdays fall on 28 February outside leap years');
+  ok(birthdayWindow('2000-12-30','2027-01-06')?.year === 2026 && !birthdayWindow('2000-12-30','2027-01-07'), 'Seven days after birthday, including across New Year');
   const t = templates.birthday({ member: { full_name: '<b>Ravi</b> K', district_name: 'Salem' }, card: BIRTHDAY_CARDS[0], turning: 30 });
   ok(!t.html.includes('<b>Ravi</b>') && t.html.includes('&lt;b&gt;Ravi'), 'Member names are escaped in email HTML');
   ok(t.text.includes('Salem') && t.subject.includes('Happy Birthday'), 'Birthday email names the district and has a text version');
@@ -210,16 +211,25 @@ async function httpChecks() {
     const anon = await call('GET', '/api/my-birthday');
     ok(anon.status === 401, 'The birthday card needs sign-in');
 
-    const cron = await call('GET', '/api/cron/daily');
+    const runs = await Promise.all([call('GET', '/api/cron/daily'),call('GET', '/api/cron/daily')]);
+    const cron = runs.find(r=>r.data.birthdays?.sent===1);
+    ok(runs.filter(r=>r.data.birthdays?.already_sent===1).length===1,'Concurrent cron runs claim only one send');
     ok(cron.status === 200 && cron.data.birthdays.birthdays === 1 && cron.data.birthdays.sent === 1, 'The daily job sends today’s birthday card');
     const cronAgain = await call('GET', '/api/cron/daily');
     ok(cronAgain.data.birthdays.sent === 0 && cronAgain.data.birthdays.already_sent === 1, 'Running it again does not send a second card');
     const bdLog = await call('GET', '/api/admin/mail/log?kind=birthday', undefined, adminToken);
     const entry = bdLog.data.entries[0];
     ok(bdLog.data.entries.length === 1 && entry.meta.card === card.data.card.id, 'The email uses the same card as the dashboard');
+    const preview = await call('POST','/api/admin/mail/birthday/preview',{profile_id:reg.data.profile.id,year:card.data.year},adminToken);
+    const png = Buffer.from(preview.data.image.content,'base64');
+    ok(preview.data.image.content===card.data.image.content && png.readUInt32BE(16)===1200 && png.readUInt32BE(20)===675,'Admin preview equals 1200 × 675 dashboard image');
+    ok(entry.attachments_meta[0].size===png.length && entry.subject==='Happy Birthday, Kavin! — Warm Wishes from Tamil Nadu Volunteers','Birthday email carries the PNG and official subject');
     const manual = await call('POST', '/api/admin/mail/birthday', { profile_id: reg.data.profile.id }, adminToken);
     ok(manual.status === 409, 'Admin cannot send the same year’s card twice');
 
+    const resend = await call('POST','/api/admin/mail/birthday',{profile_id:reg.data.profile.id,resend:true},adminToken);
+    const history=await call('GET','/api/admin/mail/birthdays/status',undefined,adminToken);
+    ok(resend.status===200 && history.data.entries.map(e=>e.triggeredBy).join(',')==='admin,auto','Explicit resend recorded separately from automatic wish');
     process.env.CRON_SECRET = 'cron-test-secret';
     const noSecret = await call('GET', '/api/cron/daily');
     const withSecret = await call('GET', '/api/cron/daily', undefined, 'Bearer cron-test-secret');

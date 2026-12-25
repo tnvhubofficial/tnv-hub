@@ -167,7 +167,7 @@ async function run() {
     const app = collab.data.applications.find(a => a.id === ngoId);
     ok(app && app.member_count === 1 && !('password_hash' in app), 'Admin sees the NGO with its member count, without the password');
     const reject = await call('POST', '/api/admin/collab/decision', { id: ngoId, decision: 'rejected' }, adminToken);
-    ok(reject.status === 400, 'Rejecting needs a remark');
+    ok(reject.status === 200, 'Rejection reason is optional');
     const approve = await call('POST', '/api/admin/collab/decision', { id: ngoId, decision: 'approved' }, adminToken);
     ok(approve.status === 200 && approve.data.application.status === 'approved', 'Admin approves the NGO');
     const notAdmin = await call('GET', '/api/admin/collab', undefined, priyaToken);

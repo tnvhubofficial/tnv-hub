@@ -23,7 +23,7 @@ async function main() {
     const files = fs.readdirSync(path.join(work, 'server/test')).filter(f => f.endsWith('.test.js') && f !== 'verify_all_donation_features.test.js');
     for (const file of files) {
       const tmp = fs.mkdtempSync(path.join(work, 'data-'));
-      const env = { ...process.env, TMP: tmp, TEMP: tmp, TMPDIR: tmp, NODE_ENV: 'test' };
+      const env = { ...process.env, TMP: tmp, TEMP: tmp, TMPDIR: tmp, NODE_PATH: path.join(root, 'server/node_modules'), NODE_ENV: 'test' };
       for (const key of Object.keys(env)) {
         if (/^(SUPABASE|VERCEL|SMTP|RESEND|ZOHO|ZEPTO|ADMIN_PASSWORD|AADHAAR|MAIL_|EMAIL_)/i.test(key)) delete env[key];
       }

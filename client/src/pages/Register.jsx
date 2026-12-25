@@ -687,14 +687,14 @@ function InstitutionForm({ districts }) {
     setLoading(false);
 
     if (res.ok && res.data?.session?.access_token) {
-      if (isAdminUser(getCurrentUser()) && new URLSearchParams(window.location.search).get('from') === 'portfolio') {
-        navigate('/admin?nav=collab-pending', {replace:true});
+      if (isAdminUser(getCurrentUser()) && ['collaboration','portfolio'].includes(new URLSearchParams(window.location.search).get('from'))) {
+        navigate('/collaborations', {replace:true});
         return res;
       }
       saveToken(res.data.session.access_token, res.data.session.refresh_token);
       saveUser({ username: res.data.profile.email, full_name: res.data.profile.full_name, role: 'ngo', profile: res.data.profile });
       if (form.participation_type === 'volunteer') {
-        navigate('/ngo', { replace: true, state: { ngoRegistered: true } });
+        navigate('/collaboration', { replace: true, state: { ngoRegistered: true } });
         return res;
       }
       navigate('/register/payment', { replace: true, state: { profile: res.data.profile, account: 'organisation' } });
@@ -1167,7 +1167,7 @@ function InstitutionForm({ districts }) {
       </section>
 
       <section className={section}>
-        <h2 className={heading}>Portfolio interests<span className="text-status-no-answer"> *</span></h2>
+        <h2 className={heading}>Collaboration interests<span className="text-status-no-answer"> *</span></h2>
         <div id="collab-interests" tabIndex={-1} className="grid gap-2 sm:grid-cols-2">
           {COLLAB_INTERESTS.map(interest => (
             <label key={interest} className="flex min-h-tap cursor-pointer items-start gap-2.5 rounded-xl border border-neutral-200 p-3 text-sm hover:border-brand-green">

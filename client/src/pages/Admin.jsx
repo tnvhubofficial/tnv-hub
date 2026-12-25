@@ -1,3 +1,4 @@
+import CollaborationReview from '../components/admin/CollaborationReview.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
 import { lazy, useEffect, useState, useMemo, useRef } from 'react';
@@ -22,7 +23,7 @@ import { getToken } from '../lib/session.js';
 import { getCurrentUser, logout } from '../lib/authService.js';
 import REGISTRATION from '../data/registrationOptions.json';
 import { ZONES, profileDistrict } from '../data/districts.js';
-import { formatPhoneDisplay } from '../lib/phone.js';
+
 import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 import { sanitizeMultiLine } from '../lib/collabValidation.js';
 import SupportInquiryBox from '../components/SupportInquiryBox.jsx';
@@ -44,7 +45,7 @@ import ModeSwitch from '../components/ModeSwitch.jsx';
 import AdminVisitorDonations from '../components/admin/AdminVisitorDonations.jsx';
 import PaymentReview, { paymentState, PAYMENT_LABEL } from '../components/admin/PaymentReview.jsx';
 import { getDonationsList } from '../lib/donationService.js';
-const AdminCollabOps = lazy(() => import('../components/admin/AdminCollabOps.jsx'));
+import AdminCollabOps from '../components/admin/AdminCollabOps.jsx';
 const EmailManagement = lazy(() => import('../components/admin/EmailManagement.jsx'));
 const AdminVerificationQueues = lazy(() => import('../components/admin/AdminVerificationQueues.jsx'));
 const EventManager = lazy(() => import('../components/admin/EventManager.jsx'));
@@ -148,11 +149,11 @@ const NAV_LABELS = {
   calls: 'Call Log Operations',
   payments: 'Payment Tracking',
   programmes: '₹365 Members: Food & Tree Planting',
-  'collab-pending': 'Portfolio: Pending',
-  'collab-approved': 'Portfolio: Approved',
-  'collab-rejected': 'Portfolio: Rejected',
-  'collab-requests': 'Partner Requests to TNV',
-  'collab-activities': 'Partner Tasks & Events Review',
+  'collab-pending': 'Collaborations: Pending Applications',
+  'collab-approved': 'Collaborations: Active Partners',
+  'collab-rejected': 'Collaborations: Rejected',
+  'collab-requests': 'Collaboration Requests',
+  'collab-activities': 'Joint Events & Tasks',
   birthdays: 'Birthday Wishes',
   'messages-compose': 'Send Message',
   'messages-notices': 'Previous Notices',
@@ -350,7 +351,7 @@ export default function Admin() {
   const navigate = useNavigate();
   const location = useLocation();
   const [adminUser, setAdminUser] = useState(() => getCurrentUser());
-  const routeNav = { '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
+  const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
   const [activeNav, setActiveNav] = useState(() => {
     const params = new URLSearchParams(location.search);
     return params.get('nav') || params.get('tab') || location.state?.nav || routeNav || 'dashboard';
@@ -407,7 +408,7 @@ export default function Admin() {
   const [birthdayTab, setBirthdayTab] = useState('today'); // 'today' | 'upcoming'
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'unpaid' | 'pending' | 'paid'
   const [collab, setCollab] = useState({ status: 'loading', items: [] }); // status: 'loading' | 'ok' | 'unavailable'
-  const [collabRemarks, setCollabRemarks] = useState({});
+
   const [collabBusy, setCollabBusy] = useState(null);
   const [openMenus, setOpenMenus] = useState({ members: true });
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -599,12 +600,7 @@ export default function Admin() {
     }
   };
 
-  const handleCollabDecision = async (app, decision) => {
-    const remarks = (collabRemarks[app.id] || '').trim();
-    if (decision === 'rejected' && !remarks) {
-      alert('Add a remark explaining why the application is rejected.');
-      return;
-    }
+  const handleCollabDecision = async (app, decision, remarks = '') => {
     setCollabBusy(app.id);
     const res = await decideCollabApplication({ id: app.id, decision, remarks });
     setCollabBusy(null);
@@ -1533,7 +1529,7 @@ export default function Admin() {
   // Birthday Wishes: today, and the next 30 days
   const birthdays = useMemo(() => {
     const list = Array.isArray(applicants) ? applicants : [];
-    const today = new Date();
+    const today = new Date(new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'})+'T00:00:00');
     const withDates = list
       .filter(a => a && !a.blocked)
       .map(a => {
@@ -1611,7 +1607,7 @@ export default function Admin() {
     }
   };
 
-  // The organisation whose members are shown under Portfolio
+  // The organisation whose members are shown under Collaboration
   const [ngoView, setNgoView] = useState(null); // { id, name }
 
   const openNav = (nav) => {
@@ -1622,7 +1618,7 @@ export default function Admin() {
     setFilterFee(''); // a fee tab sets it again after opening the list
     setPage(1);
     setSidebarOpen(false);
-    navigate({ pathname: '/admin', search: `?nav=${encodeURIComponent(nav)}` });
+    navigate({ pathname: nav.startsWith('collab-') ? '/collaborations' : '/admin', search: `?nav=${encodeURIComponent(nav)}` });
   };
 
   const openNgoMembers = (org) => {
@@ -1986,14 +1982,14 @@ export default function Admin() {
           items: [...memberNav, { id: 'add-member', label: 'Add Member' }]
         },
         {
-          id: 'collab', module: 'collab', label: 'Portfolio', icon: 'briefcase',
+          id: 'collab', module: 'collab', label: 'Collaborations', icon: 'briefcase',
           badge: collabCount('pending') || null,
           items: [
-            { id: 'collab-pending', label: 'Pending', count: collabCount('pending') },
-            { id: 'collab-approved', label: 'Approved Partners', count: collabCount('approved') },
+            { id: 'collab-pending', label: 'Pending Applications', count: collabCount('pending') },
+            { id: 'collab-approved', label: 'Active Partners', count: collabCount('approved') },
             { id: 'collab-rejected', label: 'Rejected', count: collabCount('rejected') },
-            { id: 'collab-requests', label: 'Partner Requests' },
-            { id: 'collab-activities', label: 'Partner Tasks & Events' }
+            { id: 'collab-requests', label: 'Collaboration Requests' },
+            { id: 'collab-activities', label: 'Joint Events & Tasks' }
           ]
         },
         {
@@ -3283,118 +3279,9 @@ export default function Admin() {
           ) : activeNav === 'collab-activities' ? (
             <AdminCollabOps mode="activities" />
           ) : activeNav.startsWith('collab-') ? (
-            <section className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-5 sm:p-6">
-              <div className="mb-5">
-                <h3 className="font-bold text-brand-green-dark text-base font-display">{NAV_LABELS[activeNav]}</h3>
-                <p className="text-xs text-neutral-muted mt-0.5">
-                  Institutions, NGOs and organisations. Review each application, call the point of contact, then approve or reject. Open "View members" to see the volunteers who registered under an organisation.
-                </p>
-              </div>
-
-              {isMasterAdmin && <a className="text-brand-green font-bold text-sm" href="/register?type=institution&from=portfolio">Add Portfolio entry</a>}
-              {collab.status === 'loading' ? (
-                <div className="py-12 text-center"><Spinner className="mx-auto" /></div>
-              ) : collab.status === 'unavailable' ? (
-                <div className="rounded-xl border border-brand-yellow/50 bg-brand-yellow-tint/50 p-5 text-sm text-neutral-800">
-                  <p className="font-bold">Portfolio applications couldn't be loaded.</p>
-                  <p className="mt-1 text-xs">Check your connection and use the refresh button at the top.</p>
-                </div>
-              ) : (() => {
-                const wanted = activeNav.replace('collab-', '');
-                const list = collab.items.filter(a => (a.status || 'pending') === wanted);
-                if (list.length === 0) return <p className="py-12 text-center text-sm text-neutral-500">No {wanted} applications.</p>;
-                return (
-                  <ul className="space-y-4">
-                    {list.map(app => (
-                      <li key={app.id} className="rounded-xl border border-neutral-200 p-4 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                          <div className="flex items-start gap-3 min-w-0">
-                            <div className="w-12 h-12 shrink-0 rounded-xl border border-neutral-200 bg-white overflow-hidden grid place-items-center">
-                              {app.logo
-                                ? <img loading="lazy" decoding="async" src={app.logo} alt="" className="w-full h-full object-contain p-0.5" />
-                                : <StatIcon name="briefcase" className="w-5 h-5 text-neutral-400" />}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-neutral-900">
-                                {app.organisation_name || app.contact_name}{' '}
-                                {app.org_code && <span className="ml-1 font-mono text-xs text-brand-green-dark">({app.org_code})</span>}
-                              </p>
-                              <p className="text-[0.6875rem] text-neutral-500">
-                                {[
-                                  app.category || 'Organisation',
-                                  app.district_name,
-                                  app.zone ? `Zone ${app.zone}${app.ward ? `, Ward ${app.ward}` : ''}` : '',
-                                  app.reg_number ? `Reg. ${app.reg_number}` : '',
-                                  app.created_at ? `applied ${timeAgo(app.created_at)}` : ''
-                                ].filter(Boolean).join(' · ')}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => openNgoMembers(app)}
-                            className="shrink-0 w-fit inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-green-tint text-brand-green-dark text-xs font-bold hover:bg-brand-green-tint"
-                          >
-                            <StatIcon name="users" className="w-3.5 h-3.5" />
-                            View members ({app.member_count || 0})
-                          </button>
-                        </div>
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-neutral-bg p-3 text-xs">
-                          <div className="min-w-0">
-                            <dt className="text-[0.625rem] font-bold uppercase tracking-wider text-neutral-500">Organisation contact</dt>
-                            <dd className="flex flex-wrap gap-x-3">
-                              {(app.org_phone || app.phone) && <a href={`tel:${app.org_phone || app.phone}`} className="font-semibold text-blue-600 hover:underline">{formatPhoneDisplay(app.org_phone || app.phone)}</a>}
-                              {app.org_email && <a href={`mailto:${app.org_email}`} className="font-semibold text-blue-600 hover:underline break-all">{app.org_email}</a>}
-                              {app.website && <a href={app.website} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:underline break-all">{app.website}</a>}
-                            </dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-[0.625rem] font-bold uppercase tracking-wider text-neutral-500">Point of contact</dt>
-                            <dd>
-                              <span className="font-semibold text-neutral-900">{app.poc_name || app.contact_name}</span>
-                              {(app.poc_designation || app.designation) && <span className="text-neutral-600">, {app.poc_designation || app.designation}</span>}
-                              <span className="flex flex-wrap gap-x-3">
-                                {app.poc_phone && <a href={`tel:${app.poc_phone}`} className="font-semibold text-blue-600 hover:underline">{formatPhoneDisplay(app.poc_phone)}</a>}
-                                {app.poc_email && <a href={`mailto:${app.poc_email}`} className="font-semibold text-blue-600 hover:underline break-all">{app.poc_email}</a>}
-                              </span>
-                            </dd>
-                          </div>
-                        </dl>
-                        {Array.isArray(app.interests) && app.interests.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {app.interests.map(i => <span key={i} className="rounded-full bg-brand-green-tint px-2 py-0.5 text-[0.625rem] font-semibold text-brand-green-dark">{i}</span>)}
-                          </div>
-                        )}
-                        {isMasterAdmin && <Editor resource="portfolio" row={app} reload={loadCollab}/>}
-                        <History portfolio calls={app.calls} master={isMasterAdmin} parent={app.id} reload={loadCollab}/>
-                        {app.proposal && <p className="text-xs text-neutral-700 whitespace-pre-line">{app.proposal}</p>}
-                        {(app.status || 'pending') === 'pending' ? (
-                          <div className="space-y-2 border-t border-neutral-100 pt-3">
-                            <textarea
-                              rows="2"
-                              value={collabRemarks[app.id] || ''}
-                              onChange={(e) => setCollabRemarks(r => ({ ...r, [app.id]: e.target.value }))}
-                              placeholder="Evaluation remarks (required to reject)"
-                              className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs focus:ring-2 focus:ring-brand-green focus:border-brand-green"
-                            />
-                            <div className="flex flex-wrap gap-2">
-                              <button type="button" disabled={collabBusy === app.id} onClick={() => handleCollabDecision(app, 'approved')} className="px-3 py-2 rounded-lg bg-brand-green text-white text-xs font-bold hover:bg-brand-green-dark disabled:opacity-50">
-                                Approve
-                              </button>
-                              <button type="button" disabled={collabBusy === app.id} onClick={() => handleCollabDecision(app, 'rejected')} className="px-3 py-2 rounded-lg border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-50 disabled:opacity-50">
-                                Reject
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          app.remarks && <p className="border-t border-neutral-100 pt-3 text-xs text-neutral-600"><strong>Remarks:</strong> {app.remarks}</p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                );
-              })()}
-            </section>
+            <CollaborationReview key={activeNav} status={activeNav.slice(7)} data={collab} master={isMasterAdmin}
+              reload={loadCollab} decide={handleCollabDecision} busy={collabBusy} members={applicants}
+              openMember={handleOpenEvaluation} openMembers={openNgoMembers} timeAgo={timeAgo} />
           ) : activeNav === 'payments' ? (
             <section className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-5 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
@@ -3562,7 +3449,7 @@ export default function Admin() {
               onCountChange={setPendingDonations}
             />
           ) : activeNav === 'birthdays' ? (
-            <BirthdayWishes key={birthdayTab} members={applicants} initialRange={birthdayTab === 'today' ? 'today' : 'month30'} />
+            <BirthdayWishes openMember={handleOpenEvaluation} key={birthdayTab} members={applicants} initialRange={birthdayTab === 'today' ? 'today' : 'month30'} />
           ) : activeNav === 'members-queues' ? (
             <AdminVerificationQueues
               currentUser={adminUser?.profile || adminUser || getCurrentUser()}
@@ -3982,9 +3869,9 @@ export default function Admin() {
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="px-2.5 py-1.5 rounded-lg text-xs font-bold border border-brand-green-tint text-brand-green-dark bg-white hover:bg-brand-green-tint"
-                                    title="Open the public portfolio"
+                                    title="Open the public collaboration"
                                   >
-                                    Portfolio
+                                    Collaboration
                                   </a>
                                 )}
                                 <button
@@ -4316,7 +4203,7 @@ export default function Admin() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
                 </svg>
-                Back to list
+                {activeNav==='birthdays'?'Back to birthdays':'Back to list'}
               </button>
             </div>
 
@@ -4517,6 +4404,7 @@ export default function Admin() {
                       </div>
 
                       {/* Contact & Demographics Badges */}
+                      <MemberActivity key={selectedApplicant.id} member={selectedApplicant}/>
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[0.6875rem]">
                         <a
                           href={`tel:${selectedApplicant.phone}`}
@@ -5061,4 +4949,22 @@ export default function Admin() {
 
     </div>
   );
+}
+
+function MemberActivity({member}){
+ const [info,setInfo]=useState(null)
+ useEffect(()=>{
+ let active=true
+ Promise.all([getCallLogs(member.id),api('/api/admin/directory/participation?id='+encodeURIComponent(member.id),{token:getToken()})]).then(([calls,history])=>{
+ if(active)setInfo({calls:calls.ok?calls.data.logs||calls.data.call_logs||[]:null,history:history.ok?history.data:null})
+ })
+ return ()=>{active=false}
+ },[member.id])
+ return <section className="my-3 text-xs space-y-2">
+ <p>{member.appointment_title||member.role||'Volunteer'} · {profileDistrict(member)?.zone} · {member.membership_paid?'Paid member':'Volunteer · '+member.status}</p>
+ {info?.calls?<History calls={info.calls}/>:info?'Call history unavailable':'Loading call history…'}
+ <details><summary className="font-bold cursor-pointer">Participation history</summary>
+ {info?.history?<><p>{info.history.stats?.tasks_completed||0} tasks completed · {info.history.stats?.present||0} events attended</p>
+ {info.history.events?.map(e=><p key={e.id}>{e.start_date} · {e.title} · {e.attendance||'Registered'}</p>)}</>:info?'Unavailable':'Loading…'}</details>
+ </section>
 }

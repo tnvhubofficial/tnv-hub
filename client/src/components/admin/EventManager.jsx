@@ -1,3 +1,4 @@
+import {EventQRButton} from '../../components/EventQRModal.jsx';
 import FeedbackForm, { notify, revealInvalid } from '../form/Feedback';
 import { useRef } from 'react';
 import { Fragment, useState, useEffect, useMemo } from 'react';
@@ -2191,6 +2192,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
 
                 {/* Management Action Buttons */}
                 <div className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[60%]">
+                  <EventQRButton event={detailEvent}/>
                   <button
                     type="button"
                     onClick={() => handleOpenRoster(detailEvent)}
@@ -2835,6 +2837,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       {evt.isPublished === false ? 'Unpublished' : 'Published'}
                     </span>
                   </div>
+                  <EventQRButton event={evt}/>
                   <span className="text-xs font-bold text-brand-green-dark shrink-0 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                     Open &amp; Manage &rarr;
                   </span>
