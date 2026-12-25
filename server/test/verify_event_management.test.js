@@ -233,6 +233,9 @@ async function runTests() {
     throw new Error(`Expected 201 Pending Approval for member proposal, got status=${memberProposal.status}, body=${JSON.stringify(memberProposal.data)}`);
   }
   const propEventId = memberProposal.data.event.id;
+  if (memberProposal.data.event.isPublished !== false || memberProposal.data.event.approvalStatus !== 'pending_approval') throw Error('Proposal exposed');
+  const bypass = await mockRequest('PATCH', '/api/events/' + propEventId + '/visibility', { isPublished: true }, vol1Headers);
+  if (bypass.status !== 403) throw Error('Proposal bypassed review');
   console.log(`✓ Member event created with status Pending Approval (ID: ${propEventId}).`);
 
   // 4b. Master Admin reviews and approves the proposal
@@ -245,6 +248,7 @@ async function runTests() {
     throw new Error(`Approval failed: ${JSON.stringify(approveRes)}`);
   }
   const approvedEvt = approveRes.data.event;
+  if (!approvedEvt.isPublished || approvedEvt.approvalStatus !== 'approved') throw Error('Approval did not publish event');
   if (!approvedEvt.scanner_username || !approvedEvt.scanner_password) {
     throw new Error(`Scanner credentials were not generated upon approval: ${JSON.stringify(approvedEvt)}`);
   }

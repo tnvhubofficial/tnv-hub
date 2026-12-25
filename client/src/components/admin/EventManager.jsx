@@ -641,9 +641,6 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   const handleRejectProposal = async (e) => {
     e.preventDefault();
     if (!rejectModalEvt) return;
-    if (!rejectReason.trim()) {
-      return { ok: false, error: 'Please provide a reason for the rejection.' };
-    }
     setReviewingId(rejectModalEvt.id);
     const res = await reviewEventProposal(rejectModalEvt.id, 'reject', rejectReason.trim());
     setReviewingId(null);
@@ -2340,7 +2337,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                     )}
                   </button>
                   {detailEvent.isPublished === false && <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">Unpublished (Hidden)</span>}
-                  {detailEvent.is_organiser && (
+                  {detailEvent.is_organiser && !['Pending Approval', 'Rejected'].includes(detailEvent.status) && (
                     <button type="button" disabled={changingVisibility}
                       className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950"
                       onClick={() => detailEvent.isPublished === false ? changeVisibility(detailEvent, true) : confirmHide.current.showModal()}>
@@ -2591,7 +2588,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         {[
           { label: 'All Events', count: metrics.total, key: 'all', color: 'border-brand-green-tint bg-white text-neutral-ink' },
-          { label: 'Pending Approval', count: metrics.pending, key: 'Pending Approval', color: 'border-amber-300 bg-amber-50 text-amber-900', pulse: metrics.pending > 0 },
+          { label: 'Volunteer Requests (Pending Approval)', count: metrics.pending, key: 'Pending Approval', color: 'border-amber-300 bg-amber-50 text-amber-900', pulse: metrics.pending > 0 },
           { label: 'Ongoing', count: metrics.ongoing, key: 'Ongoing', color: 'border-emerald-200 bg-emerald-50 text-emerald-900', pulse: true },
           { label: 'Published', count: metrics.published, key: 'Published', color: 'border-blue-200 bg-blue-50 text-blue-900' },
           { label: 'Drafts', count: metrics.draft, key: 'Draft', color: 'border-neutral-muted/20 bg-neutral-50 text-neutral-800' },
@@ -2609,7 +2606,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               <span className="text-xs font-medium text-neutral-muted">{m.label}</span>
               {m.pulse && <span className="h-2 w-2 rounded-full bg-emerald-500 animate-ping" />}
             </div>
-            <p className="text-2xl font-bold font-display mt-1">{m.count}</p>
+            <p className={m.key === 'Pending Approval' ? 'mt-1 w-fit rounded-full bg-amber-300 px-3 py-1 font-bold text-green-950' : 'text-2xl font-bold font-display mt-1'}>{m.count}</p>
           </button>
         ))}
       </div>
@@ -2890,11 +2887,11 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-red-200 my-auto">
             <h4 className="font-bold text-neutral-ink text-base font-display">Reject Event Proposal</h4>
             <p className="text-xs text-neutral-muted mt-1">
-              Rejecting "<strong>{rejectModalEvt.title}</strong>". Please provide the reason below; this explanation will be emailed to the submitting member ({rejectModalEvt.created_by_email || 'member'}).
+              Rejecting “{rejectModalEvt.title}”. You can include a note for the submitting volunteer.
             </p>
             <FeedbackForm successMessage="Proposal rejected." onSubmit={handleRejectProposal} className="mt-4 space-y-3">
               <textarea
-                required
+                aria-label="Optional rejection note"
                 rows={3}
                 value={rejectReason}
                 onChange={e => setRejectReason(e.target.value)}

@@ -23,10 +23,6 @@ import ModeOfWorkSelect from '../components/form/ModeOfWorkSelect.jsx';
 import PhoneInput from '../components/form/PhoneInput.jsx';
 import { ENABLE_TNV_365_BANNER } from '../lib/membershipConfig.js';
 import { FREE_BULLETS, SUPPORTING_BULLETS, Tnv365Banner } from '../components/JoinChoiceSection.jsx';
-import TreeDedicationFields, {
-  EMPTY_TREE_DEDICATION,
-  validateTreeDedicationClient
-} from '../components/form/TreeDedicationFields.jsx';
 import PastFieldWorkSelect from '../components/PastFieldWorkSelect.jsx';
 import ExpandableWordTextarea from '../components/form/ExpandableWordTextarea.jsx';
 import Spinner from '../components/Spinner.jsx';
@@ -151,7 +147,7 @@ const FIELD_ABOUT = {
   subject: 'Your department or class, for example Computer Science or CSE-A.',
   job_position: 'Your job title or role at work. Pick one or type your own.',
   qualification: 'Your highest educational or professional qualification.',
-  participation_type: 'Choose Volunteer for free event participation, or Supporting Membership for official member benefits including a tree planted in your name or a loved one\'s name.',
+  participation_type: 'Choose Volunteer for free event participation or Supporting Membership for annual member benefits.',
   address: 'Your home address for our records and for sending official letters.',
   state: 'The state you live in.',
   country: 'The country you live in.',
@@ -1256,9 +1252,9 @@ function InstitutionForm({ districts }) {
                 </p>
               </div>
               <div className={`bg-white/75 p-3.5 rounded-lg border transition-all ${form.participation_type === 'membership' ? 'border-brand-green ring-1 ring-brand-green/30' : 'border-brand-green/10'}`}>
-                <p className="font-bold text-brand-green-dark mb-1">Membership — Tree Plantation &amp; Official Partner Benefits</p>
+                <p className="font-bold text-brand-green-dark mb-1">Membership — Official Partner Benefits</p>
                 <p className="text-neutral-700 leading-relaxed text-xs sm:text-sm">
-                  As an official TNV Member Organisation (₹365/year), a tree will be planted in your organisation&apos;s name (or anyone&apos;s name—for any occasion, wish, or tribute), and you receive full partner recognition, verified certificates, and priority collaborative programmes.
+                  TNV Member Organisations (₹365/year) receive partner recognition, verified certificates and priority collaborative programmes.
                 </p>
               </div>
             </div>
@@ -1322,8 +1318,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const qPlanParam = searchParams.get('plan');
   const initialType = !adminMode && TYPES.includes(qTypeParam) ? qTypeParam : 'individual';
   const [regType, setRegType] = useState(initialType);
-  const [treeDedication, setTreeDedication] = useState(EMPTY_TREE_DEDICATION);
-  const [treeErrors, setTreeErrors] = useState({});
 
   useEffect(() => {
     const qType = searchParams.get('type');
@@ -1794,20 +1788,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
       return;
     }
 
-    if ((values.participation_type || 'volunteer') === 'membership') {
-      const nextTreeErrors = validateTreeDedicationClient(treeDedication);
-      setTreeErrors(nextTreeErrors);
-      const firstTreeKey = ['honoree_name', 'custom_occasion', 'dedication_note'].find(k => nextTreeErrors[k]);
-      if (firstTreeKey) {
-        setStep(LAST_STEP);
-        setTimeout(() => {
-          document.getElementById(`reg-tree-${firstTreeKey}`)?.focus();
-          document.getElementById(`reg-tree-${firstTreeKey}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }, 0);
-        return;
-      }
-    }
-
     const { confirm_password: _, custom_country: __, ...payload } = values;
 
     const pastArr = Array.isArray(payload.past_field_work) ? payload.past_field_work : [];
@@ -1872,15 +1852,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
         past_field_work: pastArr,
         previous_experience: derivedPrevExperience,
         previous_works: derivedPrevExperience,
-        tree_dedication: (payload.participation_type || 'volunteer') === 'membership'
-          ? {
-              dedicate_for: treeDedication.dedicate_for,
-              honoree_name: sanitizeSingleLine(treeDedication.honoree_name),
-              occasion: treeDedication.occasion,
-              custom_occasion: sanitizeSingleLine(treeDedication.custom_occasion),
-              note: sanitizeMultiLine(treeDedication.note)
-            }
-          : undefined
       }
     });
 
@@ -3467,21 +3438,6 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   )}
                 </fieldset>
 
-                {watchedParticipationType === 'membership' && (
-                  <TreeDedicationFields
-                    idPrefix="reg-tree"
-                    value={treeDedication}
-                    onChange={next => {
-                      setTreeDedication(next);
-                      setTreeErrors({});
-                    }}
-                    errors={treeErrors}
-                    onBlurField={key => {
-                      const nextErrs = validateTreeDedicationClient(treeDedication);
-                      setTreeErrors(prev => ({ ...prev, [key]: nextErrs[key] || undefined }));
-                    }}
-                  />
-                )}
               </div>
             </Section>
 

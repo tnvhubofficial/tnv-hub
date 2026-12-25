@@ -53,12 +53,7 @@ function mockRequest(method, urlPath, body = null, token = null) {
   });
 }
 
-function assert(condition, message) {
-  if (!condition) {
-    console.error(`❌ Assertion Failed: ${message}`);
-    process.exit(1);
-  }
-}
+const assert = require('node:assert/strict');
 
 async function registerTestVolunteer(usernamePrefix, fullName, department, adminToken) {
   const randSeq = Math.floor(100000 + Math.random() * 900000);
@@ -321,6 +316,49 @@ async function runTests() {
   await mockRequest('DELETE', `/api/tasks/${yellowWarnTask.data.task.id}`, null, adminToken);
   await mockRequest('DELETE', `/api/tasks/${redWarnTask.data.task.id}`, null, adminToken);
   await mockRequest('DELETE', `/api/tasks/${overdueTask.data.task.id}`, null, adminToken);
+
+  const payload = { title: 'Volunteer request', description: 'Coordinate supplies', department: vol3.department,
+    visibility: 'public', deadline: new Date(Date.now() + 86400000).toISOString(), priority: 'HIGH' };
+  const mine = async vol => (await mockRequest('GET', '/api/tasks', null, vol.token)).data;
+  const inbox = async vol => (await mockRequest('GET', '/api/notifications', null, vol.token)).data.items;
+  const propose = async () => (await mockRequest('POST', '/api/tasks/proposals',
+    { ...payload, approvalStatus: 'approved', assignees: [{ id: vol3.id }] }, vol1.token)).data.task;
+  const request = await propose();
+  assert.strictEqual(request.approvalStatus, 'pending_approval');
+  assert.strictEqual(request.assignees.length, 0);
+  assert(!(await mine(vol3)).tasks.some(t => t.id === request.id));
+  const url = '/api/tasks/' + request.id;
+  assert.strictEqual((await mockRequest('PUT', url, { review: 'approve' }, vol1.token)).status, 403);
+  await mockRequest('PUT', url, { review: 'approve' }, adminToken);
+  assert((await mine(vol3)).tasks.some(t => t.id === request.id && t.visibility === 'public'));
+  const rejected = await propose();
+  await mockRequest('PUT', '/api/tasks/' + rejected.id, { review: 'reject', reason: 'Duplicate' }, adminToken);
+  assert((await mine(vol1)).requests.some(t => t.rejection_reason === 'Duplicate'));
+  assert.strictEqual((await inbox(vol1)).filter(n => n.type === 'approval_update').length, 2);
+
+  const individual = { ...payload, visibility: 'individual', assignees: [{ id: vol1.id }, { id: vol2.id }] };
+  const ids = [];
+  for (let i = 0; i < 2; i++) ids.push((await mockRequest('POST', '/api/tasks', individual, adminToken)).data.task.id);
+  const count = async vol => (await mine(vol)).tasks.filter(t => ids.includes(t.id) && t.assignedToMe && !t.isSeen).length;
+  assert.strictEqual(await count(vol1), 2);
+  assert(!(await mine(vol3)).tasks.some(t => ids.includes(t.id)));
+  const messages = await inbox(vol1);
+  assert(messages.some(n => n.type === 'task_assigned'));
+  await mockRequest('POST', '/api/notifications/read', { ids: messages.map(n => n.id) }, vol1.token);
+  assert((await inbox(vol1)).every(n => n.readAt && n.isRead));
+  assert.strictEqual(await count(vol1), 2);
+  for (const [i, id] of ids.entries()) {
+    await mockRequest('POST', '/api/tasks/' + id + '/seen', null, vol1.token);
+    assert.strictEqual(await count(vol1), 1 - i);
+    assert.strictEqual(await count(vol2), 2);
+  }
+  await mockRequest('PUT', '/api/tasks/' + ids[0], individual, adminToken);
+  assert.strictEqual(await count(vol1), 0);
+  const announcement = { type: 'announcement', audience: 'individual', targetUserIds: [vol2.id], title: 'Notice', body: 'Meeting today' };
+  assert.strictEqual((await mockRequest('POST', '/api/notifications', announcement, vol1.token)).status, 403);
+  assert.strictEqual((await mockRequest('POST', '/api/notifications', announcement, adminToken)).status, 201);
+  assert((await inbox(vol2)).some(n => n.title === 'Notice'));
+  assert(!(await inbox(vol1)).some(n => n.title === 'Notice'));
 
   console.log('\n===============================================================');
   console.log('   ALL RESTRUCTURED TASK MANAGEMENT TESTS PASSED (100%)!       ');

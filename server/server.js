@@ -32,6 +32,7 @@ const {
 const { createMailer, mailConfig } = require('./mail/mailer');
 const mailTemplates = require('./mail/templates');
 const { createMailRoutes } = require('./routes/mailRoutes');
+const portal = require('./lib/portal');
 const { createDonations } = require('./routes/donations');
 const { createSupportRoutes } = require('./routes/support');
 const { createProjectsRoutes } = require('./routes/projects');
@@ -1637,7 +1638,9 @@ async function routeRequest(req, res) {
     const snap = await readSnapshot('sync_tasks');
     for (const id of snap?.deleted || []) deletedTaskIds.add(id);
     for (const task of Array.isArray(snap) ? snap : snap?.items || []) {
-      if (task && !deletedTaskIds.has(task.id) && !deletedTaskIds.has(task.task_id)) inMemoryTasks.push(task);
+      if (!task || deletedTaskIds.has(task.id) || deletedTaskIds.has(task.task_id)) continue;
+      if (!task.assignees?.length && task.assignee_id) task.assignees = [{ id: task.assignee_id, name: task.assignee_name }];
+      inMemoryTasks.push(task);
     }
   }
 
@@ -1707,6 +1710,37 @@ async function routeRequest(req, res) {
   });
 
   req.phase1 = phase1;
+
+  if (pathname === '/api/notifications' || pathname === '/api/notifications/read') {
+    const user = await getAuthUser(req);
+    if (!user) return sendJson(res, 401, { error: 'Please sign in.' });
+    if (req.method === 'POST' && pathname === '/api/notifications') {
+      if (!['master_admin', 'admin'].includes(user.role)) return sendJson(res, 403, { error: 'Admin access required.' });
+      let message;
+      try {
+        message = portal.announcement(user, JSON.parse(await getTaskReqRawBody(req)));
+      } catch { message = null; }
+      if (!message) return sendJson(res, 400, { error: 'Check the title, message, audience and portal link.' });
+      if (!await portal.publish([message])) return storageFailure();
+      return sendJson(res, 201, { ok: true });
+    }
+    const key = 'sync_notification_reads_' + user.id;
+    const [messages, saved] = await Promise.all([readSnapshot('sync_notifications'), readSnapshot(key),
+      syncTasksFromStorage(), syncEventsFromStorage()]);
+    const reads = saved || {};
+    const items = portal.inbox(user, messages || [], inMemoryTasks, inMemoryEvents, reads);
+    if (req.method === 'POST' && pathname.endsWith('/read')) {
+      let ids;
+      try { ids = JSON.parse(await getTaskReqRawBody(req)).ids; } catch { ids = null; }
+      if (!Array.isArray(ids)) return sendJson(res, 400, { error: 'Choose messages to mark as read.' });
+      const selected = new Set(ids);
+      const now = new Date().toISOString();
+      for (const item of items) if (selected.has(item.id) && !item.isRead) reads[item.id] = now;
+      if (!await supabaseBridge.saveSupabaseSnapshot(key, reads, versions)) return storageFailure();
+      return sendJson(res, 200, { ok: true, readAt: now });
+    }
+    return sendJson(res, 200, { ok: true, items });
+  }
 
   if (await phase1.handle(req, res, pathname, parsedUrl.query)) return;
   if (await mailRoutes.handle(req, res, pathname, parsedUrl.query)) return;
@@ -2195,7 +2229,8 @@ async function routeRequest(req, res) {
           registered_count: 0,
           checked_in_count: 0,
           status: initialStatus,
-        isPublished: true,
+          approvalStatus: initialStatus === 'Pending Approval' ? 'pending_approval' : 'approved',
+          isPublished: initialStatus !== 'Pending Approval',
         unpublishedAt: null,
         unpublishedBy: null,
           created_by_user_id: authUser.id,
@@ -2249,6 +2284,10 @@ async function routeRequest(req, res) {
     }
 
     const currentEvent = inMemoryEvents[eventIdx];
+    const awaitingReview = ['Pending Approval', 'Pending_Approval', 'Rejected'].includes(currentEvent.status);
+    if (awaitingReview && !['GET', 'HEAD'].includes(req.method) && !['review', ''].includes(subAction)) {
+      return sendJson(res, 403, { error: 'Admin approval is required first.' });
+    }
     if (req.method === 'PATCH' && subAction === 'visibility') {
       const user = await getAuthUser(req);
       if (!user) return sendJson(res, 401, { error: 'Please sign in again.' });
@@ -2377,6 +2416,7 @@ async function routeRequest(req, res) {
       if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
         return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required to review event proposals' });
       }
+      if (currentEvent.status !== 'Pending Approval') return sendJson(res, 409, { error: 'This event is no longer awaiting review.' });
 
       let bodyStr = '';
       req.on('data', chunk => { bodyStr += chunk; });
@@ -2385,6 +2425,10 @@ async function routeRequest(req, res) {
           const body = JSON.parse(bodyStr || '{}');
           const action = (body.action || '').toLowerCase().trim();
 
+          currentEvent.reviewedAt = new Date().toISOString();
+          currentEvent.reviewedBy = authUser.id;
+          currentEvent.isPublished = action === 'approve';
+          currentEvent.approvalStatus = action === 'approve' ? 'approved' : 'rejected';
           if (action === 'approve') {
             currentEvent.status = resolveEventStatus({ ...currentEvent, status: 'Published' });
             currentEvent.approved_at = new Date().toISOString();
@@ -2452,7 +2496,7 @@ async function routeRequest(req, res) {
               event: currentEvent
             });
           } else if (action === 'reject') {
-            const reason = (body.reason || '').trim() || 'Proposal does not align with current district field drives.';
+            const reason = String(body.reason || '').trim().slice(0, 1000);
             currentEvent.status = 'Rejected';
             currentEvent.rejection_reason = reason;
             currentEvent.rejected_at = new Date().toISOString();
@@ -3785,7 +3829,7 @@ async function routeRequest(req, res) {
             points: body.points !== undefined && body.points !== ''
               ? Math.max(0, parseInt(body.points, 10) || 0)
               : (currentEvent.points !== undefined ? currentEvent.points : 50),
-            status: (body.status && EVENT_STATUSES.includes(body.status)) ? body.status : currentEvent.status,
+            status: !awaitingReview && EVENT_STATUSES.includes(body.status) ? body.status : currentEvent.status,
             show_average_rating: (authUser && (authUser.role === 'master_admin' || authUser.role === 'admin') && body.show_average_rating !== undefined)
               ? Boolean(body.show_average_rating)
               : Boolean(currentEvent.show_average_rating),
@@ -3871,7 +3915,7 @@ async function routeRequest(req, res) {
     let allProfiles = inMemoryProfiles.slice();
     if (supabaseBridge.isConfigured()) {
       try {
-        const live = await supabaseBridge.getPublicProfiles({ light: true });
+        const live = await supabaseBridge.searchMemberProfiles(parsedUrl.query.search || parsedUrl.query.q || '', 100);
         if (Array.isArray(live)) allProfiles = live;
       } catch (_e) { }
     }
@@ -3930,6 +3974,8 @@ async function routeRequest(req, res) {
 
     // Helper to evaluate if a user belongs to task
     const isUserInTask = (t) => {
+      if (t.visibility === 'individual') return Boolean(portal.assigned(t, user) || t.leads?.some(l => l.id === user.id) ||
+        t.subtasks?.some(s => s.assignees?.some(a => a.id === user.id)));
       if (t.assignee_id === user.id) return true;
       if (Array.isArray(t.assignees) && t.assignees.some(a => (a.id === user.id || a.username === user.username))) return true;
       if (Array.isArray(t.leads) && t.leads.some(l => (l.id === user.id || l.username === user.username))) return true;
@@ -3941,8 +3987,10 @@ async function routeRequest(req, res) {
 
     // Role-based visibility scoping:
     if (!isAdmin) {
-      // Volunteers can only view tasks assigned to them, their leads, their subtasks, or their departments (drafts are hidden)
-      results = results.filter(t => isUserInTask(t) && t.approval_status !== 'draft');
+      // Requests are returned separately to their authors, without private assignment details.
+      results = results.filter(t => t.approval_status !== 'draft' &&
+        (!t.approvalStatus || t.approvalStatus === 'approved') &&
+        (t.visibility === 'public' || isUserInTask(t)));
     } else {
       // Admins can filter by assigned_by_me or specific assignee
       if (creatorFilter === 'me') {
@@ -3988,13 +4036,20 @@ async function routeRequest(req, res) {
     });
 
     const tasksWithProgress = results.map(task => {
+      const assignment = portal.assigned(task, user);
+      if (!isAdmin && task.visibility === 'public') {
+        const { id, title, description, priority, deadline, department, status, visibility, approvalStatus, links } = task;
+        return { id, title, description, priority, deadline, department, status, visibility, approvalStatus, links };
+      }
       let subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
-      if (!isAdmin && task.creator_id !== user.id) {
+      if (!isAdmin && (task.proposed || task.creator_id !== user.id)) {
         subtasks = subtasks.filter(s => s.approval_status !== 'draft');
       }
 
       return {
         ...task,
+        assignedToMe: Boolean(assignment || task.assignee_id === user.id),
+        isSeen: assignment?.isSeen ?? task.seen_status === 'seen',
         subtasks,
         points: Number(task.points) || 0,
         hours: Number(task.hours) || 0,
@@ -4007,7 +4062,10 @@ async function routeRequest(req, res) {
     return sendJson(res, 200, {
       ok: true,
       tasks: tasksWithProgress,
-      total: tasksWithProgress.length
+      total: tasksWithProgress.length,
+      requests: inMemoryTasks.filter(t => !isAdmin && t.proposed && t.creator_id === user.id)
+        .map(({ id, title, description, priority, deadline, department, visibility, approvalStatus, rejection_reason }) =>
+          ({ id, title, description, priority, deadline, department, visibility, approvalStatus, rejection_reason }))
     });
   }
 
@@ -4024,16 +4082,31 @@ async function routeRequest(req, res) {
   }
 
   // --- POST /api/tasks (Create & assign task - Master Admin) ---
-  if (req.method === 'POST' && pathname === '/api/tasks') {
+  if (req.method === 'POST' && ['/api/tasks', '/api/tasks/proposals'].includes(pathname)) {
+    const proposal = pathname.endsWith('/proposals');
     getTaskReqRawBody(req);
     const user = await getAuthUser(req);
-    if (!user || (user.role !== 'master_admin' && user.role !== 'admin')) {
+    if (!user || (!proposal && !['master_admin', 'admin'].includes(user.role))) {
       return sendJson(res, 403, { ok: false, error: 'Access denied: Admin role required to assign tasks' });
     }
 
     try {
       const bodyStr = await getTaskReqRawBody(req);
-      const body = JSON.parse(bodyStr || '{}');
+      const input = JSON.parse(bodyStr || '{}');
+      const { title, description, department, deadline, priority, visibility } = input;
+      if (proposal && (!['public', 'individual'].includes(visibility) || !TASK_PRIORITIES.includes(priority) ||
+          typeof department !== 'string' || !department.trim() || department.length > 120)) {
+        return sendJson(res, 400, { error: 'Choose a visibility, priority and district or wing.' });
+      }
+      if (visibility !== undefined && !['public', 'individual', 'team'].includes(visibility)) {
+        return sendJson(res, 400, { error: 'Invalid task visibility.' });
+      }
+      const body = proposal ? { title, description, department, deadline, priority, visibility } : input;
+      if (visibility === 'public') {
+        body.assignees = [];
+        body.assignee_id = null;
+        body.leads = [];
+      }
       const cleanTitle = sanitizeGlobalSingleLine(body.title || '');
       const cleanDesc = sanitizeGlobalMultiLine(body.description || '');
       const cleanCategory = sanitizeGlobalSingleLine(body.category || 'General Operations') || 'General Operations';
@@ -4127,15 +4200,9 @@ async function routeRequest(req, res) {
       }
 
       // At least one department, lead, or assignee should be designated
-      if (departments.length === 0 && leads.length === 0 && assignees.length === 0 && !body.assignee_id) {
+      if (visibility !== 'public' && !departments.length && !leads.length && !assignees.length) {
         return sendJson(res, 400, { ok: false, error: 'Please assign the task to at least one department, task lead, or member', field: 'assignees' });
       }
-
-      const primaryAssignee = assignees[0] || {};
-      const assigneeName = primaryAssignee.name || body.assignee_name || (departments.length > 0 ? departments.join(', ') : 'Volunteers');
-      const assigneeDistrict = primaryAssignee.district || 'Tamil Nadu';
-      const assigneeWing = primaryAssignee.wing || 'Volunteer Wing';
-      const assigneeEmail = primaryAssignee.email || '';
 
       // Supporting Files and Links
       const files = (Array.isArray(body.files) ? body.files : []).map(f => ({
@@ -4170,6 +4237,7 @@ async function routeRequest(req, res) {
         });
       }
 
+      await syncTasksFromStorage();
       let formattedTaskId = (body.task_id || '').trim();
       const currentYear = new Date().getFullYear();
       const existingTaskIds = new Set(inMemoryTasks.map(t => (t.task_id || t.id || '').toUpperCase()));
@@ -4196,7 +4264,6 @@ async function routeRequest(req, res) {
         departments,
         department: departments[0] || (body.department || 'General Administration').trim(),
         leads,
-        assignees,
         files,
         links,
         pre_deadline: body.pre_deadline || null,
@@ -4207,6 +4274,9 @@ async function routeRequest(req, res) {
         priority: TASK_PRIORITIES.includes(body.priority) ? body.priority : 'MEDIUM',
         assigned_date: body.assigned_date || new Date().toISOString(),
         approval_status: body.approval_status === 'draft' ? 'draft' : 'assigned',
+        proposed: proposal,
+        approvalStatus: proposal ? 'pending_approval' : body.approval_status === 'draft' ? 'draft' : 'approved',
+        visibility: ['public', 'individual'].includes(visibility) ? visibility : 'team',
         points: Math.max(0, Number(body.points) || 0),
         hours: Math.round(Math.max(0, Number(body.hours ?? body.duration_hours ?? 0) || 0) * 100) / 100,
         subtasks: [],
@@ -4218,17 +4288,15 @@ async function routeRequest(req, res) {
         creator_id: user.id,
         creator_name: user.full_name || user.username || 'Master Administrator',
         creator_role: user.role,
-        assignee_id: primaryAssignee.id || body.assignee_id || null,
-        assignee_name: assigneeName,
-        assignee_district: assigneeDistrict,
-        assignee_wing: assigneeWing,
-        assignee_email: assigneeEmail,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         completed_at: null
       };
 
-      await syncTasksFromStorage();
+      if (!proposal && newTask.visibility === 'individual' && !assignees.length) {
+        return sendJson(res, 400, { error: 'Select at least one volunteer.' });
+      }
+      portal.setAssignments(newTask, assignees, user);
       inMemoryTasks.unshift(newTask);
       if (!await syncTasksToStorage()) return storageFailure();
 
@@ -4261,6 +4329,16 @@ async function routeRequest(req, res) {
       return sendJson(res, 404, { ok: false, error: 'Task not found with ID: ' + taskId });
     }
 
+    const task = inMemoryTasks[taskIdx];
+    if (task.proposed || ['individual', 'public'].includes(task.visibility)) {
+      const viewer = await getAuthUser(req);
+      const admin = viewer && ['master_admin', 'admin'].includes(viewer.role);
+      const member = viewer && (portal.assigned(task, viewer) || task.leads?.some(l => l.id === viewer.id) ||
+        task.subtasks?.some(s => s.assignees?.some(a => a.id === viewer.id)));
+      if (!admin && (task.approvalStatus !== 'approved' || task.approval_status === 'draft' || !member)) {
+        return sendJson(res, 403, { error: 'Access denied.' });
+      }
+    }
     // GET /api/tasks/:id/subtasks
     // POST /api/tasks/:id/subtasks
     // PATCH /api/tasks/:id/subtasks/:subtaskId
@@ -4279,7 +4357,7 @@ async function routeRequest(req, res) {
 
       const currentTask = inMemoryTasks[taskIdx];
       const isAdmin = user.role === 'master_admin' || user.role === 'admin';
-      const isCreator = currentTask.creator_id === user.id;
+      const isCreator = !currentTask.proposed && currentTask.creator_id === user.id;
       const isLead = Array.isArray(currentTask.leads) && currentTask.leads.some(l => l.id === user.id || l.username === user.username);
       const isAssignee = currentTask.assignee_id === user.id || (Array.isArray(currentTask.assignees) && currentTask.assignees.some(a => a.id === user.id || a.username === user.username));
       const isDeptMember = user.department && Array.isArray(currentTask.departments) && currentTask.departments.some(d => d && d.toLowerCase().trim() === user.department.toLowerCase().trim());
@@ -4624,7 +4702,7 @@ async function routeRequest(req, res) {
 
       const currentTask = inMemoryTasks[taskIdx];
       const isAdmin = user.role === 'master_admin' || user.role === 'admin';
-      const isCreator = currentTask.creator_id === user.id;
+      const isCreator = !currentTask.proposed && currentTask.creator_id === user.id;
       const isLead = Array.isArray(currentTask.leads) && currentTask.leads.some(l => l.id === user.id || l.username === user.username);
 
       if (!isAdmin && !isCreator && !isLead) {
@@ -4649,11 +4727,12 @@ async function routeRequest(req, res) {
           }] : [];
         }
 
+        const members = [...currentTask.assignees];
         const existingIds = new Set(currentTask.assignees.map(a => a.id));
         newMembers.forEach(m => {
           if (m && m.id && !existingIds.has(m.id)) {
             existingIds.add(m.id);
-            currentTask.assignees.push({
+            members.push({
               id: m.id,
               name: m.name || m.full_name || m.username || 'Volunteer',
               username: m.username || '',
@@ -4669,6 +4748,7 @@ async function routeRequest(req, res) {
           }
         });
 
+        portal.setAssignments(currentTask, members, user);
         currentTask.updated_at = new Date().toISOString();
         if (!await syncTasksToStorage()) return storageFailure();
 
@@ -4730,11 +4810,20 @@ async function routeRequest(req, res) {
       }
 
       const currentTask = inMemoryTasks[taskIdx];
+      if (currentTask.proposed) return sendJson(res, 409, { error: 'Review this request in Task Coordination.' });
       try {
         const bodyStr = await getTaskReqRawBody(req);
         const body = JSON.parse(bodyStr || '{}');
         if (body.approval_status && (body.approval_status === 'draft' || body.approval_status === 'assigned')) {
           currentTask.approval_status = body.approval_status;
+          currentTask.approvalStatus = body.approval_status === 'draft' ? 'draft' : 'approved';
+          if (body.approval_status === 'assigned') {
+            for (const a of currentTask.assignees || []) {
+              a.assigned_at = new Date().toISOString();
+              a.isSeen = false;
+              a.viewedAt = null;
+            }
+          }
         }
         currentTask.updated_at = new Date().toISOString();
         if (!await syncTasksToStorage()) return storageFailure();
@@ -4763,6 +4852,11 @@ async function routeRequest(req, res) {
       }
 
       // Mark seen status
+      const assignment = portal.assigned(currentTask, user);
+      if (assignment && !assignment.isSeen) {
+        assignment.isSeen = true;
+        assignment.viewedAt = new Date().toISOString();
+      }
       if (isAssignee || isLead || isDeptMember || isSubtaskAssignee) {
         currentTask.seen_status = 'seen';
         if (!currentTask.seen_at) {
@@ -4942,16 +5036,37 @@ async function routeRequest(req, res) {
           currentTask.department = currentTask.departments[0] || currentTask.department || 'General';
         }
         if (Array.isArray(body.leads)) currentTask.leads = body.leads;
-        if (Array.isArray(body.assignees)) {
-          currentTask.assignees = body.assignees;
-          const primary = body.assignees[0] || null;
-          currentTask.assignee_id = primary ? (primary.id || null) : null;
-          currentTask.assignee_name = primary ? (primary.name || primary.full_name || null) : null;
-          currentTask.assignee_username = primary ? (primary.username || null) : null;
+        if (body.visibility !== undefined && (!isAdmin || !['public', 'individual', 'team'].includes(body.visibility))) {
+          return sendJson(res, 400, { error: 'Invalid visibility.' });
+        }
+        if (body.visibility) currentTask.visibility = body.visibility;
+        if (currentTask.proposed && currentTask.visibility === 'team') {
+          return sendJson(res, 400, { error: 'Choose public or individual visibility.' });
+        }
+        if (body.review) {
+          if (!isAdmin || currentTask.approvalStatus !== 'pending_approval' || !['approve', 'reject'].includes(body.review)) {
+            return sendJson(res, 409, { error: 'Only pending requests can be reviewed by an admin.' });
+          }
+          currentTask.approvalStatus = body.review === 'approve' ? 'approved' : 'rejected';
+          currentTask.rejection_reason = body.review === 'reject' ? String(body.reason || '').trim().slice(0, 1000) : '';
+          currentTask.reviewedAt = new Date().toISOString();
+          currentTask.reviewedBy = user.id;
+        }
+        if (currentTask.visibility === 'public') {
+          currentTask.leads = [];
+          portal.setAssignments(currentTask, [], user);
+        } else if (Array.isArray(body.assignees)) {
+          portal.setAssignments(currentTask, body.assignees, user);
+        }
+        if (currentTask.approvalStatus === 'approved' && currentTask.visibility === 'individual' && !currentTask.assignees.length) {
+          return sendJson(res, 400, { error: 'Select at least one volunteer.' });
         }
         if (['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(body.priority)) currentTask.priority = body.priority;
         if (body.pre_deadline !== undefined) currentTask.pre_deadline = body.pre_deadline || null;
-        if (body.deadline !== undefined && body.deadline) currentTask.deadline = body.deadline;
+        if (body.deadline !== undefined) {
+          if (!body.deadline || isNaN(new Date(body.deadline).getTime())) return sendJson(res, 400, { error: 'Enter a valid deadline.' });
+          currentTask.deadline = currentTask.due_date = body.deadline;
+        }
         if (body.points !== undefined) {
           const pts = Number(body.points);
           if (!Number.isFinite(pts) || pts < 0 || pts > 100000) {
@@ -8197,6 +8312,7 @@ async function routeRequest(req, res) {
 
         // Queue tree-plantation record only once payment is verified
         const treeRecord = (() => {
+          if (!applicant.tree_dedication) return null;
           const year = new Date(paidAt).getFullYear();
           const existingTree = inMemoryTreePlantations.find(t => t.profile_id === applicant.id && t.year === year);
           if (existingTree) return existingTree;
@@ -8370,7 +8486,7 @@ async function routeRequest(req, res) {
           }));
         }
 
-        const td = validateTreeDedication(body.tree_dedication || {}, fullName);
+        const td = body.tree_dedication ? validateTreeDedication(body.tree_dedication, fullName) : { ok: true, dedication: null };
         if (!td.ok) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: td.error, field: td.field }));
@@ -8391,7 +8507,7 @@ async function routeRequest(req, res) {
             if (String(authUser.email || '').toLowerCase() !== email) {
               return sendJson(res, 400, { field: 'email', error: 'Use the email of the account you are signed in to.' });
             }
-            profile = await supabaseBridge.linkSupportingMembership(authUser.id, td.dedication);
+            profile = await supabaseBridge.linkSupportingMembership(authUser.id, td.dedication || undefined);
           } else {
             if (typeof body.password !== 'string' || body.password.length < 6 || body.password !== body.confirm_password) {
               return sendJson(res, 400, { field: 'password', error: 'Enter a matching password of at least 6 characters.' });
@@ -8447,7 +8563,7 @@ async function routeRequest(req, res) {
           profile.phone_country_code = phoneNorm.country_code;
           profile.phone_national = phoneNorm.national_number;
           profile.participation_type = 'membership';
-          profile.tree_dedication = td.dedication;
+          if (td.dedication) profile.tree_dedication = td.dedication;
           profile.district_id = districtId;
           profile.district_name = districtObj.name;
           profile.pincode = pincode;
@@ -8666,7 +8782,7 @@ async function routeRequest(req, res) {
 
         const year = new Date(paidAt).getFullYear();
         let treeRecord = inMemoryTreePlantations.find(t => t.profile_id === profile.id && t.year === year);
-        if (!treeRecord) {
+        if (!treeRecord && profile.tree_dedication) {
           const td = profile.tree_dedication || {
             dedicate_for: 'self',
             honoree_name: profile.full_name,

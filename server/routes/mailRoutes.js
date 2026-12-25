@@ -10,6 +10,7 @@
 //   POST /api/admin/mail/broadcast      Email a message to members { subject, body, recipient_ids }
 //   GET  /api/cron/daily                Daily job (Vercel Cron, 7:00 AM IST): birthday cards + queue
 
+const portal = require('../lib/portal');
 const crypto = require('crypto');
 const templates = require('../mail/templates');
 const { pickBirthdayCard, fillCard } = require('../mail/birthdayCards');
@@ -132,6 +133,27 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
     return rows
       .filter(p => p && !p.blocked && p.role !== 'master_admin' && p.email)
       .map(p => ({ ...p, district_name: districtName(p) }));
+  }
+
+  async function mirrorMail(user, records, recipients, subject, text, historyId) {
+    try {
+      const byEmail = new Map((await listMembers()).map(m => [m.email.trim().toLowerCase(), m.id]));
+      const messages = [];
+      for (const [index, record] of records.entries()) {
+        const recipient = recipients[index];
+        const id = byEmail.get(recipient.email.trim().toLowerCase());
+        if (!id || !['sent', 'logged', 'queued'].includes(record.status)) continue;
+        messages.push(portal.notification(user.id, {
+          type: 'email_mirror', sourceEmailId: historyId || record.id, targetUserIds: [id],
+          title: templates.interpolateMergeTags(subject, recipient),
+          body: templates.interpolateMergeTags(text, recipient)
+        }));
+      }
+      if (await portal.publish(messages)) return { mirrored: messages.length };
+    } catch (err) {
+      console.error('Portal mirror failed:', err.message);
+    }
+    return { mirrorError: 'Email dispatch completed, but the portal copy failed. Do not resend the email.' };
   }
 
   async function fullProfile(user) {
@@ -447,6 +469,7 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
           sent: sentCount,
           queued: queuedCount,
           failed: failedCount,
+          ...(body.publishToPortal === true && await mirrorMail(user, records, validRecipients, subject, msgBody, historyEntry.id)),
           history: historyEntry
         }), true);
       }
@@ -501,6 +524,7 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
         return (sendJson(res, 200, {
           ok: true,
           sent: count('sent') + count('logged'),
+          ...(body.publishToPortal === true && await mirrorMail(user, records, members, subject, text)),
           queued: count('queued'),
           failed: count('failed'),
           no_email: ids.length - members.length + count('skipped')

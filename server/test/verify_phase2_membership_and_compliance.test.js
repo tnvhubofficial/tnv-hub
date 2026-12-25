@@ -52,7 +52,6 @@ function call(method, reqPath, body, headers = {}) {
 
 async function runModuleAndFlagChecks() {
   const cfg = await import(pathToFileURL(path.resolve(__dirname, '../../client/src/lib/membershipConfig.js')).href);
-  const treeCompSrc = fs.readFileSync(path.resolve(__dirname, '../../client/src/components/form/TreeDedicationFields.jsx'), 'utf8');
   const joinSrc = fs.readFileSync(path.resolve(__dirname, '../../client/src/components/JoinChoiceSection.jsx'), 'utf8');
 
   assert.strictEqual(cfg.ENABLE_80G_TAX_BENEFIT, false, 'Client ENABLE_80G_TAX_BENEFIT defaults to false');
@@ -69,10 +68,10 @@ async function runModuleAndFlagChecks() {
   assert.ok(joinSrc.includes('Both categories are part of the same TNV community. General volunteering opportunities remain accessible to everyone.'));
   assert.ok(!/ayalafoundation|bpi/i.test(joinSrc), 'No third-party branding in JoinChoiceSection');
 
-  // Occasion-agnostic tree copy
-  assert.strictEqual(cfg.TREE_PLANTATION_COPY.en, 'A tree will be planted in their name.');
-  assert.strictEqual(cfg.TREE_PLANTATION_COPY.ta, 'அவர்கள் பெயரில் ஒரு மரம் நடப்படும்.');
-  assert.ok(treeCompSrc.includes('Tree Plantation Dedication'));
+  for (const page of ['Register', 'SupportingMember']) {
+    const source = fs.readFileSync(path.resolve(__dirname, '../../client/src/pages/' + page + '.jsx'), 'utf8');
+    assert.doesNotMatch(source, /TreeDedication|tree_dedication|honoree_name/);
+  }
 
   // Email templates suppress 80G when flag is false
   const donEmail = mailTemplates.donationReceipt({
@@ -254,10 +253,10 @@ async function runHttpChecks() {
       state: 'Tamil Nadu',
       district_id: 4,
       pincode: '641001',
-      tree_dedication: { dedicate_for: 'self' },
       consent: true
     }, { Authorization: `Bearer ${volToken}`, 'Idempotency-Key': 'idem-upgrade-001' });
     assert.strictEqual(upgradeRes.status, 201);
+    assert.equal(upgradeRes.data.profile.tree_dedication, null);
     assert.strictEqual(upgradeRes.data.linked_existing, true);
     assert.strictEqual(upgradeRes.data.profile.id, volId, 'Linked Supporting Membership must reuse existing volunteer ID');
 

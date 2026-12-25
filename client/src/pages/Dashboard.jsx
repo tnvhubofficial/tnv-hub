@@ -1,3 +1,4 @@
+import { Count, Tabs, TaskProposal, TaskSummary, Notifications, useInbox } from '../components/Portal.jsx';
 import FeedbackForm, { notify, revealInvalid } from '../components/form/Feedback.jsx';
 import { CommunityShortcut, SocialMedia, WhatsAppDirectory } from '../components/Communities';
 import { PaymentReview, PendingRow, VerificationGate } from '../components/Verification';
@@ -54,6 +55,7 @@ import {
 import OrganiserSearchInput from '../components/OrganiserSearchInput.jsx';
 import {
   getTasks,
+  markTaskSeen,
   updateTaskStatus,
   getSubtasks,
   createSubtask,
@@ -664,7 +666,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   }, [events]);
 
   const myProposals = useMemo(() => {
-    return events.filter(e => e.created_by_user_id === userProfile?.id || e.status === 'Pending Approval' || e.status === 'Rejected');
+    return events.filter(e => e.created_by_user_id === userProfile?.id);
   }, [events, userProfile]);
 
   const organisingEvents = useMemo(() => {
@@ -724,7 +726,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 : 'text-neutral-600 hover:bg-neutral-100'
             }`}
           >
-            <span>My Proposed Events</span>
+            <span>My Submitted Events</span>
             {myProposals.length > 0 && (
               <span className={`px-1.5 py-0.2 rounded-full text-[0.625rem] font-extrabold ${feedTab === 'my_proposals' ? 'bg-white text-brand-green-dark' : 'bg-neutral-200 text-neutral-800'}`}>
                 {myProposals.length}
@@ -1003,7 +1005,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       <span className={`h-1.5 w-1.5 rounded-full ${
                         prop.status === 'Pending Approval' ? 'bg-amber-500 animate-pulse' : prop.status === 'Rejected' ? 'bg-red-500' : 'bg-emerald-500'
                       }`} />
-                      {prop.status}
+                      {prop.status === 'Pending Approval' ? 'Pending Admin Approval' : prop.status === 'Rejected' ? 'Rejected' : 'Approved'}
                     </span>
                     <span className="text-xs text-neutral-muted font-mono">{prop.district}</span>
                   </div>
@@ -2404,9 +2406,14 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   );
 }
 
-function VolunteerTasksFeed({ userProfile }) {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
+function VolunteerTasksFeed({ userProfile, workspace }) {
+  const { allTasks, requests, loading, loadError, fetchTasks, setTasks, unseen } = workspace;
+  const [tab, setTab] = useState('Assigned to Me');
+  const [opened, setOpened] = useState({});
+  const team = allTasks.filter(t => !t.assignedToMe && t.visibility !== 'public');
+  const tasks = tab === 'Assigned to Me' ? allTasks.filter(t => t.assignedToMe)
+    : tab === 'Team Tasks' ? team : tab === 'My Task Requests' ? requests
+    : allTasks.filter(t => t.visibility === 'public' && !['COMPLETED', 'CANCELLED'].includes(t.status));
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
@@ -2428,22 +2435,18 @@ function VolunteerTasksFeed({ userProfile }) {
   const [leadNewAssignees, setLeadNewAssignees] = useState([]);
   const [leadAssignSubmitting, setLeadAssignSubmitting] = useState(false);
 
-  const fetchTasks = async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    const res = await getTasks();
-    if (showLoading) setLoading(false);
-    if (res.ok && Array.isArray(res.data?.tasks)) {
-      setTasks(res.data.tasks);
-      setError('');
-    } else if (showLoading) {
-      setError(res.data?.error || 'Unable to load tasks.');
+  async function openTask(t) {
+    setOpened(prev => ({ ...prev, [t.id]: !prev[t.id] }));
+    if (t.isSeen || !t.assignedToMe || opened[t.id]) return;
+    const updateSeen = isSeen => setTasks(prev => prev.map(row => row.id === t.id ? { ...row, isSeen } : row));
+    updateSeen(true);
+    const res = await markTaskSeen(t.id);
+    if (!res.ok) {
+      updateSeen(false);
+      setOpened(prev => ({ ...prev, [t.id]: false }));
+      setError(res.data?.error || 'Unable to mark this task as seen. Please reopen it.');
     }
-  };
-
-  useEffect(() => {
-    fetchTasks(true);
-  }, []);
-  usePolling(() => fetchTasks(false), 30000);
+  }
 
   const handleStatusChange = async (taskId, newStatus) => {
     setUpdatingId(taskId);
@@ -2564,22 +2567,6 @@ function VolunteerTasksFeed({ userProfile }) {
     );
   }
 
-  if (tasks.length === 0) {
-    return (
-      <div className="py-12 text-center bg-white rounded-2xl border border-brand-green-tint/60 p-8">
-        <div className="w-12 h-12 rounded-full bg-brand-green-tint text-brand-green mx-auto flex items-center justify-center mb-3">
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-          </svg>
-        </div>
-        <h4 className="font-bold text-neutral-ink text-base font-display">No Tasks Assigned Yet</h4>
-        <p className="text-xs text-neutral-muted mt-1 max-w-sm mx-auto">
-          You currently have no tasks assigned by the Master Administrator or your department coordinators. When an operational task is assigned, it will appear here.
-        </p>
-      </div>
-    );
-  }
-
   const todoCount = tasks.filter(t => t.status === 'TODO' || t.status === 'NOT_STARTED').length;
   const inProgressCount = tasks.filter(t => t.status === 'IN_PROGRESS').length;
   const completedCount = tasks.filter(t => t.status === 'COMPLETED').length;
@@ -2590,6 +2577,11 @@ function VolunteerTasksFeed({ userProfile }) {
 
   return (
     <div className="space-y-5">
+      <TaskProposal onCreated={() => { setTab('My Task Requests'); fetchTasks(); }} />
+      <Tabs labels={['Assigned to Me', 'Public Tasks', 'My Task Requests', ...(team.length ? ['Team Tasks'] : [])]}
+        count={unseen} value={tab} onChange={setTab} />
+      {loadError && <p role="alert" className="text-sm text-red-700">{loadError}</p>}
+      {!tasks.length && <p className="py-8 text-center text-sm text-neutral-600">No tasks in this view yet.</p>}
       {successMsg && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-900 flex items-center justify-between animate-in fade-in">
           <div className="flex items-center gap-2">
@@ -2607,6 +2599,9 @@ function VolunteerTasksFeed({ userProfile }) {
         </div>
       )}
 
+      {tasks.length > 0 && (tab === 'Public Tasks' || tab === 'My Task Requests' ?
+        <div className="grid gap-4 md:grid-cols-2">{tasks.map(t => <TaskSummary key={t.id} task={t} request={tab === 'My Task Requests'} />)}</div>
+        : <>
       {/* Progress counters */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
         <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-2.5 sm:p-3 text-center">
@@ -2639,7 +2634,6 @@ function VolunteerTasksFeed({ userProfile }) {
 
           const isLead = Array.isArray(t.leads) && t.leads.some(l => l.id === userProfile?.id || l.username === userProfile?.username);
           const isDeptTask = userProfile?.department && Array.isArray(t.departments) && t.departments.some(d => d.toLowerCase().trim() === userProfile.department.toLowerCase().trim());
-          const isDirectAssignee = t.assignee_id === userProfile?.id || (Array.isArray(t.assignees) && t.assignees.some(a => a.id === userProfile?.id || a.username === userProfile?.username));
 
           const formattedDeadline = t.deadline
             ? new Date(t.deadline).toLocaleDateString('en-IN', {
@@ -2668,8 +2662,19 @@ function VolunteerTasksFeed({ userProfile }) {
           return (
             <div
               key={t.id}
-              className={`rounded-2xl border p-5 shadow-xs transition-all flex flex-col justify-between ${warning.cardClass}`}
+              className={`min-w-0 break-words rounded-2xl border p-5 shadow-xs transition-all ${warning.cardClass}`}
             >
+              <button type="button" aria-expanded={Boolean(opened[t.id])} onClick={() => openTask(t)}
+                className="flex w-full items-center justify-between gap-3 text-left text-brand-green-dark">
+                <span className="min-w-0">
+                  <span className="text-xs font-bold">{t.assignedToMe ? 'Assigned to You' : 'Team task'}</span>
+                  {t.assignedToMe && !t.isSeen && <span className="ml-2 rounded-full bg-[#22c55e] px-2 py-0.5 text-xs font-bold text-green-950">NEW</span>}
+                  <strong className="mt-2 block font-display">{t.title}</strong>
+                  <span className="text-xs text-neutral-600">{t.priority} · Due {new Date(t.deadline).toLocaleString('en-IN')}</span>
+                </span>
+                <span aria-hidden="true">{opened[t.id] ? '−' : '+'}</span>
+              </button>
+              <div hidden={!opened[t.id]} className="mt-4">
               <div className="space-y-3.5">
                 {/* Header Strip */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2724,13 +2729,6 @@ function VolunteerTasksFeed({ userProfile }) {
                   </div>
                 )}
 
-                {/* Title */}
-                <h4 className={`text-base font-bold font-display leading-snug ${
-                  t.status?.toUpperCase() === 'COMPLETED' ? 'line-through text-neutral-400' : 'text-neutral-ink'
-                }`}>
-                  {t.title}
-                </h4>
-
                 {/* Description */}
                 <p className={`text-xs leading-relaxed ${t.status?.toUpperCase() === 'COMPLETED' ? 'text-neutral-400' : 'text-neutral-muted'}`}>
                   {t.description}
@@ -2741,11 +2739,6 @@ function VolunteerTasksFeed({ userProfile }) {
                   {isDeptTask && (
                     <span className="bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-md px-2 py-0.5 font-medium">
                       🏢 Assigned to your Department ({userProfile?.department?.replace(' Department', '')})
-                    </span>
-                  )}
-                  {isDirectAssignee && (
-                    <span className="bg-blue-50 text-blue-900 border border-blue-200 rounded-md px-2 py-0.5 font-medium">
-                      👤 Assigned directly to you
                     </span>
                   )}
                 </div>
@@ -2951,10 +2944,12 @@ function VolunteerTasksFeed({ userProfile }) {
                   </select>
                 </div>
               </div>
+              </div>
             </div>
           );
         })}
       </div>
+        </>)}
 
       {/* TASK LEAD: CREATE SUBTASK MODAL */}
       {leadSubtaskModalTaskId && (
@@ -3065,6 +3060,7 @@ function VolunteerTasksFeed({ userProfile }) {
 
 const tabRoutes = {
   idcard: '/id-card', certificates: '/certificates', appointment: '/appointment-letter',
+  events: '/events', tasks: '/tasks', notifications: '/notifications',
   social: '/social-media', whatsapp: '/social-media/whatsapp'
 };
 const credentialTitles = { idcard: 'ID Card', certificates: 'Certificates', appointment: 'Appointment Letter' };
@@ -3138,26 +3134,24 @@ export default function Dashboard() {
   const [complaintSuccess, setComplaintSuccess] = useState('');
   const [supportFilter, setSupportFilter] = useState('all'); // 'all' | 'new' | 'in_progress' | 'resolved'
 
-  // Active Task Warnings for Overview Alert Banner
-  const [activeTaskWarnings, setActiveTaskWarnings] = useState([]);
-
-  const loadTaskWarnings = async () => {
-    try {
-      const res = await getTasks();
-      if (res.ok && Array.isArray(res.data?.tasks)) {
-        const warnings = res.data.tasks.filter(t => {
-          const w = getTaskWarningState(t);
-          return w.level === 'FIRST_WARNING' || w.level === 'YELLOW_WARNING' || w.level === 'RED_WARNING' || w.level === 'OVERDUE';
-        });
-        setActiveTaskWarnings(warnings);
-      }
-    } catch (_e) {}
-  };
-
-  useEffect(() => {
-    loadTaskWarnings();
-  }, []);
-  usePolling(loadTaskWarnings, 60000);
+  const inbox = useInbox();
+  const [allTasks, setTasks] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [tasksLoading, setTasksLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  async function fetchTasks() {
+    const res = await getTasks();
+    setTasksLoading(false);
+    if (!res.ok) return setLoadError(res.data?.error || 'Unable to load tasks.');
+    setLoadError('');
+    setTasks(res.data.tasks || []);
+    setRequests(res.data.requests || []);
+  }
+  useEffect(() => { fetchTasks(); }, []);
+  usePolling(fetchTasks, 20000);
+  const unseen = allTasks.filter(t => t.assignedToMe && !t.isSeen).length;
+  const activeTaskWarnings = allTasks.filter(t => t.visibility !== 'public' &&
+    ['FIRST_WARNING', 'YELLOW_WARNING', 'RED_WARNING', 'OVERDUE'].includes(getTaskWarningState(t).level));
 
   const loadSupportTickets = async () => {
     setLoadingSupport(true);
@@ -3909,8 +3903,6 @@ export default function Dashboard() {
                 </div>
                 <span className="text-xs text-emerald-300/60">&rarr;</span>
               </button>
-              {isApproved && (
-                <>
                   {/* Events & Drives Tab */}
                   <button
                     type="button"
@@ -3925,7 +3917,7 @@ export default function Dashboard() {
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                       </svg>
-                      <span>Events & Drives</span>
+                      <span>Events</span>
                     </div>
                     <span className="text-xs text-emerald-300/60">&rarr;</span>
                   </button>
@@ -3944,18 +3936,10 @@ export default function Dashboard() {
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
                       </svg>
-                      <span>My Tasks</span>
+                      <span>Tasks</span>
                     </div>
-                    {activeTaskWarnings.length > 0 ? (
-                      <span className="flex items-center gap-1 bg-red-500 text-white text-[0.625rem] font-bold px-1.5 py-0.5 rounded-full animate-pulse shadow-xs">
-                        {activeTaskWarnings.length}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-emerald-300/60">&rarr;</span>
-                    )}
+                    <Count tasks count={unseen} />
                   </button>
-                </>
-              )}
             </nav>
           </div>
         </div>
@@ -4009,12 +3993,13 @@ export default function Dashboard() {
             <button
               type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="rounded-lg p-2 text-neutral-700 hover:bg-neutral-bg lg:hidden"
-              aria-label="Toggle sidebar"
+              className="relative rounded-lg p-2 text-neutral-700 hover:bg-neutral-bg lg:hidden"
+              aria-label={unseen ? 'Toggle sidebar, ' + unseen + ' new assigned task' + (unseen === 1 ? '' : 's') : 'Toggle sidebar'}
             >
               <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
               </svg>
+              <span className="absolute -right-1 -top-1"><Count tasks count={unseen} /></span>
             </button>
 
             <div>
@@ -4032,9 +4017,10 @@ export default function Dashboard() {
                   : activeTab === 'whatsapp'
                   ? 'WhatsApp Communities & Groups'
                   : activeTab === 'events'
-                  ? 'Civic Action & Volunteer Drives'
+                  ? 'Events'
                   : activeTab === 'tasks'
-                  ? 'My Volunteer Task Assignments'
+                  ? 'Tasks'
+                  : activeTab === 'notifications' ? 'Notifications'
                   : activeTab === 'support'
                   ? 'Helpdesk & Grievance Redressal'
                   : activeTab === 'donate'
@@ -4060,6 +4046,7 @@ export default function Dashboard() {
             </button>
               )}
             </div>
+            <Notifications compact inbox={inbox} />
             <button
               type="button"
               onClick={() => switchTab('profile')}
@@ -4105,6 +4092,7 @@ export default function Dashboard() {
             </div>
           )}
 
+          {activeTab === 'notifications' && <Notifications inbox={inbox} />}
           {activeTab === 'social' && <SocialMedia />}
           {activeTab === 'whatsapp' && <WhatsAppDirectory district={district} />}
           {!isApproved && Object.hasOwn(credentialTitles, activeTab) && (
@@ -4888,8 +4876,7 @@ export default function Dashboard() {
 
           {/* =============================================================== */}
           {/* VIEW: EVENTS & DRIVES TAB */}
-          {activeTab === 'events' && !isApproved && <NotIssuedYet title="Events & Volunteer Drives" />}
-          {activeTab === 'events' && isApproved && (
+          {activeTab === 'events' && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 sm:p-8 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-neutral-100">
@@ -4902,7 +4889,7 @@ export default function Dashboard() {
                     </p>
                   </div>
                   <Link
-                    to="/events"
+                    to="/events?public=1"
                     className="btn-primary text-xs font-semibold px-4 py-2 shrink-0 self-start sm:self-auto"
                   >
                     View Public Calendar &rarr;
@@ -4914,19 +4901,18 @@ export default function Dashboard() {
           )}
 
           {/* VIEW: MY TASKS TAB */}
-          {activeTab === 'tasks' && !isApproved && <NotIssuedYet title="Volunteer Task Assignments" />}
-          {activeTab === 'tasks' && isApproved && (
+          {activeTab === 'tasks' && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-6 sm:p-8 shadow-sm">
+              <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-4 sm:p-8 shadow-sm">
                 <div className="mb-6 pb-4 border-b border-neutral-100">
                   <h2 className="font-display text-xl font-bold text-brand-green-dark">
-                    My Assigned Tasks
+                    Tasks
                   </h2>
                   <p className="text-xs text-neutral-muted mt-0.5">
-                    Field assignments and operational tasks delegated by the Master Administrator. Update your status as you complete each task.
+                    Open an assignment to view the instructions and update your progress.
                   </p>
                 </div>
-                <VolunteerTasksFeed userProfile={profile} />
+                <VolunteerTasksFeed userProfile={profile} workspace={{ allTasks, requests, loading: tasksLoading, loadError, fetchTasks, setTasks, unseen }} />
               </div>
             </div>
           )}
@@ -5588,10 +5574,6 @@ export default function Dashboard() {
                         <p className="text-sm font-semibold text-neutral-ink">Official ID Card &amp; Appointment Letter</p>
                         <p className="mt-0.5">Generated automatically once our admin team completes your verification call and approves your application.</p>
                       </li>
-                      <li>
-                        <p className="text-sm font-semibold text-neutral-ink">Events &amp; Tasks</p>
-                        <p className="mt-0.5">Full access to {profile?.district_name || 'Tamil Nadu'} drives, attendance certificates, and task assignments unlocks on approval.</p>
-                      </li>
                     </ul>
                   )}
                 </div>
@@ -6024,7 +6006,6 @@ export default function Dashboard() {
 function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onPay }) {
   const called = profile.call_status && !['Not Called', 'not_called'].includes(profile.call_status);
   const verStatus = profile.verification_status || (isApproved ? 'verified' : (profile.status === 'rejected' ? 'rejected' : 'unverified'));
-  const payRef = profile.gateway_ref || profile.receipt_no || 'Recorded';
   const verBadge = verStatus === 'verified'
     ? { label: 'Verified', cls: 'bg-brand-green-tint text-brand-green-dark' }
     : verStatus === 'needs_info'
@@ -6034,7 +6015,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
         : { label: 'Pending Verification', cls: 'bg-brand-yellow-tint text-amber-900' };
   const steps = [
     { label: 'Registration saved', done: true, note: formatDate(profile.created_at) },
-    { label: 'Membership fee', done: isPaid, note: isPaid ? 'Paid' : paymentPending ? 'Awaiting admin approval' : 'Not paid yet', separate: true },
+    { label: 'Membership fee', done: isPaid, note: 'Optional · ' + (isPaid ? 'Paid' : paymentPending ? 'Awaiting admin approval' : 'Unpaid') },
     { label: 'Admin call and interview', done: isApproved || called, note: isApproved || called ? 'Done' : 'Our team will call you' },
     { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.appointment_title || profile.role || 'Approved') : 'Pending' },
     { label: 'ID card and appointment letter', done: isApproved, note: isApproved ? 'Issued' : 'After approval' }
@@ -6047,11 +6028,12 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
           {verBadge.label}
         </span>
       </div>
-      <ol className="grid gap-3 sm:grid-cols-5">
+      <ol className="grid gap-6 sm:grid-cols-5 sm:gap-4">
         {steps.map((st, i) => (
-          <li key={st.label} className="flex sm:flex-col gap-3 sm:gap-2 min-w-0">
+          <li key={st.label} className="relative flex sm:flex-col gap-3 sm:gap-2 min-w-0">
+            {i < steps.length - 1 && <span aria-hidden="true" className="absolute -bottom-6 left-2 rotate-90 text-lg font-bold leading-6 text-brand-green sm:bottom-auto sm:left-auto sm:right-0 sm:top-1 sm:rotate-0">→</span>}
             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${st.done ? 'bg-brand-green text-white' : 'bg-neutral-100 text-neutral-500 border border-neutral-200'}`}>
-              {st.done ? '✓' : i + 1}
+              {i + 1}
             </span>
             <div className="min-w-0">
               <p className="text-xs font-bold text-neutral-900">{st.label}</p>
@@ -6070,31 +6052,15 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
           <strong>Application Not Approved:</strong> {profile.rejection_reason || profile.verification_note || 'Please reach out via Queries & Support if you need clarification.'}
         </p>
       )}
-      {verStatus === 'unverified' && (
-        <p className="mt-4 rounded-xl bg-brand-yellow-tint/60 p-3 text-xs text-neutral-800">
-          {paymentPending ? 'We received your payment proof. Our team will call to verify your details.' : isPaid
-            ? `Payment received (Ref #${payRef}). Verification is in progress and is typically completed the same day.`
-            : 'Our admin team will verify your registration within 48 hours. Payment and verification are separate steps.'}
-        </p>
-      )}
+      <p className="mt-4 rounded-xl bg-brand-yellow-tint/60 p-3 text-xs leading-relaxed text-neutral-800">
+        Once your registration is submitted, our TNV team will compulsorily call you to verify your details—whether you have paid the membership fee or not. Payment and verification are completely separate.
+      </p>
       {!isPaid && !paymentPending && (
         <button type="button" onClick={onPay} className="btn-register mt-3 min-h-tap px-5 text-xs font-bold">
           Pay ₹{MEMBERSHIP_FEE} membership fee
         </button>
       )}
     </section>
-  );
-}
-
-function NotIssuedYet({ title }) {
-  return (
-    <div className="rounded-2xl border border-brand-green-tint/80 bg-white p-8 text-center shadow-sm">
-      <h2 className="font-display text-xl font-bold text-brand-green-dark">{title}</h2>
-      <span className="mt-2 inline-block rounded-full bg-brand-yellow-tint px-3 py-1 text-xs font-bold text-amber-900">Issued after approval</span>
-      <p className="mx-auto mt-3 max-w-md text-sm text-neutral-600">
-        Once the admin team approves your registration, your {title.toLowerCase()} is generated, shown here and sent to your registered email.
-      </p>
-    </div>
   );
 }
 

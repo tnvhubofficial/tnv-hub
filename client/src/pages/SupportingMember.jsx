@@ -9,7 +9,6 @@ import {
   STRICT_EMAIL_RE,
   AREA_LOCALITY_HELPER,
   getPincodeMismatchWarning,
-  sanitizeMultiLine,
   sanitizeSingleLine,
   validateLocalityName,
   validatePersonName
@@ -22,10 +21,6 @@ import { inputClass } from '../components/form/FormField.jsx';
 import PhoneInput from '../components/form/PhoneInput.jsx';
 import DistrictSelect from '../components/form/DistrictSelect.jsx';
 import PasswordInput from '../components/form/PasswordInput.jsx';
-import TreeDedicationFields, {
-  EMPTY_TREE_DEDICATION,
-  validateTreeDedicationClient
-} from '../components/form/TreeDedicationFields.jsx';
 import Spinner from '../components/Spinner.jsx';
 
 export default function SupportingMember() {
@@ -52,7 +47,6 @@ export default function SupportingMember() {
     confirm_password: '',
     consent: false
   }));
-  const [dedication, setDedication] = useState(EMPTY_TREE_DEDICATION);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -84,7 +78,7 @@ export default function SupportingMember() {
     [form.country, form.state, form.district_name, form.pincode]
   );
 
-  const validateField = (name, nextForm = form, nextDed = dedication) => {
+  const validateField = (name, nextForm = form) => {
     if (name === 'full_name') return validatePersonName(nextForm.full_name, 'Full name');
     if (name === 'email') {
       return STRICT_EMAIL_RE.test(sanitizeSingleLine(nextForm.email).toLowerCase())
@@ -112,9 +106,6 @@ export default function SupportingMember() {
     }
     if (name === 'consent') {
       return nextForm.consent === true ? '' : 'Please accept the Terms & Conditions and Privacy Policy to continue.';
-    }
-    if (['honoree_name', 'custom_occasion', 'dedication_note'].includes(name)) {
-      return validateTreeDedicationClient(nextDed)[name] || '';
     }
     return '';
   };
@@ -173,16 +164,13 @@ export default function SupportingMember() {
 
   const orderedFields = () => {
     const list = ['full_name', 'email', 'phone', 'country', 'state', 'home_district', 'district_id', 'zone', 'ward', 'panchayat', 'pincode'];
-    if (dedication.dedicate_for === 'other') {
-      list.push('honoree_name', 'custom_occasion', 'dedication_note');
-    }
     if (!isSignedInVolunteer) list.push('password', 'confirm_password');
     list.push('consent');
     return list;
   };
 
   const focusField = name => {
-    const el = document.getElementById(`sm-${name}`) || document.getElementById(`sm-tree-${name}`);
+    const el = document.getElementById(`sm-${name}`);
     el?.focus();
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
@@ -226,13 +214,6 @@ export default function SupportingMember() {
         assembly_constituency: inTN ? form.assembly_constituency : '',
         panchayat: inTN ? sanitizeSingleLine(form.panchayat) : '',
         pincode: sanitizeSingleLine(form.pincode),
-        tree_dedication: {
-          dedicate_for: dedication.dedicate_for,
-          honoree_name: sanitizeSingleLine(dedication.honoree_name),
-          occasion: dedication.occasion,
-          custom_occasion: sanitizeSingleLine(dedication.custom_occasion),
-          note: sanitizeMultiLine(dedication.note)
-        },
         consent: true,
         ...(isSignedInVolunteer ? {} : { password: form.password, confirm_password: form.confirm_password })
       }
@@ -519,16 +500,6 @@ export default function SupportingMember() {
             </div>
           </div>
 
-          <TreeDedicationFields
-            idPrefix="sm-tree"
-            value={dedication}
-            onChange={next => {
-              setDedication(next);
-              setErrors(p => ({ ...p, honoree_name: undefined, custom_occasion: undefined, dedication_note: undefined }));
-            }}
-            errors={errors}
-            onBlurField={f => setErrors(p => ({ ...p, [f]: validateField(f, form, dedication) }))}
-          />
 
           {!isSignedInVolunteer && (
             <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-brand-green-tint sm:p-6 space-y-4">

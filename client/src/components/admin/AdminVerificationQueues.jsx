@@ -696,7 +696,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
                 const td = row.tree_dedication;
                 const treeLabel = td && td.dedicate_for === 'other'
                   ? `For: ${td.honoree_name || 'Dedicatee'}${td.occasion ? ` (${td.occasion})` : ''}`
-                  : 'Self (Own Name)';
+                  : td ? 'Self (Own Name)' : '—';
 
                 return (
                   <tr key={row.id} className="hover:bg-neutral-50/70">

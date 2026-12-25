@@ -10,7 +10,6 @@ export const FREE_BULLETS = [
 export const SUPPORTING_BULLETS = [
   'Exclusive Supporting Member ID',
   'Annual Membership Certificate',
-  "A tree will be planted in your name (or a loved one's name)",
   'Access to Leadership and Development Sessions',
   'Supporting Members Network',
   'Annual Impact Report',

@@ -1,3 +1,4 @@
+import { AnnouncementForm } from '../Portal.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Spinner from '../Spinner.jsx';
@@ -44,6 +45,7 @@ function readFileAsBase64(file) {
 }
 
 export default function EmailManagement({ members = [], adminEmail = '' }) {
+  const [mirror, setMirror] = useState(false);
   const [activeTab, setActiveTab] = useState('compose'); // compose | templates | history
   const [notice, setNotice] = useState(null); // { tone: 'ok' | 'error' | 'info', text }
 
@@ -321,6 +323,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
     setNotice(null);
     setDispatching(true);
     const res = await dispatchCommunicationEmail({
+      publishToPortal: mirror,
       recipients: resolvedRecipients,
       subject: subject.trim(),
       message: body.trim(),
@@ -333,8 +336,8 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
     if (res.ok) {
       const d = res.data;
       setNotice({
-        tone: 'ok',
-        text: `Dispatched to ${d.total} recipient${d.total === 1 ? '' : 's'}: ${d.sent} sent${d.queued ? `, ${d.queued} queued` : ''}${d.failed ? `, ${d.failed} failed` : ''}.`
+        tone: d.mirrorError ? 'error' : 'ok',
+        text: d.mirrorError || `Dispatched to ${d.total} recipients. ${d.sent} sent, ${d.queued} queued, ${d.failed} failed.${mirror ? ' Portal copies: ' + d.mirrored : ''}`
       });
       loadHistory();
     } else {
@@ -424,6 +427,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
 
   return (
     <section className="space-y-5">
+      <AnnouncementForm members={members} />
       {/* Header + Tabs */}
       <div className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1077,6 +1081,10 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
               <p><strong>Recipients:</strong> {resolvedRecipients.length}</p>
               <p><strong>Subject:</strong> {subject}</p>
               <p><strong>Attachments:</strong> {attachments.length ? attachments.map(a => a.filename).join(', ') : 'None'}</p>
+            <label className="flex gap-2 items-center text-sm font-semibold text-brand-green">
+              <input type="checkbox" checked={mirror} onChange={e => setMirror(e.target.checked)} />
+              Also publish to Volunteer Portal Notifications
+            </label>
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setConfirmOpen(false)} className="px-3.5 py-2 rounded-xl border border-neutral-300 text-xs font-bold">

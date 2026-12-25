@@ -1,3 +1,4 @@
+import { TaskSummary, Tabs } from '../Portal.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useState, useEffect, useMemo } from 'react';
 import {
@@ -37,7 +38,12 @@ const CATEGORY_SUGGESTIONS = [
 ];
 
 export default function TaskManager() {
+  const [queue, setQueue] = useState('Tasks');
+  const [visibility, setVisibility] = useState('individual');
+  const [reviewing, setReviewing] = useState(false);
   const [tasks, setTasks] = useState([]);
+  const pending = tasks.filter(t => t.approvalStatus === 'pending_approval');
+  const queueLabel = 'Volunteer Requests (Pending Approval)';
   const [volunteers, setVolunteers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -175,11 +181,12 @@ export default function TaskManager() {
 
   // Metrics
   const metrics = useMemo(() => {
-    const total = tasks.length;
-    const todo = tasks.filter(t => t.status === 'TODO' || t.status === 'NOT_STARTED').length;
-    const inProgress = tasks.filter(t => t.status === 'IN_PROGRESS').length;
-    const completed = tasks.filter(t => t.status === 'COMPLETED').length;
-    const warnings = tasks.filter(t => {
+    const active = tasks.filter(t => !t.approvalStatus || ['approved', 'draft'].includes(t.approvalStatus));
+    const total = active.length;
+    const todo = active.filter(t => t.status === 'TODO' || t.status === 'NOT_STARTED').length;
+    const inProgress = active.filter(t => t.status === 'IN_PROGRESS').length;
+    const completed = active.filter(t => t.status === 'COMPLETED').length;
+    const warnings = active.filter(t => {
       const w = getTaskWarningState(t);
       return w.level === 'FIRST_WARNING' || w.level === 'YELLOW_WARNING' || w.level === 'RED_WARNING' || w.level === 'OVERDUE';
     }).length;
@@ -189,6 +196,7 @@ export default function TaskManager() {
   // Filtered Tasks
   const filteredTasks = useMemo(() => {
     return tasks.filter(t => {
+      if (t.approvalStatus && !['approved', 'draft'].includes(t.approvalStatus)) return false;
       if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
       if (priorityFilter !== 'ALL' && t.priority !== priorityFilter) return false;
       if (searchQuery.trim()) {
@@ -302,8 +310,10 @@ export default function TaskManager() {
     for (const [k, msg] of checkList) {
       if (msg) nextErrs[k] = msg;
     }
-    if (taskDepartments.length === 0 && taskLeads.length === 0 && taskAssignees.length === 0) {
-      nextErrs.assignment = 'Assign this task to at least one Department, Task Lead, or Member.';
+    if (visibility === 'individual' && !taskAssignees.length) {
+      nextErrs.assignment = 'Choose at least one volunteer.';
+    } else if (visibility === 'team' && !taskDepartments.length && !taskLeads.length && !taskAssignees.length) {
+      nextErrs.assignment = 'Choose a department, lead or volunteer.';
     }
 
     if (Object.keys(nextErrs).length > 0) {
@@ -322,12 +332,14 @@ export default function TaskManager() {
     setFieldErrors({});
 
     const payload = {
+      visibility,
+      ...(reviewing && { review: 'approve' }),
       title: sanitizeSingleLine(taskTitle),
       category: sanitizeSingleLine(taskCategory) || 'General Operations',
       description: sanitizeMultiLine(taskDesc),
       departments: taskDepartments,
-      leads: taskLeads,
-      assignees: taskAssignees,
+      leads: visibility === 'public' ? [] : taskLeads,
+      assignees: visibility === 'public' ? [] : taskAssignees,
       priority: taskPriority,
       pre_deadline: taskPreDeadline || null,
       deadline: taskDeadline,
@@ -359,7 +371,7 @@ export default function TaskManager() {
       setTaskHours('');
       setTaskFiles([]);
       setTaskLinks([]);
-      showToast(wasEdit ? 'Task updated successfully.' : 'Task successfully created and delegated.');
+      showToast(reviewing ? 'Request approved.' : wasEdit ? 'Task updated successfully.' : 'Task created.');
       loadData();
     } else {
       setModalError(res.data?.error || (editingTaskId ? 'Failed to update task.' : 'Failed to create task.'));
@@ -368,6 +380,8 @@ export default function TaskManager() {
   };
 
   const openEditTaskModal = (t) => {
+    setReviewing(t.approvalStatus === 'pending_approval');
+    setVisibility(t.visibility || 'team');
     setEditingTaskId(t.id);
     setTaskTitle(t.title || '');
     setTaskCategory(t.category || 'General Operations');
@@ -531,6 +545,8 @@ export default function TaskManager() {
 
         <button
           onClick={() => {
+            setReviewing(false);
+            setVisibility('individual');
             setEditingTaskId(null);
             setTaskTitle('');
             setTaskCategory('General Operations');
@@ -556,6 +572,26 @@ export default function TaskManager() {
           <span>Create & Delegate Task</span>
         </button>
       </div>
+      <Tabs labels={['Tasks', queueLabel]} value={queue} onChange={setQueue} pending={pending.length} />
+      {queue !== 'Tasks' ? <div className="grid gap-4 md:grid-cols-2">
+        {!pending.length && <p className="text-sm text-neutral-600">No pending requests.</p>}
+        {pending.map(t => <div key={t.id} className="min-w-0 space-y-3 rounded-2xl border border-brand-green-tint bg-white p-4">
+          <p className="text-xs font-bold text-brand-green">Submitted by {t.creator_name}</p>
+          <TaskSummary task={t} />
+          <button className="btn-register text-sm" onClick={() => openEditTaskModal(t)}>Edit &amp; Approve</button>
+          <form className="flex gap-2" onSubmit={async e => {
+            e.preventDefault();
+            setUpdatingId(t.id);
+            const res = await updateTask(t.id, { review: 'reject', reason: new FormData(e.currentTarget).get('reason') });
+            setUpdatingId(null);
+            if (res.ok) loadData(false);
+            else setError(res.data?.error || 'Could not reject request.');
+          }}>
+            <input name="reason" aria-label="Optional rejection note" placeholder="Optional note" maxLength={1000} className="min-w-0 flex-1 rounded-xl border p-2 text-sm" />
+            <button disabled={updatingId === t.id} className="font-bold text-red-700">Reject</button>
+          </form>
+        </div>)}
+      </div> : <>
 
       {/* Metrics Counters Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -985,7 +1021,7 @@ export default function TaskManager() {
           </div>
         </div>
       )}
-
+      </>}
       {/* CREATE & DELEGATE TASK MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 md:p-6 flex items-center justify-center animate-fade-in">
@@ -1070,6 +1106,15 @@ export default function TaskManager() {
                   </div>
                 </div>
 
+                <label className="block text-xs font-bold">Visibility
+                  <select className="mt-1 block w-full rounded-xl border border-neutral-300 bg-white p-3" value={visibility}
+                    onChange={e => { setVisibility(e.target.value); clearTaskFieldError('assignment'); }}>
+                    <option value="public">Public (All Volunteers)</option>
+                    <option value="individual">Individual (Specific Volunteers)</option>
+                    {!tasks.find(t => t.id === editingTaskId)?.proposed && <option value="team">Team (Departments and leads)</option>}
+                  </select>
+                </label>
+                {visibility === 'team' ? <>
                 {/* 3. Assigned Departments (Multi-select) */}
                 <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
@@ -1111,6 +1156,11 @@ export default function TaskManager() {
                   helpText="Task leads can assign additional team members and manage subtasks."
                 />
 
+                </> : <label className="block text-xs font-bold">District / Wing
+                  <input className="mt-1 block w-full rounded-xl border p-3" value={taskDepartments.join(', ')}
+                    onChange={e => setTaskDepartments(e.target.value ? [e.target.value] : [])} />
+                </label>}
+                {visibility !== 'public' && <>
                 {/* 5. Assigned Members Picker (Database Autocomplete) */}
                 <MemberSearchPicker
                   label="Assign Direct Members"
@@ -1120,7 +1170,7 @@ export default function TaskManager() {
                   onRemoveMember={id => setTaskAssignees(prev => prev.filter(a => a.id !== id))}
                   helpText="Specific volunteers assigned to carry out operations."
                 />
-
+                </>}
                 {fieldErrors.assignment && <p className="text-[0.6875rem] font-medium text-red-600">{fieldErrors.assignment}</p>}
 
                 {/* 6. Detailed Instructions */}
@@ -1321,7 +1371,7 @@ export default function TaskManager() {
                   className="btn-primary px-5 py-2 text-xs font-semibold shadow-sm inline-flex items-center gap-1.5"
                 >
                   {submitting && <Spinner className="w-3.5 h-3.5" />}
-                  {editingTaskId ? 'Save Changes' : 'Assign Task'}
+                  {reviewing ? 'Approve & Publish / Assign' : editingTaskId ? 'Save Changes' : 'Create Task'}
                 </button>
               </div>
             </FeedbackForm>

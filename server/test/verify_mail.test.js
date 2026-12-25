@@ -306,6 +306,7 @@ async function httpChecks() {
     ok(tooMany.status === 400, 'Rejects more than 5 attachments');
 
     const dispatch = await call('POST', '/api/admin/mail/communications/dispatch', {
+      publishToPortal: true,
       recipients: [{ email: 'kavin.r@example.com', name: 'Kavin', district: 'Chennai' }],
       subject: 'Update for {{name}}',
       message: 'Dear {{name}}, welcome to {{district}}.',
@@ -313,6 +314,9 @@ async function httpChecks() {
       attachments: [sampleAtt]
     }, adminToken);
     ok(dispatch.status === 200 && dispatch.data.sent === 1 && dispatch.data.history?.attachments?.length === 1, 'Dispatch sends with attachments and records history');
+    const feed = await call('GET', '/api/notifications', undefined, kavinToken);
+    ok(feed.data.items.some(n => n.type === 'email_mirror' && n.sourceEmailId === dispatch.data.history.id &&
+      n.body.includes('Kavin') && n.body.includes('Chennai')), 'Portal mirrors personalized email for the member');
 
     const hist = await call('GET', '/api/admin/mail/communications/history', undefined, adminToken);
     ok(hist.status === 200 && hist.data.history.some(h => h.id === dispatch.data.history.id), 'Broadcast appears in history');

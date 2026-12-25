@@ -1,5 +1,7 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import { getToken } from './lib/session.js';
+import { getCurrentUser, isAdminUser } from './lib/authService.js';
 import AppShell from './components/AppShell.jsx';
 import Landing from './pages/Landing.jsx';
 
@@ -41,6 +43,10 @@ const PageFallback = (
 );
 
 export default function App() {
+  const location = useLocation();
+  const user = getCurrentUser();
+  const memberEvents = location.pathname === '/events' && !location.search && getToken()
+    && !isAdminUser(user) && user?.role !== 'ngo';
   return (
     <Suspense fallback={PageFallback}>
       <Routes>
@@ -61,7 +67,7 @@ export default function App() {
         <Route path="/donate" element={<Donate />} />
         <Route path="/campaigns" element={<Campaigns />} />
         <Route path="/crowdfunding" element={<Campaigns />} />
-        <Route path="/events" element={<Events />} />
+        {!memberEvents && <Route path="/events" element={<Events />} />}
         <Route path="/districts/:districtSlug" element={<District />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/volunteers" element={<Volunteers />} />
@@ -73,7 +79,8 @@ export default function App() {
       </Route>
 
       {/* Autonomous Full-Screen Portals (Self-contained sidebars, top headers & workbenches) */}
-      {['/dashboard', '/id-card', '/certificates', '/appointment-letter', '/social-media', '/social-media/whatsapp'].map(path => (
+      {memberEvents && <Route path="/events" element={<Dashboard />} />}
+      {['/dashboard', '/tasks', '/notifications', '/id-card', '/certificates', '/appointment-letter', '/social-media', '/social-media/whatsapp'].map(path => (
         <Route key={path} path={path} element={<Dashboard />} />
       ))}
       <Route path="/ngo" element={<NgoPortal />} />
