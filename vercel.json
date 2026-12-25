@@ -14,7 +14,7 @@
       "devCommand": "node server.js",
       "functions": {
         "server.js": {
-          "includeFiles": "{assets/**,data/**,node_modules/@fontsource/**/files/*.woff}"
+          "includeFiles": "{assets/**,data/**,node_modules/@fontsource/**/files/*.woff,node_modules/@napi-rs/canvas-linux-*-gnu/**}"
         }
       },
       "bindings": [

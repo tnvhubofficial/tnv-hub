@@ -1,8 +1,7 @@
-const { PDFDocument, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const fs = require('node:fs');
 const path = require('node:path');
 const bridge = require('../supabase_bridge');
-const config = require('../src/config/receiptConfig.ts');
+const config = require('../src/config/receiptConfig.js');
 const { qrPngBuffer } = require('./qr');
 
 function receiptDetails(body) {
@@ -40,11 +39,7 @@ function asset(file) {
   const local = path.join(__dirname, '../../client/public', file);
   return fs.existsSync(local) ? local : path.join(__dirname, '..', file);
 }
-for (const subset of ['latin','tamil']) {
-  GlobalFonts.registerFromPath(require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-' + subset + '-400-normal.woff'), 'Receipt' + subset);
-}
-
-async function signatureImage() {
+async function signatureImage(loadImage) {
   if (bridge.isConfigured()) {
     const [row] = await bridge.adminRows('receipt_signature', '?id=eq.1&select=png_base64');
     return row && loadImage(Buffer.from(row.png_base64, 'base64'));
@@ -54,6 +49,11 @@ async function signatureImage() {
 }
 
 async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, details = {}, donation = false, verifyUrl, note }) {
+  const { PDFDocument, loadImage, GlobalFonts } = require('@napi-rs/canvas');
+  if (!GlobalFonts.has('Receiptlatin')) {
+    GlobalFonts.registerFromPath(require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-latin-400-normal.woff'), 'Receiptlatin');
+    GlobalFonts.registerFromPath(require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff'), 'Receipttamil');
+  }
   const pdf = new PDFDocument();
   const c = pdf.beginPage(842, 595);
   const band = (x,y,w,h) => {
@@ -125,7 +125,7 @@ async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, det
   }
   y = Math.min(y, 475);
   text(config.thanks,108,y+58,14,440,'#101010','italic bold','left');
-  const signature = await signatureImage();
+  const signature = await signatureImage(loadImage);
   if (signature) c.drawImage(signature, 624, y+8, 80, 26);
   [config.signatory,'(Coordinator)',config.name,'Authorised Signatory'].forEach((line,i) => text(line,664,y+47+i*12,10,134));
   const footer = Math.min(y+120, 568);

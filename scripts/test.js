@@ -12,9 +12,9 @@ const standalone = new Set([
 ]);
 
 async function main() {
-  const work = fs.mkdtempSync(path.join(root, 'client/tnv-test-'));
+  const work = fs.mkdtempSync(path.join(root, 'client/node_modules/tnv-test-'));
   try {
-    for (const name of ['package.json', 'scripts/test.js', 'client/src', 'client/public/assets/tnv-logo.png', 'client/package.json', 'client/index.html', 'server']) {
+    for (const name of ['scripts/test.js', 'client/src', 'client/public/assets/tnv-logo.png', 'client/package.json', 'client/index.html', 'server']) {
       fs.cpSync(path.join(root, name), path.join(work, name), {
         recursive: true,
         filter: file => !['node_modules', '.bonsai', '.env', 'certificate_templates.json'].includes(path.basename(file))

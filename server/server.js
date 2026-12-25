@@ -559,7 +559,7 @@ function pdfCircleCommands(cx, cy, r, strokeWidth, strokeColor) {
 }
 
 const { receiptDetails, receiptPdf, attachment } = require('./lib/receipt');
-const receiptConfig = require('./src/config/receiptConfig.ts');
+const receiptConfig = require('./src/config/receiptConfig.js');
 
 async function receiptNote(details) {
   if (!details?.taxDeductionRequested) return '';
