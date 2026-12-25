@@ -277,12 +277,20 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
 
     try {
       // Supabase Cron supplies a short-lived, single-use job ID. Never flush unrelated mail here.
-      if (pathname === '/api/cron/birthdays' && method === 'POST') {
+      if (['/api/cron/birthdays', '/api/cron/birthdays/check'].includes(pathname) && method === 'POST') {
         const token = req.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/i)?.[1];
         if (!token || !supabaseBridge.isConfigured()) return fail(401, 'Not allowed.');
         const jobs = await supabaseBridge.adminRows('birthday_jobs',
           '?id=eq.' + token + '&expires_at=gt.' + encodeURIComponent(new Date().toISOString()), 'DELETE');
         if (!jobs.length) return fail(401, 'Expired job.');
+        if (pathname.endsWith('/check')) {
+          try {
+            const png = await require('../mail/postcard').renderPostcard({ full_name: 'TNV Sample' }, todayIST());
+            return (sendJson(res, 200, { bytes: png.length, width: png.readUInt32BE(16), height: png.readUInt32BE(20) }), true);
+          } catch (err) {
+            return fail(500, err.message.split('\n')[0].slice(0, 150));
+          }
+        }
         const result = await runBirthdays();
         return (sendJson(res, 200, result), true);
       }

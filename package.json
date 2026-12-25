@@ -16,6 +16,9 @@
     "start": "npm start --prefix server"
   },
   "dependencies": {
+    "@fontsource/libre-baskerville": "^5.3.1",
+    "@fontsource/noto-sans-tamil": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
     "vite": "^8.4.0"
   }
 }

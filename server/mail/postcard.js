@@ -11,12 +11,12 @@ const localAsset = (name) =>
 const green = '#134e2a',
   gold = '#d4af37';
 const fontFiles = [
-  ['@fontsource/libre-baskerville/files/libre-baskerville-latin-400-normal.woff', 'BaskervilleTNV'],
-  ['@fontsource/libre-baskerville/files/libre-baskerville-latin-400-italic.woff', 'ScriptTNV'],
-  ['@fontsource/noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff', 'TamilTNV'],
-  ['@fontsource/noto-sans-tamil/files/noto-sans-tamil-latin-400-normal.woff', 'SansTNV'],
+  [require.resolve('@fontsource/libre-baskerville/files/libre-baskerville-latin-400-normal.woff'), 'BaskervilleTNV'],
+  [require.resolve('@fontsource/libre-baskerville/files/libre-baskerville-latin-400-italic.woff'), 'ScriptTNV'],
+  [require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff'), 'TamilTNV'],
+  [require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-latin-400-normal.woff'), 'SansTNV'],
 ];
-for (const [file, name] of fontFiles) GlobalFonts.registerFromPath(require.resolve(file), name);
+for (const [file, name] of fontFiles) GlobalFonts.registerFromPath(file, name);
 async function renderPostcard(member, date) {
   const canvas = createCanvas(1200, 675),
     ctx = canvas.getContext('2d');
