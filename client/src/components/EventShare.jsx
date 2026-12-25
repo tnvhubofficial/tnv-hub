@@ -2,9 +2,12 @@ import SocialIcon from './SocialIcon';
 import { todayIST } from '../lib/eventService';
 
 export function eventTabs(events, today = todayIST()) {
-  const upcoming = [], ongoing = [];
+  const upcoming = [], ongoing = [], completed = [];
   for (const event of events) {
-    if (event.status === 'Completed') continue;
+    if (event.status === 'Completed') {
+      completed.push(event);
+      continue;
+    }
     const start = event.start_date;
     const end = event.end_date || start;
     const active = start === today || (start < today && end >= today && event.status === 'Ongoing');
@@ -12,7 +15,7 @@ export function eventTabs(events, today = todayIST()) {
     if (start >= today || active) upcoming.push(event);
   }
   upcoming.sort((a, b) => (a.start_date + a.start_time).localeCompare(b.start_date + b.start_time));
-  return { Upcoming: upcoming, Ongoing: ongoing, All: events };
+  return { Upcoming: upcoming, Ongoing: ongoing, Completed: completed, All: events };
 }
 
 export function WhatsAppShare({ event }) {

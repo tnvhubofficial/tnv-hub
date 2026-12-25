@@ -664,6 +664,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   const publicEvents = useMemo(() => {
     return events.filter(e => e.isPublished !== false && ['Published', 'Ongoing', 'Completed'].includes(e.status));
   }, [events]);
+  const completedEvents = publicEvents.filter(event => event.status === 'Completed');
+  const visibleDrives = feedTab === 'completed' ? completedEvents : publicEvents;
 
   const myProposals = useMemo(() => {
     return events.filter(e => e.created_by_user_id === userProfile?.id);
@@ -715,6 +717,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
             }`}
           >
             Public Drives ({publicEvents.length})
+          </button>
+
+          <button type="button" onClick={() => setFeedTab('completed')}
+            aria-pressed={feedTab === 'completed'}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${feedTab === 'completed'
+              ? 'bg-brand-green text-white shadow-xs' : 'text-neutral-600 hover:bg-neutral-100'}`}>
+            Completed ({completedEvents.length})
           </button>
 
           <button
@@ -820,15 +829,15 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       )}
 
       {/* TAB 1: PUBLIC DRIVES */}
-      {feedTab === 'drives' && (
+      {(feedTab === 'drives' || feedTab === 'completed') && (
         <>
-          {publicEvents.length === 0 ? (
+          {visibleDrives.length === 0 ? (
             <div className="py-12 text-center text-xs text-neutral-muted bg-white rounded-2xl border border-brand-green-tint">
-              No active drives scheduled right now. Check back soon!
+              {feedTab === 'completed' ? 'No completed drives yet.' : 'No active drives scheduled right now. Check back soon!'}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {publicEvents.map(evt => {
+              {visibleDrives.map(evt => {
                 const phase = eventPhase(evt);
                 const badge = PHASE_BADGES[phase] || STATUS_BADGES.Published;
                 const isRegistered = registeredIds.has(evt.id);

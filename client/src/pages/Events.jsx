@@ -93,7 +93,7 @@ export default function Events() {
   const [selectedDistrict, setSelectedDistrict] = useState(() => initialDistrictFilter(searchParams));
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [selectedDepartment, setSelectedDepartment] = useState('All Departments');
-  const [statusFilter, setStatusFilter] = useState('Upcoming');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') === 'completed' ? 'Completed' : 'Upcoming');
   const [search, setSearch] = useState('');
   
   // Modals & User Interaction
@@ -866,7 +866,7 @@ export default function Events() {
 
         {/* Status Tabs Bar */}
         <div className="bg-white rounded-2xl border border-brand-green-tint p-4 shadow-sm mb-6 flex flex-col lg:flex-row flex-wrap gap-4 items-stretch md:items-center justify-between">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-neutral-100 p-1" role="group" aria-label="Event dates">
+          <div className="grid grid-cols-2 sm:flex items-center gap-1 rounded-xl bg-neutral-100 p-1" role="group" aria-label="Event dates">
             {Object.entries(tabs).map(([label, items]) => (
               <button key={label} type="button" aria-pressed={statusFilter === label}
                 onClick={() => setStatusFilter(label)}

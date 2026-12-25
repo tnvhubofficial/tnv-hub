@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { getToken } from './lib/session.js';
-import { getCurrentUser, isAdminUser } from './lib/authService.js';
+import { getCurrentUser } from './lib/authService.js';
 import AppShell from './components/AppShell.jsx';
 import Landing from './pages/Landing.jsx';
 
@@ -46,7 +46,7 @@ export default function App() {
   const location = useLocation();
   const user = getCurrentUser();
   const memberEvents = location.pathname === '/events' && !location.search && getToken()
-    && !isAdminUser(user) && user?.role !== 'ngo';
+    && user?.role !== 'ngo';
   return (
     <Suspense fallback={PageFallback}>
       <Routes>
