@@ -18,6 +18,15 @@ export function eventTabs(events, today = todayIST()) {
   return { Upcoming: upcoming, Ongoing: ongoing, Completed: completed, All: events };
 }
 
+const warmedOgIds = new Set();
+function warmEventOg(eventId) {
+  if (!eventId || warmedOgIds.has(eventId)) return;
+  warmedOgIds.add(eventId);
+  try {
+    fetch('/api/og/event/' + encodeURIComponent(eventId) + '.jpg', { mode: 'no-cors' }).catch(() => {});
+  } catch (_e) {}
+}
+
 export function WhatsAppShare({ event }) {
   const lead = event.organisers?.[0];
   const date = event.start_date?.split('-').reverse().join('/');
@@ -31,11 +40,13 @@ export function WhatsAppShare({ event }) {
     '*Venue:* ' + venue,
     '*Coordinator:* ' + (lead?.name || event.organizer_name || 'TNV') + (contact ? ' (' + contact + ')' : ''),
     '', 'Register & View Details:',
-    'https://tnv-hub-official.vercel.app/events?event=' + encodeURIComponent(event.id)
+    'https://tnv-hub-official.vercel.app/events/' + encodeURIComponent(event.id)
   ].join('\n');
   return (
     <a href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"
-      onClick={e => e.stopPropagation()}
+      onMouseEnter={() => warmEventOg(event.id)}
+      onFocus={() => warmEventOg(event.id)}
+      onClick={e => { warmEventOg(event.id); e.stopPropagation(); }}
       className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 hover:bg-emerald-100">
       <SocialIcon name="whatsapp" className="h-5 w-5 shrink-0" /> Share on WhatsApp
     </a>

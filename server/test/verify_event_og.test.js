@@ -194,7 +194,7 @@ async function runTests() {
   assert(evtHtmlRes.status === 200, `Expected 200 for /events/:id, got ${evtHtmlRes.status}`);
   assert((evtHtmlRes.headers['content-type'] || '').includes('text/html'), 'Expected text/html');
   assert(evtHtmlRes.text.includes('Bedsheet Donation Drive 2026 – Chennai | Tamil Nadu Volunteers'), 'Missing title');
-  assert(evtHtmlRes.text.includes(`/api/og/event/${encodeURIComponent(upcomingId)}?v=`), 'Missing versioned og:image URL');
+  assert(evtHtmlRes.text.includes(`/api/og/event/${encodeURIComponent(upcomingId)}.jpg?v=`), 'Missing versioned og:image URL');
   assert(evtHtmlRes.text.includes('property="og:image:secure_url"'), 'Missing og:image:secure_url');
   assert(evtHtmlRes.text.includes('property="og:image:type" content="image/jpeg"'), 'Missing og:image:type');
   assert(evtHtmlRes.text.includes('property="og:image:width" content="1200"'), 'Missing og:image:width');
@@ -218,7 +218,7 @@ async function runTests() {
   const dirHtmlRes = await mockRequest('GET', '/events', null, { 'user-agent': 'WhatsApp/2.23.20.0' });
   assert(dirHtmlRes.status === 200, 'Expected 200 for /events crawler');
   assert(dirHtmlRes.text.includes('Upcoming Volunteer Drives &amp; Events | Tamil Nadu Volunteers'), 'Missing directory title');
-  assert(dirHtmlRes.text.includes(`/api/og/event/${encodeURIComponent(upcomingId)}?v=`), `Expected /events to highlight upcoming drive ${upcomingId}`);
+  assert(dirHtmlRes.text.includes(`/api/og/event/${encodeURIComponent(upcomingId)}.jpg?v=`), `Expected /events to highlight upcoming drive ${upcomingId}`);
   console.log('✓ /events directory crawler HTML verified.');
 
   // 6. Verify rendered 1200x630 JPEG images & < 300 KB size limit

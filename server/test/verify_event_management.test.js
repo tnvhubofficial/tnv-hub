@@ -1063,7 +1063,7 @@ async function runTests() {
     if (ogRes.status !== 200 ||
         !ogHtml.includes('property="og:title"') ||
         !ogHtml.includes('Banner &amp; Category Verification Drive') ||
-        !ogHtml.includes(`/api/og/event/${encodeURIComponent(shareEvtId)}?v=`) ||
+        !ogHtml.includes(`/api/og/event/${encodeURIComponent(shareEvtId)}.jpg?v=`) ||
         !ogHtml.includes('property="og:image:type" content="image/jpeg"') ||
         !ogHtml.includes('property="og:image:width" content="1200"') ||
         !ogHtml.includes('property="og:image:height" content="630"') ||

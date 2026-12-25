@@ -1667,8 +1667,8 @@ async function routeRequest(req, res) {
     return;
   }
 
-  // --- GET/HEAD /api/og/events-overview (Dynamic 1200x630 JPEG banner for /events directory & fallback) ---
-  if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/api/og/events-overview' || pathname === '/api/og/events-overview/')) {
+  // --- GET/HEAD /api/og/events-overview(.jpg) (Dynamic 1200x630 JPEG banner for /events directory & fallback) ---
+  if ((req.method === 'GET' || req.method === 'HEAD') && (pathname === '/api/og/events-overview' || pathname === '/api/og/events-overview/' || pathname === '/api/og/events-overview.jpg')) {
     try {
       await syncEventsFromStorage({ bypassCache: false });
       const upcomingCount = inMemoryEvents.filter(e => {
@@ -1693,9 +1693,9 @@ async function routeRequest(req, res) {
     return;
   }
 
-  // --- GET/HEAD /api/og/event/:id (Dynamic 1200x630 TNV Event Card JPEG for WhatsApp & social previews) ---
+  // --- GET/HEAD /api/og/event/:id(.jpg) (Dynamic 1200x630 TNV Event Card JPEG for WhatsApp & social previews) ---
   if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/api/og/event/')) {
-    const rawId = pathname.slice('/api/og/event/'.length).replace(/\/+$/, '');
+    const rawId = pathname.slice('/api/og/event/'.length).replace(/\/+$/, '').replace(/\.jpe?g$/i, '');
     let evtId = '';
     try { evtId = decodeURIComponent(rawId).trim(); } catch (_e) { evtId = rawId.trim(); }
     try {
@@ -1761,7 +1761,8 @@ async function routeRequest(req, res) {
     const shouldServeOgHtml = isSharePageEndpoint || isCrawler || Boolean(targetEventId);
 
     if (shouldServeOgHtml) {
-      await syncEventsFromStorage({ bypassCache: true });
+      // Use cached snapshot for fast crawler response (<100ms on warm cache); bust only when cache is cold
+      await syncEventsFromStorage({ bypassCache: false });
       const baseUrl = emailPortalBaseUrl(req);
       const evt = targetEventId ? inMemoryEvents.find(e => e.id === targetEventId) : null;
       const meta = targetEventId
@@ -1804,7 +1805,8 @@ async function routeRequest(req, res) {
 
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600',
+        'CDN-Cache-Control': 'public, s-maxage=300, stale-while-revalidate=3600',
         'Vary': 'User-Agent'
       });
       res.end(req.method === 'HEAD' ? undefined : html);

@@ -6,7 +6,7 @@ const crypto = require('crypto');
 
 const OG_WIDTH = 1200;
 const OG_HEIGHT = 630;
-const MAX_OG_BYTES = 280 * 1024; // Stay safely under WhatsApp's 300 KB limit
+const MAX_OG_BYTES = 100 * 1024; // Target <= 100 KB for instant WhatsApp large-card loading (well under 300 KB limit)
 const POSTER_TIMEOUT_MS = 3000;
 const MAX_POSTER_FETCH_BYTES = 8 * 1024 * 1024;
 const RENDER_CACHE_MAX = 20;
@@ -247,7 +247,7 @@ function buildGenericEventsMeta(baseUrl, featuredEvent, resolveStatus) {
       `Join upcoming Tamil Nadu Volunteers drives — ${leadPhrase}${dateDMY ? ` on ${dateDMY}` : ''} in ${district}. View all drives & register.`,
       210
     );
-    const imageUrl = `${origin}/api/og/event/${encodeURIComponent(featuredEvent.id)}?v=${encodeURIComponent(ver)}`;
+    const imageUrl = `${origin}/api/og/event/${encodeURIComponent(featuredEvent.id)}.jpg?v=${encodeURIComponent(ver)}`;
     return {
       title,
       description: desc,
@@ -264,7 +264,7 @@ function buildGenericEventsMeta(baseUrl, featuredEvent, resolveStatus) {
   }
 
   const desc = 'Join civic initiatives, tree plantation drives, relief camps, and volunteer events across all 38 districts of Tamil Nadu. Explore drives & register.';
-  const imageUrl = `${origin}/api/og/events-overview`;
+  const imageUrl = `${origin}/api/og/events-overview.jpg`;
   return {
     title,
     description: desc,
@@ -298,7 +298,7 @@ function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, al
       ogTitle: title,
       ogDescription: desc,
       url,
-      imageUrl: `${origin}/api/og/events-overview`,
+      imageUrl: `${origin}/api/og/events-overview.jpg`,
       imageAlt: 'Tamil Nadu Volunteers — Volunteer Drives',
       imageType: 'image/jpeg',
       imageWidth: String(OG_WIDTH),
@@ -335,7 +335,7 @@ function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, al
   const canonicalUrl = preferQueryUrl
     ? `${origin}/events?event=${encodeURIComponent(evt.id)}`
     : `${origin}/events/${encodeURIComponent(evt.id)}`;
-  const imageUrl = `${origin}/api/og/event/${encodeURIComponent(evt.id)}?v=${encodeURIComponent(ver)}`;
+  const imageUrl = `${origin}/api/og/event/${encodeURIComponent(evt.id)}.jpg?v=${encodeURIComponent(ver)}`;
 
   return {
     title: fullTitle,
@@ -602,11 +602,11 @@ async function svgToCompressedJpeg(svg) {
     })
     .toBuffer();
 
-  const qualities = [84, 78, 72, 64, 56, 48];
+  const qualities = [78, 72, 65, 58, 50, 42];
   let best = null;
   for (const quality of qualities) {
     const buf = await sharp(baseCanvas)
-      .jpeg({ quality, mozjpeg: true, chromaSubsampling: '4:2:0' })
+      .jpeg({ quality, mozjpeg: true, chromaSubsampling: '4:2:0', progressive: true })
       .toBuffer();
     best = buf;
     if (buf.length <= MAX_OG_BYTES) {
