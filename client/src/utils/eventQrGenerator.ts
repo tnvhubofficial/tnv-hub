@@ -8,6 +8,7 @@ type EventData = {
   venue?: string;
 };
 const green = '#134e2a';
+const qrColor = '#000000';
 export function eventUrl(id: string) {
   const base =
     import.meta.env.PUBLIC_SITE_URL ||
@@ -42,7 +43,7 @@ export async function eventQrGenerator(event: EventData) {
     const offset = Math.floor((width - size) / 2);
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, width, width);
-    ctx.fillStyle = green;
+    ctx.fillStyle = qrColor;
     let path = '';
     for (let y = 0; y < matrix.size; y++)
       for (let x = 0; x < matrix.size; x++) {
@@ -67,7 +68,7 @@ export async function eventQrGenerator(event: EventData) {
   const svg = new Blob(
     [
       '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="white"/><path fill="' +
-        green +
+        qrColor +
         '" d="' +
         path +
         '"/><circle cx="512" cy="512" r="' +

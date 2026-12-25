@@ -468,7 +468,7 @@ export default function Events() {
           qrs[att.ticket_id] = await QRCode.toDataURL(att.ticket_id, {
             width: 520,
             margin: 1,
-            color: { dark: '#043424', light: '#ffffff' }
+            color: { dark: '#000000', light: '#ffffff' }
           });
         } catch (_e) {}
       }
@@ -707,7 +707,7 @@ export default function Events() {
     const qrDataUrl = await QRCode.toDataURL(verificationUrl, {
       margin: 1,
       width: qrPixelSize,
-      color: { dark: '#043424', light: '#ffffff' }
+      color: { dark: '#000000', light: '#ffffff' }
     });
     const qrImg = new Image();
     await new Promise((resolve) => {
