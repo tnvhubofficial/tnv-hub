@@ -43,7 +43,7 @@ function call(method, url, body, token) {
 }
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const gift = (over = {}) => ({ amount: 1000, donor_name: 'Lakshmi Narayanan', donor_phone: '9840011111', donor_email: 'lakshmi@example.com', pan_number: 'ABCDE1234F', utr: '412345678901', ...over });
+const gift = (over = {}) => ({ amount: 1000, donor_name: 'Lakshmi Narayanan', donor_phone: '9840011111', donor_email: 'lakshmi@example.com', pan_number: 'abcde1234f', bank_name: 'Sample Bank', branch_name: 'Chennai', address: 'Chennai', utr: '412345678901', ...over });
 
 async function run() {
   const handler = require('../server.js');
@@ -73,6 +73,9 @@ async function run() {
       ok(anon.status === 403 && asMember.status === 403, `${method} ${url} needs an admin`);
     }
 
+    ok((await call('GET', '/api/admin/receipt-settings', undefined, M)).status === 403, 'Receipt settings are private');
+    const settings = await call('POST', '/api/admin/receipt-settings', { taxFooterNote: 'Approved sample note' }, A);
+    ok(settings.data.taxFooterNote === 'Approved sample note', 'Admin can save the receipt footer');
     console.log('Campaigns');
     const draft = await call('POST', '/api/campaigns', { title: 'School bags for Kallakurichi', target_amount: 50000, category: 'Education', status: 'ACTIVE', story: 'short' }, A);
     ok(draft.status === 400 && draft.data.field === 'story', 'An active campaign needs a real description');
@@ -89,18 +92,21 @@ async function run() {
     console.log('Public donation');
     const noProof = await call('POST', '/api/donations', gift({ utr: '' }));
     ok(noProof.status === 400 && noProof.data.field === 'utr', 'A donation needs a UTR or a screenshot');
+    const partial = await call('POST', '/api/donations', gift({ branch_name: '' }));
+    ok(partial.status === 400 && partial.data.field === 'branch_name', 'Partial bank details rejected');
     const badPan = await call('POST', '/api/donations', gift({ pan_number: '123' }));
     ok(badPan.status === 400 && badPan.data.field === 'pan_number', 'PAN is checked');
     const d1 = await call('POST', '/api/donations', gift({ campaign_id: campId }));
     ok(d1.status === 201 && d1.data.status === 'pending_verification' && !d1.data.receipt_no && !d1.data.pdf_url, 'A new donation waits for verification, with no receipt yet');
     const dup = await call('POST', '/api/donations', gift({ campaign_id: campId }));
     ok(dup.status === 409, 'The same UTR cannot be used twice');
-    const d2 = await call('POST', '/api/donations', gift({ utr: '', screenshot: PNG, donor_name: 'Meena', donor_email: '', is_anonymous: true, donor_phone: '9840033333', pan_number: '' }));
+    const d2 = await call('POST', '/api/donations', gift({ utr: '', screenshot: PNG, donor_name: 'Meena', donor_email: '', is_anonymous: true, donor_phone: '9840033333', pan_number: '', bank_name: '', branch_name: '' }));
     ok(d2.status === 201, 'A donation with a screenshot is accepted');
 
     const listed = await call('GET', '/api/donations', undefined, A);
     const one = listed.data.donations.find(d => d.id === d1.data.reference);
     ok(listed.data.donations.length === 2 && !('screenshot' in listed.data.donations[0]) && listed.data.donations.find(d => d.id === d2.data.reference).has_proof, 'Admin list loads, without screenshot images');
+    ok(one.taxDeductionRequested && one.pan_number === 'ABCDE1234F' && !listed.data.donations.find(d => d.id === d2.data.reference).taxDeductionRequested, 'Only complete details marked for filing');
     ok(one.campaign_title === camp.data.campaign.title, 'Campaign name follows the selected ID');
     const proof = await call('GET', `/api/admin/donations/${d2.data.reference}/proof`, undefined, A);
     ok(proof.status === 200 && proof.data.screenshot === PNG, 'Admin can open the payment screenshot');
@@ -112,11 +118,11 @@ async function run() {
     ok(rej.status === 400, 'Rejecting needs a reason');
     const v1 = await call('POST', '/api/admin/verify-donation', { donation_id: one.id, action: 'verify' }, A);
     const year = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).slice(0, 4);
-    ok(v1.status === 200 && v1.data.receipt_no === `TNV-DON-${year}-0001`, 'Verifying issues the first receipt number of the year');
+    ok(v1.status === 200 && v1.data.receipt_no === `D/RCP-0001`, 'Verifying issues the first donation receipt number');
     const again = await call('POST', '/api/admin/verify-donation', { donation_id: one.id, action: 'verify' }, A);
     ok(again.status === 409, 'A donation is verified only once');
     const v2 = await call('POST', '/api/admin/verify-donation', { donation_id: d2.data.reference, action: 'verify' }, A);
-    ok(v2.data.receipt_no === `TNV-DON-${year}-0002`, 'Receipt numbers follow on from the saved records');
+    ok(v2.data.receipt_no === `D/RCP-0002`, 'Receipt numbers follow on from the saved records');
     const after = await call('GET', `/api/campaigns/${campId}`);
     ok(after.data.campaign.raised_amount === 1000 && after.data.campaign.donor_count === 1, 'Verified money counts towards the campaign');
     ok(!JSON.stringify(after.data).includes('9840011111') && !JSON.stringify(after.data).includes('412345678901'), 'Campaign donors show no phone or UTR');
@@ -128,7 +134,7 @@ async function run() {
     ok(adminPdf.status === 200 && adminPdf.raw.slice(0, 4).toString() === '%PDF', 'Admin can open the receipt PDF');
     const mail = await call('GET', '/api/admin/mail/log?kind=donation', undefined, A);
     const link = mail.data.entries[0] && mail.data.entries.find(e => e.meta && e.meta.receipt_no === receiptNo);
-    ok(Boolean(link), 'The donor is emailed the receipt');
+    ok(link?.attachments_meta?.[0]?.size > 1000, 'The donor is emailed a PDF attachment');
     const crypto = require('crypto');
     const secret = process.env.AADHAAR_ENCRYPTION_KEY || 'tnv_phase1_super_secret_encryption_key_2026';
     const k = crypto.createHmac('sha256', `${secret}:donation-receipt`).update(receiptNo).digest('hex').slice(0, 16);
@@ -150,7 +156,7 @@ async function run() {
     ok(delCamp.status === 409, 'A campaign with donations cannot be deleted');
 
     const walkIn = await call('POST', '/api/donations', { amount: 5000, donor_name: 'Selvi Traders', donor_phone: '9840044444', payment_channel: 'Cash', confirm_received: true }, A);
-    ok(walkIn.status === 201 && walkIn.data.status === 'verified' && walkIn.data.receipt_no === `TNV-DON-${year}-0003`, 'The admin desk can record cash already received, with a receipt');
+    ok(walkIn.status === 201 && walkIn.data.status === 'verified' && walkIn.data.receipt_no === `D/RCP-0003`, 'The admin desk can record cash already received, with a receipt');
     const publicConfirm = await call('POST', '/api/donations', gift({ utr: '512345678901', confirm_received: true }));
     ok(publicConfirm.data.status === 'pending_verification', 'The public cannot skip verification');
 

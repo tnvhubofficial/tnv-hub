@@ -1,8 +1,3 @@
-// Shared settings for TNV 365 and the 80G compliance gate.
-
-export const ENABLE_80G_TAX_BENEFIT =
-  String(import.meta.env?.VITE_ENABLE_80G_TAX_BENEFIT || '').toLowerCase() === 'true';
-
 export const ENABLE_TNV_365_BANNER =
   String(import.meta.env?.VITE_ENABLE_TNV_365_BANNER || 'true').toLowerCase() !== 'false';
 

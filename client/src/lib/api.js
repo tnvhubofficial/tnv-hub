@@ -51,6 +51,9 @@ export async function api(path, { method = 'GET', body, token, timeoutMs = 15000
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal
     });
+    if (res.ok && res.headers?.get('content-type')?.includes('application/pdf')) {
+      return { ok: true, status: res.status, data: await res.blob() };
+    }
     const data = await res.json().catch(err => {
       if (res.ok && res.status !== 204) throw err;
       return {};

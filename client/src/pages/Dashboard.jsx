@@ -1,3 +1,6 @@
+import ReceiptButton from '../components/ReceiptButton.jsx';
+import { api } from '../lib/api.js';
+import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
 import { Count, Tabs, TaskProposal, TaskSummary, Notifications, useInbox } from '../components/Portal.jsx';
 import FeedbackForm, { notify, revealInvalid } from '../components/form/Feedback.jsx';
 import { CommunityShortcut, SocialMedia, WhatsAppDirectory } from '../components/Communities';
@@ -16,7 +19,6 @@ import PortfolioCard from '../components/PortfolioCard.jsx';
 import { getPortfolio, portfolioPath } from '../lib/portfolio.js';
 import BirthdayBanner from '../components/BirthdayBanner.jsx';
 import SupportInquiryBox from '../components/SupportInquiryBox.jsx';
-import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 import {
   canonicalMemberId,
   formatDisplayMemberId,
@@ -3226,6 +3228,7 @@ export default function Dashboard() {
 
   // Payment Renewal Modal & State (Requirement 5)
   const [renewalModalOpen, setRenewalModalOpen] = useState(false);
+  const [details, setDetails] = useState({});
   const [renewalUtr, setRenewalUtr] = useState('');
   const [renewalLoading, setRenewalLoading] = useState(false);
   const [renewalSuccess, setRenewalSuccess] = useState(null);
@@ -3304,8 +3307,13 @@ export default function Dashboard() {
         ? p.receipt_no
         : null; // no made-up numbers: they open someone else's receipt
 
+      const archive = await api('/api/membership-receipts', { token: getToken() });
       setPaymentHistory(
-        membershipState(p) === 'ACTIVE'
+        archive.ok && archive.data?.receipts?.length ? archive.data.receipts.map(row => ({
+          ...row, id: row.receipt_no, purpose: 'Annual Volunteer Membership',
+          date: formatDate(row.verified_at), valid_until: validUntil(row.verified_at),
+          payment_mode: 'UPI', status: 'PAID'
+        })) : membershipState(p) === 'ACTIVE'
           ? [{
               id: 'membership',
               receipt_no: validReceiptNo,
@@ -3355,6 +3363,7 @@ export default function Dashboard() {
   };
 
   const showSubmission = (result, reference) => {
+    setDetails({});
     setProfile(current => ({
       ...current, payment_status: 'pending_verification',
       gateway_ref: result.gateway_ref || reference.trim(),
@@ -3370,8 +3379,10 @@ export default function Dashboard() {
     e.preventDefault();
     if (!utr.trim()) return;
 
+    if (Object.keys(receiptErrors(details)).length) return;
     setPayLoading(true);
     const res = await recordPayment({
+      details: { address: profile.address, ...details },
       profile_id: profile.id,
       utr: utr.trim(),
       payment_mode: 'UPI_QR'
@@ -3401,10 +3412,12 @@ export default function Dashboard() {
       return;
     }
 
+    if (Object.keys(receiptErrors(details)).length) return;
     setRenewalLoading(true);
     setRenewalError('');
 
     const res = await recordPayment({
+      details: { address: profile.address, ...details },
       profile_id: profile.id,
       utr: renewalUtr.trim(),
       payment_mode: 'UPI_QR'
@@ -4508,14 +4521,13 @@ export default function Dashboard() {
                           </td>
                           <td className="py-3.5 text-right">
                             {item.receipt_no ? (
-                              <a
-                              href={`/api/receipts/${item.receipt_no}.pdf?download=1`}
-                              download={`${item.receipt_no}.pdf`}
+                              <ReceiptButton
+                              number={item.receipt_no}
                               className="font-display text-xs font-bold text-brand-green hover:underline inline-flex items-center gap-1"
                             >
                               <span>Download PDF</span>
                               <span>&darr;</span>
-                            </a>
+                            </ReceiptButton>
                             ) : <span className="text-xs text-neutral-500">Receipt pending</span>}
                           </td>
                         </tr>
@@ -4529,7 +4541,7 @@ export default function Dashboard() {
                     <strong>Total Contributions Recorded:</strong> ₹{totalAmountPaid} &bull; Next renewal due on or before <strong>{currentValidity}</strong>.
                   </div>
                   <div className="text-neutral-500 text-[0.6875rem]">
-                    {ENABLE_80G_TAX_BENEFIT ? 'All payments eligible for 80G tax exemption • Official receipts verifiable statewide' : 'Official Payment Acknowledgment Receipts verifiable statewide'}
+                    {'Official Payment Acknowledgment Receipts verifiable statewide'}
                   </div>
                 </div>
               </div>
@@ -4613,9 +4625,7 @@ export default function Dashboard() {
                     <li className="flex items-start gap-2">
                       <span className="text-brand-green font-bold">✓</span>
                       <span>
-                        {ENABLE_80G_TAX_BENEFIT
-                          ? <><strong>80G Tax Exemption:</strong> Annual contributions are eligible for income tax benefits under Sec 80G.</>
-                          : <><strong>Payment Acknowledgment Receipt:</strong> Annual Supporting Membership Contributions include an official digital Payment Acknowledgment Receipt.</>}
+                        Your verified membership receipt is available in the archive.
                       </span>
                     </li>
                   </ul>
@@ -4682,14 +4692,12 @@ export default function Dashboard() {
                           </td>
                           <td className="py-3 text-right">
                             {item.receipt_no ? (
-                              <a
-                              href={`/api/receipts/${item.receipt_no}.pdf`}
-                              target="_blank"
-                              rel="noreferrer"
+                              <ReceiptButton
+                              number={item.receipt_no}
                               className="text-brand-green font-bold hover:underline"
                             >
                               Download Receipt &rarr;
-                            </a>
+                            </ReceiptButton>
                             ) : <span className="text-xs text-neutral-500">Receipt pending</span>}
                           </td>
                         </tr>
@@ -4697,6 +4705,7 @@ export default function Dashboard() {
                     </tbody>
                   </table>
                 </div>
+                <VolunteerDonationLedger />
               </div>
             </div>
           )}
@@ -5665,10 +5674,8 @@ export default function Dashboard() {
                         {paymentHistory.map(p => (
                           <tr key={p.id}>
                             <td className="py-2.5 font-mono font-bold text-neutral-900">
-                              <a
-                                href={`/api/receipts/${p.receipt_no}.pdf`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <ReceiptButton
+                                number={p.receipt_no}
                                 className="text-brand-green hover:underline inline-flex items-center gap-1"
                                 title="Download Official Receipt PDF"
                               >
@@ -5676,22 +5683,20 @@ export default function Dashboard() {
                                 <svg className="w-3 h-3 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                 </svg>
-                              </a>
+                              </ReceiptButton>
                             </td>
                             <td className="py-2.5 font-mono font-bold text-brand-green">₹{p.amount}</td>
                             <td className="py-2.5 text-neutral-500">{p.date}</td>
                             <td className="py-2.5">
-                              <a
-                                href={`/api/receipts/${p.receipt_no}.pdf`}
-                                target="_blank"
-                                rel="noreferrer"
+                              <ReceiptButton
+                                number={p.receipt_no}
                                 className="rounded-full bg-brand-green-tint px-2.5 py-0.5 text-[0.625rem] font-bold text-brand-green-dark hover:bg-brand-green hover:text-white transition-colors inline-flex items-center gap-1"
                               >
                                 <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                                 </svg>
                                 <span>{p.status} (PDF)</span>
-                              </a>
+                              </ReceiptButton>
                             </td>
                           </tr>
                         ))}
@@ -5841,14 +5846,12 @@ export default function Dashboard() {
                     Renewal Receipt: {renewalSuccess.receipt_no}
                   </div>
                   <div className="pt-2 flex flex-col sm:flex-row gap-2.5 justify-center">
-                    <a
-                      href={`/api/receipts/${renewalSuccess.receipt_no}.pdf`}
-                      target="_blank"
-                      rel="noreferrer"
+                    <ReceiptButton
+                      number={renewalSuccess.receipt_no}
                       className="btn-outline px-5 py-2 text-xs font-bold font-display"
                     >
                       Download Renewal Receipt (PDF)
-                    </a>
+                    </ReceiptButton>
                     <button
                       type="button"
                       onClick={() => {
@@ -5864,6 +5867,7 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <FeedbackForm successMessage="Payment proof submitted for verification." onSubmit={handleRenewalSubmit} className="space-y-4">
+                  <ReceiptFields value={details} onChange={setDetails} profile={profile} amount={MEMBERSHIP_FEE} />
                   {/* Renewal Details Card */}
                   <div className="rounded-xl border border-brand-green-tint/80 bg-brand-green-tint/30 p-4 space-y-2 text-xs">
                     <div className="flex justify-between">

@@ -27,3 +27,7 @@ Thumbs.db
 tnv-selection-next-master/
 frontend/
 backend/
+
+# Private receipt artwork
+server/assets/signatures/ramakrishnan-signature.png
+client/public/assets/signatures/ramakrishnan-signature.png

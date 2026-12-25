@@ -13,6 +13,6 @@ module.exports = async function approvePayment(applicant_id) {
   const admin = await post('login', { username: 'masteradmin', password: process.env.ADMIN_PASSWORD || 'AdminPassword2026!' });
   const payment = await post('admin/verify-payment', { applicant_id, action: 'approve' }, admin.session.access_token);
   assert.equal(payment.status, 'paid');
-  assert.match(payment.receipt_no, /^TNV-R-\d{4}-\d{4,}$/);
+  assert.match(payment.receipt_no, /^M\/RCP-\d+$/);
   return payment;
 };

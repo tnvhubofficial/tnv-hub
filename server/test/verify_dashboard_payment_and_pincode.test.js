@@ -179,6 +179,7 @@ async function runTests() {
     hostname: 'localhost',
     port: 3000,
     path: `/api/receipts/${receiptNo}.pdf`,
+    headers: { Authorization: 'Bearer ' + token },
     method: 'GET'
   });
 

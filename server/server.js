@@ -90,9 +90,7 @@ const MEMBERSHIP_FEE_INR = 365;
 // Receipt Sequence strictly starting from 0001
 let receiptCounter = 1;
 function generateReceiptNo() {
-  const year = new Date().getFullYear();
-  const numStr = String(receiptCounter++).padStart(4, '0');
-  return `TNV-R-${year}-${numStr}`;
+  return 'M/RCP-' + receiptCounter++;
 }
 
 // UTR Pattern Validator: checks length, junk repetition, sequential numbers
@@ -371,7 +369,7 @@ function ensureInMemoryDemoAdmin() {
     created_at: new Date().toISOString()
   });
 }
-const inMemoryReceiptPdfs = new Map();
+
 const inMemoryCallLogs = [];
 const inMemoryScores = [];
 const inMemoryVerifications = [];
@@ -560,235 +558,31 @@ function pdfCircleCommands(cx, cy, r, strokeWidth, strokeColor) {
   ];
 }
 
-// Common Sovereign Precision Receipt Assembler for both Membership Fees & Section 80G Donations
-function buildSovereignPrecisionReceipt(opts) {
-  const isDonation = opts.isDonation || false;
-  const receiptNo = opts.receiptNo || (isDonation ? 'TNV-DON-2026-0001' : 'TNV-R-2026-0001');
-  const paidDate = opts.paidDate || new Date(opts.paidAt || Date.now()).toLocaleDateString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
-  });
-  const fullName = escapePdf(opts.fullName || (opts.isAnonymous ? 'Anonymous Civic Supporter' : 'Civic Supporter'));
-  const username = escapePdf(opts.username || 'volunteer');
-  const phone = escapePdf(opts.phone || 'N/A');
-  const email = escapePdf(opts.email || 'contact@tamilnaduvolunteers.org');
-  const district = escapePdf(opts.district || 'Tamil Nadu');
-  const pan = escapePdf(opts.pan || 'N/A');
-  const gatewayRef = escapePdf(opts.gatewayRef || 'UPI-HDFC-9791126662');
-  const amount = Number(opts.amount || (isDonation ? 500 : 365));
-  const amountStr = 'Rs ' + amount.toLocaleString('en-IN') + '.00';
-  const amountWords = escapePdf(numberToWordsINR(amount));
-  const payYear = paymentYearLabel(opts.paidAt);
-  const tierLabel = escapePdf(opts.tierLabel || (isDonation ? 'Grassroots Social Action & Student Support' : `Annual Volunteer Membership Subscription (${payYear.short})`));
+const { receiptDetails, receiptPdf, attachment } = require('./lib/receipt');
+const receiptConfig = require('./src/config/receiptConfig.ts');
 
-  const logoBuf = loadAssetBuffer('assets/tnv-receipt-logo.jpg');
-  const hasLogo = Boolean(logoBuf);
-
-  const cmds = [
-    // 1. Page Canvas & Structural Border
-    '0.985 0.985 0.980 rg 0 0 595.28 841.89 re f',
-    '1.0 1.0 1.0 rg 34 34 527.28 773.89 re f',
-    '0.04 0.23 0.13 RG 1.8 w 34 34 527.28 773.89 re S',
-    '0.78 0.62 0.22 RG 0.6 w 39 39 517.28 763.89 re S',
-
-    // 4 Corner Security Florets
-    '0.78 0.62 0.22 rg',
-    '41 41 4 4 re f', '550 41 4 4 re f', '41 797 4 4 re f', '550 797 4 4 re f',
-
-    // 2. Institutional Crown Header
-    '0.04 0.23 0.13 rg 39 705 517.28 97.89 re f',
-    '0.78 0.62 0.22 RG 2 w 39 705 m 556.28 705 l S',
-    ...(hasLogo ? [
-      'q 68 0 0 68 50 720 cm /Im1 Do Q',
-      'BT /F2 18 Tf 1.0 1.0 1.0 rg 128 774 Td (TAMIL NADU VOLUNTEERS) Tj ET',
-      'BT /F2 8 Tf 0.92 0.82 0.40 rg 128 758 Td (GOVERNMENT REGISTERED GRASSROOTS SOCIAL ACTION & CHARITABLE TRUST) Tj ET',
-      'BT /F1 7.2 Tf 0.82 0.94 0.86 rg 128 743 Td (Trust PAN: ' + ORG.TRUST_PAN + '  |  ' + ORG.BANK + '  |  ' + ORG.WEBSITE + ') Tj ET',
-      'BT /F1 6.8 Tf 0.70 0.88 0.76 rg 128 729 Td (Official Digital Institutional Record  |  Issued Under Authority of Governing Council) Tj ET'
-    ] : [
-      'BT /F2 20 Tf 1.0 1.0 1.0 rg 56 774 Td (TAMIL NADU VOLUNTEERS) Tj ET',
-      'BT /F2 8.5 Tf 0.92 0.82 0.40 rg 56 758 Td (GOVERNMENT REGISTERED GRASSROOTS SOCIAL ACTION & CHARITABLE TRUST) Tj ET',
-      'BT /F1 7.5 Tf 0.82 0.94 0.86 rg 56 743 Td (Trust PAN: ' + ORG.TRUST_PAN + '  |  ' + ORG.BANK + '  |  ' + ORG.WEBSITE + ') Tj ET',
-      'BT /F1 7 Tf 0.70 0.88 0.76 rg 56 728 Td (Official Digital Institutional Record  |  Issued Under the Authority of the Governing Council) Tj ET'
-    ]),
-
-    // Right-side Security Seal & Barcode Box
-    '0.02 0.16 0.08 rg 432 715 114 78 re f',
-    '0.78 0.62 0.22 RG 0.8 w 432 715 114 78 re S',
-    'BT /F2 7.5 Tf 1.0 1.0 1.0 rg 447 778 Td (TNV OFFICIAL SEAL) Tj ET',
-    'BT /F2 7 Tf 0.20 0.85 0.45 rg 442 764 Td ([ VERIFIED & CLEARED ]) Tj ET',
-    'BT /F1 6.5 Tf 0.75 0.85 0.80 rg 444 751 Td (REF: ' + receiptNo.slice(-9) + ') Tj ET',
-
-    // Barcode pattern inside security badge
-    '0.95 0.85 0.45 rg',
-    '442 725 2 16 re f', '446 725 1 16 re f', '449 725 3 16 re f', '454 725 1 16 re f',
-    '457 725 2 16 re f', '461 725 1 16 re f', '464 725 3 16 re f', '469 725 2 16 re f',
-    '473 725 1 16 re f', '476 725 2 16 re f', '480 725 3 16 re f', '485 725 1 16 re f',
-    '488 725 2 16 re f', '492 725 1 16 re f', '495 725 3 16 re f', '500 725 2 16 re f',
-    '504 725 1 16 re f', '507 725 2 16 re f', '511 725 3 16 re f', '516 725 1 16 re f',
-    '519 725 2 16 re f', '523 725 1 16 re f', '526 725 3 16 re f', '531 725 2 16 re f',
-    '535 725 1 16 re f',
-
-    // 3. Document Title & Receipt Number Bar
-    '0.94 0.96 0.94 rg 39 660 517.28 44 re f',
-    '0.82 0.86 0.82 RG 0.8 w 39 660 m 556.28 660 l S',
-    'BT /F2 11.5 Tf 0.04 0.23 0.13 rg 56 685 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'SECTION 80G DONATION & CHARITABLE CONTRIBUTION RECEIPT' : 'PAYMENT ACKNOWLEDGMENT & DONATION RECEIPT') : 'ANNUAL SUPPORTING MEMBERSHIP CONTRIBUTION RECEIPT') + ') Tj ET',
-    'BT /F1 7.5 Tf 0.35 0.40 0.45 rg 56 671 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'Eligible for 50% Tax Exemption under Section 80G of the Income Tax Act, 1961' : 'Official Payment Acknowledgment Receipt for Charitable Contribution') : `Payment Acknowledgment Receipt (${payYear.short})`) + ') Tj ET',
-    'BT /F2 8 Tf 0.45 0.50 0.55 rg 360 685 Td (RECEIPT NO:) Tj ET',
-    'BT /F2 10.5 Tf 0.04 0.23 0.13 rg 422 685 Td (' + receiptNo + ') Tj ET',
-    'BT /F1 8 Tf 0.45 0.50 0.55 rg 360 671 Td (Date & Time:) Tj ET',
-    'BT /F1 8.5 Tf 0.15 0.20 0.25 rg 422 671 Td (' + paidDate + ') Tj ET',
-
-    // 4. Section 1: Contributor Identification Details
-    '0.11 0.17 0.23 rg 39 635 517.28 19 re f',
-    'BT /F2 8.5 Tf 1.0 1.0 1.0 rg 52 641 Td (1. CONTRIBUTOR & IDENTIFICATION PARTICULARS) Tj ET',
-
-    // Row 1
-    '0.98 0.99 0.98 rg 39 611 517.28 23 re f',
-    '0.88 0.90 0.88 RG 0.5 w 39 611 m 556.28 611 l S',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 54 620 Td (Full Legal Name:) Tj ET',
-    'BT /F2 9.5 Tf 0.10 0.15 0.20 rg 155 620 Td (' + fullName + ') Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 315 620 Td (Mobile Phone:) Tj ET',
-    'BT /F2 9 Tf 0.10 0.15 0.20 rg 410 620 Td (' + phone + ') Tj ET',
-
-    // Row 2
-    '1.0 1.0 1.0 rg 39 587 517.28 23 re f',
-    '0.88 0.90 0.88 RG 0.5 w 39 587 m 556.28 587 l S',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 54 596 Td (' + (isDonation ? 'Contributor Kind:' : 'TNV Member ID:') + ') Tj ET',
-    'BT /F2 9 Tf 0.10 0.15 0.20 rg 155 596 Td (' + (isDonation ? (opts.isAnonymous ? 'Anonymous Civic Supporter' : 'Registered Civic Donor') : ('@' + username)) + ') Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 315 596 Td (Email Address:) Tj ET',
-    'BT /F1 8.5 Tf 0.10 0.15 0.20 rg 410 596 Td (' + email + ') Tj ET',
-
-    // Row 3
-    '0.98 0.99 0.98 rg 39 563 517.28 23 re f',
-    '0.88 0.90 0.88 RG 0.5 w 39 563 m 556.28 563 l S',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 54 572 Td (District / State:) Tj ET',
-    'BT /F1 8.5 Tf 0.10 0.15 0.20 rg 155 572 Td (' + district + ', Tamil Nadu) Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 315 572 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'Donor PAN (80G):' : 'Donor PAN:') : 'Enrollment Term:') + ') Tj ET',
-    'BT /F2 8.5 Tf 0.10 0.15 0.20 rg 410 572 Td (' + (isDonation ? (pan || 'NOT PROVIDED') : `${payYear.long} (1 Year)`) + ') Tj ET',
-
-    // Row 4
-    '1.0 1.0 1.0 rg 39 539 517.28 23 re f',
-    '0.88 0.90 0.88 RG 0.5 w 39 539 m 556.28 539 l S',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 54 548 Td (Payment Gateway Ref / UTR:) Tj ET',
-    'BT /F2 8.5 Tf 0.04 0.23 0.13 rg 180 548 Td (' + gatewayRef + ') Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 315 548 Td (Payment Mode:) Tj ET',
-    'BT /F1 8.5 Tf 0.10 0.15 0.20 rg 410 548 Td (Direct UPI (HDFC Bank CIT Nagar)) Tj ET',
-
-    // 5. Section 2: Financial Contribution Ledger
-    '0.11 0.17 0.23 rg 39 515 517.28 19 re f',
-    'BT /F2 8.5 Tf 1.0 1.0 1.0 rg 52 521 Td (2. FINANCIAL TRANSACTION BREAKDOWN & STATUTORY LEDGER) Tj ET',
-
-    // Header row
-    '0.92 0.95 0.93 rg 39 491 517.28 23 re f',
-    '0.78 0.84 0.80 RG 0.8 w 39 491 m 556.28 491 l S',
-    'BT /F2 8 Tf 0.10 0.15 0.25 rg 52 499 Td (#) Tj ET',
-    'BT /F2 8 Tf 0.10 0.15 0.25 rg 74 499 Td (Description & Purpose of Contribution) Tj ET',
-    'BT /F2 8 Tf 0.10 0.15 0.25 rg 300 499 Td (SAC / Tax Code) Tj ET',
-    'BT /F2 8 Tf 0.10 0.15 0.25 rg 418 499 Td (Rate (INR)) Tj ET',
-    'BT /F2 8 Tf 0.10 0.15 0.25 rg 488 499 Td (Amount (INR)) Tj ET',
-
-    // Item row
-    '1.0 1.0 1.0 rg 39 460 517.28 30 re f',
-    '0.88 0.90 0.88 RG 0.5 w 39 460 m 556.28 460 l S',
-    'BT /F1 8.5 Tf 0.20 0.25 0.30 rg 52 473 Td (1) Tj ET',
-    'BT /F2 8.5 Tf 0.10 0.15 0.20 rg 74 473 Td (' + tierLabel + ') Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 300 473 Td (SAC 999599 (Exempt)) Tj ET',
-    'BT /F1 8.5 Tf 0.20 0.25 0.30 rg 418 473 Td (' + amountStr + ') Tj ET',
-    'BT /F2 9 Tf 0.04 0.23 0.13 rg 488 473 Td (' + amountStr + ') Tj ET',
-
-    // Amount in Words
-    'BT /F1 8 Tf 0.45 0.50 0.55 rg 54 442 Td (Amount in Words:) Tj ET',
-    'BT /F2 8.5 Tf 0.04 0.23 0.13 rg 135 442 Td (' + amountWords + ') Tj ET',
-
-    // Total Summary Box
-    '0.95 0.98 0.95 rg 345 375 205 65 re f',
-    '0.04 0.23 0.13 RG 1 w 345 375 205 65 re S',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 358 424 Td (Subtotal:) Tj ET',
-    'BT /F1 8.5 Tf 0.20 0.25 0.30 rg 475 424 Td (' + amountStr + ') Tj ET',
-    'BT /F1 8 Tf 0.40 0.45 0.50 rg 358 410 Td (GST / Taxes (0% Exempt):) Tj ET',
-    'BT /F1 8.5 Tf 0.20 0.25 0.30 rg 475 410 Td (Rs 0.00) Tj ET',
-    '0.78 0.84 0.80 RG 0.5 w 355 402 m 540 402 l S',
-    'BT /F2 10 Tf 0.10 0.15 0.20 rg 358 388 Td (Total Paid:) Tj ET',
-    'BT /F2 13 Tf 0.04 0.23 0.13 rg 450 388 Td (' + amountStr + ') Tj ET',
-    '0.04 0.23 0.13 rg 56 385 240 22 re f',
-    'BT /F2 8 Tf 1.0 1.0 1.0 rg 68 392 Td ([ VERIFIED CONTRIBUTION  *  TRANSACTION CLEARED ]) Tj ET',
-
-    // 6. Section 3: Statutory Certification & Official Digital Seal
-    '0.11 0.17 0.23 rg 39 350 517.28 19 re f',
-    'BT /F2 8.5 Tf 1.0 1.0 1.0 rg 52 356 Td (3. STATUTORY CERTIFICATION & OFFICIAL DIGITAL AUTHENTICATION SEAL) Tj ET',
-
-    // Left Column
-    'BT /F2 8 Tf 0.04 0.23 0.13 rg 54 334 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'SECTION 80G INCOME TAX DEDUCTION DECLARATION:' : 'CHARITABLE CONTRIBUTION ACKNOWLEDGMENT:') : 'SUPPORTING MEMBERSHIP ACKNOWLEDGMENT:') + ') Tj ET',
-    'BT /F1 7.5 Tf 0.25 0.30 0.35 rg 54 322 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'Donations to TAMIL NADU VOLUNTEERS are eligible for 50% deduction under Section 80G of IT Act, 1961.' : 'This Payment Acknowledgment Receipt confirms receipt of your contribution to TAMIL NADU VOLUNTEERS.') : 'This Payment Acknowledgment Receipt confirms your Annual Supporting Membership Contribution.') + ') Tj ET',
-    'BT /F1 7.5 Tf 0.25 0.30 0.35 rg 54 311 Td (' + (isDonation ? (ORG.ENABLE_80G_TAX_BENEFIT ? 'Trust PAN: ' + ORG.TRUST_PAN + '  |  80G Registration: ' + ORG.REG_80G + '  |  Valid under Rule 18AB.' : 'Trust PAN: ' + ORG.TRUST_PAN + '  |  Official Digital Ledger Record.') : 'Entitles member to participate in district-level campaigns, civic missions, and member programmes.') + ') Tj ET',
-    'BT /F1 7.5 Tf 0.25 0.30 0.35 rg 54 300 Td (' + (isDonation ? 'Please retain this document for your contribution records.' : 'Valid for 12 months from issuance. Membership contribution non-refundable.') + ') Tj ET',
-
-    '0.88 0.90 0.88 RG 0.5 w 54 288 m 330 288 l S',
-    'BT /F2 7.5 Tf 0.10 0.15 0.20 rg 54 276 Td (OFFICIAL TRUST BANKING COORDINATES (HDFC BANK):) Tj ET',
-    'BT /F1 7 Tf 0.30 0.35 0.40 rg 54 265 Td (Account Name: TAMILNADU VOLUNTEERS  |  Account Type: Current Account (CA)) Tj ET',
-    'BT /F1 7 Tf 0.30 0.35 0.40 rg 54 254 Td (Account Number: 50200078305862  |  IFSC Code: HDFC0002043) Tj ET',
-    'BT /F1 7 Tf 0.30 0.35 0.40 rg 54 243 Td (Bank & Branch: HDFC Bank, CIT Nagar Branch, Chennai, Tamil Nadu) Tj ET',
-    'BT /F1 7 Tf 0.30 0.35 0.40 rg 54 232 Td (Official UPI VPA: ' + ORG.UPI_VPA + '  |  PAN: ' + ORG.TRUST_PAN + ') Tj ET',
-
-    // Right Column: Vector Authentication Seal
-    ...pdfCircleCommands(445, 275, 36, 1.4, '0.04 0.23 0.13'),
-    ...pdfCircleCommands(445, 275, 32, 0.6, '0.78 0.62 0.22'),
-    'BT /F2 7 Tf 0.04 0.23 0.13 rg 420 286 Td (TAMIL NADU) Tj ET',
-    'BT /F2 7 Tf 0.04 0.23 0.13 rg 421 276 Td (VOLUNTEERS) Tj ET',
-    'BT /F2 5.5 Tf 0.78 0.62 0.22 rg 423 266 Td (* CIT NAGAR *) Tj ET',
-    'BT /F2 6 Tf 0.04 0.23 0.13 rg 422 257 Td (OFFICIAL SEAL) Tj ET',
-
-    // Signature line
-    '0.60 0.65 0.70 RG 0.8 w 365 215 m 525 215 l S',
-    'BT /F2 7.5 Tf 0.10 0.15 0.20 rg 380 205 Td (Authorized Signatory / Finance Controller) Tj ET',
-    'BT /F1 6.5 Tf 0.45 0.50 0.55 rg 388 194 Td (Tamil Nadu Volunteers Trust (Governing Council)) Tj ET',
-    'BT /F1 6 Tf 0.60 0.65 0.70 rg 382 183 Td (Cryptographic SHA-256 Digital Verification Token) Tj ET',
-
-    // 7. Footer Security Band
-    '0.82 0.86 0.82 RG 0.8 w 39 125 m 556.28 125 l S',
-    'BT /F1 7.5 Tf 0.35 0.40 0.45 rg 115 108 Td (This is a system-generated official institutional receipt issued by Tamil Nadu Volunteers Trust.) Tj ET',
-    'BT /F1 7 Tf 0.45 0.50 0.55 rg 130 96 Td (No physical signature required. For verification, contact contact@tamilnaduvolunteers.org) Tj ET',
-
-    '0.92 0.95 0.93 rg 39 41 517.28 22 re f',
-    '0.78 0.62 0.22 RG 0.5 w 39 63 m 556.28 63 l S',
-    'BT /F2 6.5 Tf 0.25 0.30 0.35 rg 72 49 Td (SECURITY DOC-ID: TNV-AUTH-' + receiptNo + '  |  GOVERNMENT REGISTERED CHARITABLE TRUST  |  ISO COMPLIANT DIGITAL LEDGER) Tj ET'
-  ];
-
-  return buildSimplePdf(595.28, 841.89, cmds, logoBuf);
+async function receiptNote(details) {
+  if (!details?.taxDeductionRequested) return '';
+  const settings = await supabaseBridge.getSupabaseSnapshot('receipt_settings', { strict: true, bypassCache: true });
+  return settings?.[0]?.taxFooterNote || receiptConfig.taxFooterNote;
 }
 
-// 1. PDF 1.4 Binary Generator: Official Membership Receipt (Step 4 & 15)
-function generateReceiptPdfBinary(data) {
-  return buildSovereignPrecisionReceipt({
-    isDonation: false,
-    receiptNo: data.receiptNo || 'TNV-R-2026-0001',
-    paidAt: data.paidAt,
-    fullName: data.fullName,
-    username: data.username,
-    phone: data.phone,
-    email: data.email,
-    district: data.district,
-    gatewayRef: data.gatewayRef || 'UPI-HDFC',
-    amount: data.amountInr || 365,
-    tierLabel: `Annual Supporting Membership Contribution (${paymentYearLabel(data.paidAt).short})`
+async function membershipPdf(baseUrl, payment, member) {
+  const details = payment.details || { address: member.address };
+  return receiptPdf({
+    receiptNo: payment.receipt_no, paidAt: payment.paid_at,
+    fullName: details.full_name || member.full_name || member.username,
+    gatewayRef: payment.gateway_ref, amount: payment.amount_inr,
+    details, note: await receiptNote(details), verifyUrl: baseUrl + '/dashboard?tab=membership'
   });
 }
 
-// 1b. PDF 1.4 Binary Generator: Official Donation & 80G Tax Exemption Receipt
-function generateDonationReceiptPdfBinary(data) {
-  return buildSovereignPrecisionReceipt({
-    isDonation: true,
-    receiptNo: data.receiptNo || 'TNV-DON-2026-0001',
-    paidAt: data.paidAt,
-    fullName: data.donorName || (data.isAnonymous ? 'Anonymous Civic Supporter' : 'Civic Supporter'),
-    phone: data.phone,
-    email: data.email,
-    pan: data.pan,
-    district: data.district || 'Tamil Nadu',
-    gatewayRef: data.gatewayRef || 'UPI-HDFC',
-    amount: data.amount || 500,
-    tierLabel: data.tierLabel || 'Grassroots Public Contribution',
-    isAnonymous: Boolean(data.isAnonymous)
-  });
+async function memberReceipt(receiptNo) {
+  if (supabaseBridge.isConfigured()) {
+    const rows = await supabaseBridge.membershipReceipts('receipt_no=eq.' + encodeURIComponent(receiptNo));
+    return rows[0];
+  }
+  return inMemoryPayments.find(p => p.receipt_no === receiptNo && p.status === 'paid');
 }
 
 // 1c. PDF 1.4 Binary Generator: Collaboration Letter ("Partner of Tamil Nadu Volunteers")
@@ -1383,7 +1177,23 @@ function refuseHostedFallback(res, err, what) {
 }
 
 // Email (Resend, Zoho ZeptoMail or log-only; see server/mail/mailer.js)
-const mailer = createMailer({ supabaseBridge });
+const mailer = createMailer({
+  supabaseBridge,
+  // Rebuild deferred attachments without storing private PDFs in the mail log.
+  async receiptAttachments({ kind, meta, to }) {
+    const base = (process.env.PORTAL_URL || 'https://tnv-hub-official.vercel.app').replace(/\/$/, '');
+    const no = meta.receipt_no;
+    if (kind === 'donation') {
+      const d = await donations.findDonationByReceipt(no);
+      if (d?.status !== 'verified' || d.id !== meta.donation_id || d.donor_email !== to) throw new Error('Donation receipt unavailable.');
+      return attachment(no, await donations.donationPdf(d, base));
+    }
+    const payment = await memberReceipt(no);
+    if (!payment || payment.profile_id !== meta.profile_id) throw new Error('Membership receipt unavailable.');
+    const member = payment.full_name ? payment : inMemoryProfiles.find(p => p.id === payment.profile_id);
+    return attachment(no, await membershipPdf(base, payment, member));
+  }
+});
 
 // Sends a notification email without ever failing the request that triggered it
 async function notify(message) {
@@ -1515,7 +1325,7 @@ function approvalMessage(p) {
   };
 }
 
-// Donations, 80G receipts, campaigns and the donation registers (routes/donations.js)
+// Donations, official receipts, campaigns and the donation registers (routes/donations.js)
 const donations = createDonations({
   supabaseBridge,
   getAuthUser,
@@ -1524,7 +1334,7 @@ const donations = createDonations({
   notify,
   mailTemplates,
   publicBaseUrl,
-  generateDonationReceiptPdfBinary
+  receiptNote
 });
 const mailRoutes = createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, districts: DISTRICTS, isHosted: IS_HOSTED });
 const supportRoutes = createSupportRoutes({
@@ -8008,9 +7818,11 @@ async function routeRequest(req, res) {
         const authHeader = req.headers['authorization'] || '';
         const token = authHeader.replace(/^Bearer\s+/i, '').trim();
 
+        const body = bodyStr ? JSON.parse(bodyStr) : {};
+        const details = receiptDetails(body);
+        if (details.error) return sendJson(res, 400, details);
         // Live Supabase Payment Recording
         if (supabaseBridge.isConfigured() && token) {
-          const body = bodyStr ? JSON.parse(bodyStr) : {};
           const screenshot = body.screenshot || null;
           let gatewayRef = (body.gateway_ref || body.utr || body.mock_marker || '').toString().trim();
           if (!gatewayRef && screenshot) {
@@ -8019,7 +7831,7 @@ async function routeRequest(req, res) {
           if (!screenshot && !isValidUtrNumber(gatewayRef)) {
             return sendJson(res, 400, { error: 'Upload a screenshot or enter a valid 12-digit UTR.' });
           }
-          const livePayment = await supabaseBridge.recordPayment(token, gatewayRef, screenshot);
+          const livePayment = await supabaseBridge.recordPayment(token, gatewayRef, screenshot, details);
           if (livePayment.error) {
             res.writeHead(livePayment.status || 500, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify(livePayment));
@@ -8056,7 +7868,6 @@ async function routeRequest(req, res) {
           }));
         }
 
-        const body = bodyStr ? JSON.parse(bodyStr) : {};
         const screenshot = body.screenshot || null;
         let gatewayRef = (body.gateway_ref || body.utr || body.mock_marker || '').toString().trim();
 
@@ -8168,6 +7979,7 @@ async function routeRequest(req, res) {
           idempotency_key: reqIdemKey || null,
           status: 'pending_verification',
           gateway_ref: gatewayRef,
+          details: { ...details, full_name: user.full_name, address: details.address || user.address },
           screenshot: screenshot,
           created_at: new Date().toISOString()
         });
@@ -8195,56 +8007,40 @@ async function routeRequest(req, res) {
     return;
   }
 
-  // --- GET /api/receipts/:receipt_no.pdf ---
-  if (req.method === 'GET' && pathname.startsWith('/api/receipts/')) {
-    const filename = pathname.replace('/api/receipts/', '');
-    const receiptNo = filename.replace(/\.pdf$/i, '');
-    let pdfBuf = supabaseBridge.isConfigured() ? null : inMemoryReceiptPdfs.get(receiptNo);
-
-    // On-demand reconstitution if not in memory (e.g. serverless cold start)
-    // Donation receipts (TNV-DON-...) are served by routes/donations.js
-
-    if (!pdfBuf && receiptNo.startsWith('TNV-R-')) {
-      let match = supabaseBridge.isConfigured() ? null : inMemoryPayments.find(p => p.receipt_no === receiptNo && p.status === 'paid');
-      let user = supabaseBridge.isConfigured() ? null : match ? inMemoryProfiles.find(u => u.id === match.profile_id) : inMemoryProfiles.find(u => u.receipt_no === receiptNo);
-      if (!user && supabaseBridge.isConfigured()) {
-        match = match || await supabaseBridge.getPaymentByReceiptNo(receiptNo);
-        if (match) user = await supabaseBridge.getProfileById(match.profile_id);
+  if (req.method === 'GET' && (pathname === '/api/membership-receipts' || pathname.startsWith('/api/receipts/'))) {
+    try {
+      res.setHeader('Cache-Control', 'private, no-store');
+      const viewer = await getAuthUser(req);
+      if (!viewer) return sendJson(res, 401, { error: 'Sign in to view receipts.' });
+      const admin = ['master_admin','admin'].includes(viewer.role);
+      if (pathname === '/api/membership-receipts') {
+        const filing = parsedUrl.query.filing === '1';
+        if (filing && !admin) return sendJson(res, 403, { error: 'Admin access required.' });
+        const rows = supabaseBridge.isConfigured()
+          ? await supabaseBridge.membershipReceipts(filing ? 'details->>taxDeductionRequested=eq.true' : 'profile_id=eq.' + encodeURIComponent(viewer.id))
+          : inMemoryPayments.filter(p => p.status === 'paid' && p.receipt_no &&
+            (filing ? p.details?.taxDeductionRequested : p.profile_id === viewer.id));
+        return sendJson(res, 200, { receipts: rows.map(p => ({
+          receipt_no: p.receipt_no, amount: p.amount_inr, verified_at: p.paid_at, utr: p.gateway_ref,
+          ...(filing ? { ...p.details, donor_name: p.details.full_name || p.full_name } : {})
+        })) });
       }
-      // Never render a receipt for someone else or a placeholder name
-      if (!user) {
-        res.writeHead(404, { 'Content-Type': 'text/plain' });
-        return res.end('Receipt PDF not found');
-      }
-      pdfBuf = generateReceiptPdfBinary({
-        receiptNo,
-        paidAt: (match && match.paid_at) || user.membership_paid_at || new Date().toISOString(),
-        fullName: user.full_name || user.username || '',
-        username: user.username || '',
-        phone: user.phone || '',
-        email: user.email || '',
-        district: user.district_name || 'Tamil Nadu',
-        gatewayRef: (match && match.gateway_ref) || user.gateway_ref || '',
-        amountInr: (match && (match.amount_inr || match.amount)) || 365
+      const receiptNo = pathname.slice('/api/receipts/'.length).replace(/%2f/i, '/').replace(/\.pdf$/i, '');
+      if (!/^(M\/RCP-\d+|TNV-R-[\d-]+)$/.test(receiptNo)) return sendJson(res, 404, { error: 'Receipt not found.' });
+      const payment = await memberReceipt(receiptNo);
+      if (!payment || (!admin && viewer.id !== payment.profile_id)) return sendJson(res, 404, { error: 'Receipt not found.' });
+      const member = payment.full_name ? payment : inMemoryProfiles.find(p => p.id === payment.profile_id);
+      if (!member) return sendJson(res, 404, { error: 'Member not found.' });
+      const pdf = await membershipPdf(publicBaseUrl(req), payment, member);
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store',
+        'Content-Disposition': `${parsedUrl.query.download ? 'attachment' : 'inline'}; filename="${receiptNo.replace('/', '-')}.pdf"`
       });
-      if (!supabaseBridge.isConfigured()) inMemoryReceiptPdfs.set(receiptNo, pdfBuf);
+      return res.end(pdf);
+    } catch (error) {
+      console.error('Receipt unavailable:', error.message);
+      return sendJson(res, 503, { error: 'Could not load receipts. Please retry.' });
     }
-
-    if (!pdfBuf) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      return res.end('Receipt PDF not found');
-    }
-
-    res.writeHead(200, {
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `inline; filename="${receiptNo}.pdf"`,
-      'Content-Length': pdfBuf.length,
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0'
-    });
-    res.end(pdfBuf);
-    return;
   }
 
   // --- POST /api/admin/verify-payment ---
@@ -8309,7 +8105,6 @@ async function routeRequest(req, res) {
           applicant.receipt_no = null;
           applicant.membership_paid_at = null;
           if (currentPayment) currentPayment.status = 'rejected';
-          if (voidedReceipt) inMemoryReceiptPdfs.delete(voidedReceipt);
           const decisions = await phase1.recordPaymentDecision(applicant_id, { action, remark, by, voided_receipt: voidedReceipt, edit: Boolean(previous) });
           res.writeHead(200, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ success: true, status: 'rejected', payment_decisions: decisions, message: previous ? 'Decision changed to rejected.' : 'Payment rejected.' }));
@@ -8323,20 +8118,6 @@ async function routeRequest(req, res) {
         applicant.payment_status = 'paid';
         applicant.receipt_no = receiptNo;
         applicant.membership_paid_at = paidAt;
-
-        // Generate PDF
-        const pdfBuffer = generateReceiptPdfBinary({
-          receiptNo: receiptNo,
-          paidAt: paidAt,
-          fullName: applicant.full_name,
-          username: applicant.username,
-          email: applicant.email,
-          phone: applicant.phone,
-          district: applicant.district_name || 'Tamil Nadu',
-          gatewayRef: applicant.gateway_ref || 'UPI-HDFC',
-          amountInr: MEMBERSHIP_FEE_INR
-        });
-        if (!saved) inMemoryReceiptPdfs.set(receiptNo, pdfBuffer);
 
         const pRecObj = {
           id: 'pay_' + Date.now(),
@@ -8768,6 +8549,8 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ ok: true, status: 'failed' }));
         }
         if (outcome === 'refunded') {
+          const refunded = inMemoryPayments.find(p => p.profile_id === profile.id && p.gateway_ref === gatewayRef);
+          if (refunded) refunded.status = 'failed';
           profile.payment_status = 'refunded';
           profile.membership_paid = false;
           profile.updated_at = new Date().toISOString();
@@ -8790,7 +8573,7 @@ async function routeRequest(req, res) {
         }
 
         const paidAt = new Date().toISOString();
-        const receiptNo = profile.receipt_no || generateReceiptNo();
+        const receiptNo = generateReceiptNo();
         if (!profile.tnv_id) {
           profile.tnv_id = generateTnvId(profile.district_name || 'Tamil Nadu');
         }
@@ -8801,7 +8584,9 @@ async function routeRequest(req, res) {
         profile.gateway_ref = gatewayRef;
         profile.membership_certificate_id = profile.membership_certificate_id || `TNV-MEM-${new Date(paidAt).getFullYear()}-${String(profile.tnv_id).split('-').pop()}`;
 
+        const pending = inMemoryPayments.find(p => p.profile_id === profile.id && p.gateway_ref === gatewayRef && p.status === 'pending_verification');
         const webhookPayment = {
+          details: pending?.details,
           id: 'pay_' + Date.now(),
           profile_id: profile.id,
           amount_inr: SUPPORTING_MEMBERSHIP_PLAN.amount_inr,
@@ -8811,21 +8596,9 @@ async function routeRequest(req, res) {
           receipt_no: receiptNo,
           paid_at: paidAt
         };
-        inMemoryPayments.push(webhookPayment);
+        if (pending) Object.assign(pending, webhookPayment);
+        else inMemoryPayments.push(webhookPayment);
         markPaidConfirmedOnProfile(profile, paidAt, webhookPayment);
-
-        const pdfBuffer = generateReceiptPdfBinary({
-          receiptNo,
-          paidAt,
-          fullName: profile.full_name,
-          username: profile.username,
-          email: profile.email,
-          phone: profile.phone,
-          district: profile.district_name || 'Tamil Nadu',
-          gatewayRef,
-          amountInr: SUPPORTING_MEMBERSHIP_PLAN.amount_inr
-        });
-        inMemoryReceiptPdfs.set(receiptNo, pdfBuffer);
 
         const year = new Date(paidAt).getFullYear();
         let treeRecord = inMemoryTreePlantations.find(t => t.profile_id === profile.id && t.year === year);

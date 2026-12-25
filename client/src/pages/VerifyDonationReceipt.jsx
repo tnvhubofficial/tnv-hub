@@ -2,9 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { verifyDonationReceipt } from '../lib/donationService.js';
 import { TRUST } from '../data/site.js';
-import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 
-// Public check for an 80G donation receipt (linked from the receipt and its email).
+// Public check for a donation receipt (linked from the receipt and its email).
 // Shows only what the trust's records say; anything not on record is "not found".
 
 const inr = n => `₹${(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -44,7 +43,7 @@ export default function VerifyDonationReceipt() {
     e.preventDefault();
     const no = input.trim().toUpperCase();
     if (!no) {
-      setInputError('Enter a receipt number (e.g. TNV-DON-2026-0001).');
+      setInputError('Enter a receipt number (e.g. D/RCP-0001).');
       document.getElementById('receipt-no')?.focus();
       return;
     }
@@ -82,7 +81,7 @@ export default function VerifyDonationReceipt() {
               }}
               aria-invalid={Boolean(inputError)}
               aria-describedby={inputError ? 'receipt-no-error' : undefined}
-              placeholder="Receipt number, e.g. TNV-DON-2026-0001"
+              placeholder="Receipt number, e.g. D/RCP-0001"
               className={`min-h-11 w-full rounded-lg border bg-white px-3 font-mono text-sm focus:outline-none focus:ring-2 ${inputError ? 'border-status-no-answer focus:ring-status-no-answer/40' : 'border-neutral-300 focus:border-brand-green focus:ring-brand-green/20'}`}
             />
             {inputError && <p id="receipt-no-error" role="alert" className="mt-1 text-xs font-medium text-status-no-answer">{inputError}</p>}
@@ -132,12 +131,9 @@ export default function VerifyDonationReceipt() {
                 {r.pan_number && <Row label="Donor PAN" mono>{r.pan_number}</Row>}
                 <Row label="Towards">{r.campaign_title || r.tier_label || 'General donation'}</Row>
                 <Row label="Trust PAN" mono>{r.pan_trust || TRUST.pan}</Row>
-                {(ENABLE_80G_TAX_BENEFIT || r.reg_80g) && (
-                  <Row label="80G registration" mono>{r.reg_80g || TRUST.reg80G}</Row>
-                )}
               </dl>
               <p className="border-t border-neutral-100 bg-neutral-50 px-5 py-3 text-xs leading-relaxed text-neutral-600">
-                {(ENABLE_80G_TAX_BENEFIT || r.reg_80g) ? (r.tax_benefit || TRUST.taxBenefit) : 'Official Payment Acknowledgment Receipt.'} The donor’s PAN and phone are partly hidden on this page. The full receipt PDF is in the email sent to the donor.
+                Official payment receipt. The full PDF is sent privately to the donor.
               </p>
             </article>
           )}

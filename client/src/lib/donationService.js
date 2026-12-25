@@ -113,9 +113,3 @@ export async function getDonationProof(id) {
 
 export const verifyDonationCredit = ({ donation_id, receipt_no, action = 'verify', reason }) =>
   authed('/api/admin/verify-donation', { method: 'POST', body: { donation_id, receipt_no, action, reason } });
-
-// Receipt PDFs open in a new tab, so the admin token travels in the link.
-export function adminReceiptUrl(receiptNo) {
-  const t = getToken();
-  return `/api/receipts/${enc(receiptNo)}.pdf${t ? `?t=${enc(t)}` : ''}`;
-}

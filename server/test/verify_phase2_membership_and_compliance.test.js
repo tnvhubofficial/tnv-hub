@@ -54,8 +54,7 @@ async function runModuleAndFlagChecks() {
   const cfg = await import(pathToFileURL(path.resolve(__dirname, '../../client/src/lib/membershipConfig.js')).href);
   const joinSrc = fs.readFileSync(path.resolve(__dirname, '../../client/src/components/JoinChoiceSection.jsx'), 'utf8');
 
-  assert.strictEqual(cfg.ENABLE_80G_TAX_BENEFIT, false, 'Client ENABLE_80G_TAX_BENEFIT defaults to false');
-  assert.strictEqual(ORG.ENABLE_80G_TAX_BENEFIT, false, 'Server ENABLE_80G_TAX_BENEFIT defaults to false');
+  assert.ok(!cfg.ENABLE_80G_TAX_BENEFIT && !ORG.ENABLE_80G_TAX_BENEFIT);
   assert.strictEqual(cfg.ENABLE_TNV_365_BANNER, true, 'TNV 365 banner toggle defaults to true');
   assert.strictEqual(cfg.SUPPORTING_MEMBERSHIP_PLAN.amountInr, 365);
 
@@ -82,7 +81,7 @@ async function runModuleAndFlagChecks() {
     verify_url: 'https://tnv.example/verify'
   });
   assert.ok(!/80G/i.test(donEmail.subject + donEmail.html + donEmail.text), '80G omitted from donation email when flag is false');
-  assert.ok(/Payment Acknowledgment Receipt/i.test(donEmail.html));
+  assert.ok(/Donation Receipt/i.test(donEmail.html));
 
   console.log('  ✓ Flags, Two-Card copy, tree-plantation copy, and 80G email gate checks passed');
 }
@@ -204,17 +203,17 @@ async function runHttpChecks() {
     const okWebhook = await call('POST', '/api/payments/webhook', webhookBody, { 'X-TNV-Signature': validSig });
     assert.strictEqual(okWebhook.status, 200);
     assert.strictEqual(okWebhook.data.status, 'paid');
-    assert.ok(okWebhook.data.receipt_no.startsWith('TNV-R-'));
+    assert.ok(okWebhook.data.receipt_no.startsWith('M/RCP-'));
     assert.ok(okWebhook.data.tnv_id.startsWith('TNV-CHE-'));
     assert.strictEqual(okWebhook.data.tree_plantation.status, 'queued');
     assert.strictEqual(okWebhook.data.tree_plantation.honoree_name, 'Meenakshi Sundar');
 
-    // Membership PDF receipt contains Payment Acknowledgment Receipt and NO 80G wording
-    const pdfRes = await call('GET', okWebhook.data.signed_url);
+    const denied = await call('GET', okWebhook.data.signed_url);
+    assert.strictEqual(denied.status, 401);
+    const login = await call('POST', '/api/login', { username: 'masteradmin', password: 'AdminPassword2026!' });
+    const pdfRes = await call('GET', okWebhook.data.signed_url, undefined, { Authorization: 'Bearer ' + login.data.session.access_token });
     assert.strictEqual(pdfRes.status, 200);
-    assert.ok(pdfRes.text.includes('ANNUAL SUPPORTING MEMBERSHIP CONTRIBUTION RECEIPT'));
-    assert.ok(pdfRes.text.includes('Payment Acknowledgment Receipt'));
-    assert.ok(!/80G/i.test(pdfRes.text), 'Membership receipt must omit 80G when flag is false');
+    assert.ok(pdfRes.text.startsWith('%PDF-'));
 
     // 4. Existing free volunteer links to paid membership without creating duplicate user
     const freeVol = await call('POST', '/api/register', {

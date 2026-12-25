@@ -4,7 +4,6 @@
 
 const { birthdayGreeting } = require('./birthdayCards');
 const { qrDataUri, qrPngBuffer } = require('../lib/qr');
-const ORG = require('../data/org');
 
 const BRAND = { green: '#14532D', greenMid: '#166534', yellow: '#FACC15', tint: '#ECFDF5', ink: '#1F2937', muted: '#6B7280' };
 
@@ -89,16 +88,12 @@ ${portfolio_path ? `<p style="margin:0;font-size:14px">Your collaboration: <a hr
 // ---- Donation verified: receipt ----
 function donationReceipt({ donor_name, amount, receipt_no, campaign_title, receipt_url, verify_url }) {
   const amt = Number(amount || 0).toLocaleString('en-IN');
-  const has80G = Boolean(ORG.ENABLE_80G_TAX_BENEFIT);
-  const subject = has80G
-    ? `Your 80G receipt ${receipt_no} – thank you for your gift`
-    : `Your payment acknowledgment receipt ${receipt_no} – thank you for your gift`;
+  const subject = `Your donation receipt ${receipt_no} – thank you for your gift`;
   const html = layout({
-    preheader: `We have received your contribution of ₹${amt}. Your ${has80G ? '80G receipt' : 'payment acknowledgment receipt'} is ready.`,
+    preheader: `We have received your contribution of ₹${amt}. Your donation receipt is ready.`,
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">Thank you, ${esc(firstName(donor_name))}</h1>
 <p style="margin:0 0 12px">We have received your contribution of <strong>₹${esc(amt)}</strong>${campaign_title ? ` for <strong>${esc(campaign_title)}</strong>` : ''}. Your receipt number is <strong>${esc(receipt_no)}</strong>.</p>
-${has80G ? '<p style="margin:0 0 12px">The receipt can be used to claim a deduction under Section 80G of the Income Tax Act. Keep it with your tax records.</p>' : '<p style="margin:0 0 12px">Please keep this Payment Acknowledgment Receipt for your records.</p>'}
-${button(receipt_url, has80G ? 'Download 80G receipt' : 'Download Payment Acknowledgment Receipt')}
+${button(receipt_url, 'Download Donation Receipt')}
 <p style="margin:0;font-size:13px;color:${BRAND.muted}">Anyone can check this receipt is genuine at <a href="${esc(verify_url)}" style="color:${BRAND.green}">${esc(verify_url)}</a>.</p>`,
     footerNote: 'Please keep this email: the download link above is personal to you.'
   });
@@ -106,7 +101,7 @@ ${button(receipt_url, has80G ? 'Download 80G receipt' : 'Download Payment Acknow
 
 We have received your contribution of ₹${amt}${campaign_title ? ` for ${campaign_title}` : ''}. Receipt number: ${receipt_no}.
 
-Download your ${has80G ? '80G receipt' : 'Payment Acknowledgment Receipt'}: ${receipt_url}
+Download your donation receipt: ${receipt_url}
 Check the receipt: ${verify_url}`;
   return { subject, html, text };
 }
@@ -114,7 +109,7 @@ Check the receipt: ${verify_url}`;
 // ---- Membership payment verified ----
 function paymentVerified({ full_name, receipt_no, amount = 365, tree_dedication = null }) {
   const subject = `Payment received – receipt ${receipt_no || ''}`.trim();
-  const receiptUrl = receipt_no ? portalUrl(`/api/receipts/${encodeURIComponent(receipt_no)}.pdf`) : portalUrl('/dashboard');
+  const receiptUrl = portalUrl('/dashboard?tab=membership');
   const honoree = tree_dedication && tree_dedication.honoree_name
     ? tree_dedication.honoree_name
     : full_name;
@@ -126,9 +121,9 @@ function paymentVerified({ full_name, receipt_no, amount = 365, tree_dedication 
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">Thank you, ${esc(firstName(full_name))}</h1>
 <p style="margin:0 0 12px">We have verified your <strong>₹${esc(amount)}</strong> Annual Supporting Membership Contribution.${receipt_no ? ` Your Payment Acknowledgment Receipt number is <strong>${esc(receipt_no)}</strong>.` : ''}</p>
 <p style="margin:0 0 12px">${esc(treeLine)} Membership terms and payment acknowledgment details are included with your portal record.</p>
-${button(receiptUrl, 'Download Payment Acknowledgment Receipt')}`
+${button(receiptUrl, 'Open receipt archive')}`
   });
-  const text = `Thank you, ${firstName(full_name)}.\n\nWe have verified your ₹${amount} Annual Supporting Membership Contribution.${receipt_no ? ` Payment Acknowledgment Receipt: ${receipt_no}` : ''}\n${treeLine}\n\nDownload: ${receiptUrl}`;
+  const text = `Thank you, ${firstName(full_name)}.\n\nWe have verified your ₹${amount} Annual Supporting Membership Contribution.${receipt_no ? ` Payment Acknowledgment Receipt: ${receipt_no}` : ''}\n${treeLine}\n\nReceipt archive: ${receiptUrl}`;
   return { subject, html, text };
 }
 

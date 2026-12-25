@@ -1,3 +1,4 @@
+import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState, useEffect, useId } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -6,7 +7,6 @@ import { recordDonation } from '../lib/volunteerService.js';
 import { getCampaignById } from '../lib/donationService.js';
 import { compressImage } from '../lib/image.js';
 import { TRUST } from '../data/site.js';
-import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 import { api } from '../lib/api.js';
 
 const UPI_VPA = TRUST.upiVpa;
@@ -26,7 +26,7 @@ export default function Donate() {
   const [donorName, setDonorName] = useState('');
   const [donorPhone, setDonorPhone] = useState('');
   const [donorEmail, setDonorEmail] = useState('');
-  const [panNumber, setPanNumber] = useState('');
+  const [details, setDetails] = useState({});
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [utrNumber, setUtrNumber] = useState('');
   const [screenshotData, setScreenshotData] = useState(null);
@@ -181,11 +181,8 @@ export default function Donate() {
       const digits = clean.replace(/\D/g, '');
       if (!/^[6-9]\d{9}$/.test(digits)) return 'Enter a valid 10-digit Indian mobile number starting with 6–9.';
     }
-    if (key === 'email' && clean) {
+    if (key === 'email') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean.toLowerCase())) return 'Enter a valid email address.';
-    }
-    if (key === 'pan' && clean) {
-      if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(clean.toUpperCase())) return 'Enter a valid 10-character PAN (e.g. ABCDE1234F).';
     }
     if (key === 'utr' && clean) {
       if (!/^[A-Za-z0-9\-]{6,30}$/.test(clean)) return 'UTR / reference ID must be 6–30 alphanumeric characters.';
@@ -211,8 +208,7 @@ export default function Donate() {
     const emailErr = validateDonorField('email', donorEmail);
     if (emailErr) { setError(emailErr); document.getElementById('donor-email')?.focus(); return; }
 
-    const panErr = validateDonorField('pan', panNumber);
-    if (panErr) { setError(panErr); document.getElementById('donor-pan')?.focus(); return; }
+    if (Object.keys(receiptErrors(details)).length) return;
 
     const utrErr = validateDonorField('utr', utrNumber);
     if (utrErr) { setError(utrErr); document.getElementById('donor-utr')?.focus(); return; }
@@ -231,7 +227,7 @@ export default function Donate() {
         donor_name: isAnonymous ? '' : donorName.trim(),
         donor_phone: cleanPhone,
         donor_email: donorEmail.trim() || undefined,
-        pan_number: panNumber.trim() || undefined,
+        ...details,
         is_anonymous: isAnonymous,
         utr: utrNumber.trim() || undefined,
         screenshot: screenshotData,
@@ -261,7 +257,7 @@ export default function Donate() {
     setDonorName('');
     setDonorPhone('');
     setDonorEmail('');
-    setPanNumber('');
+    setDetails({});
     setIsAnonymous(false);
     setUtrNumber('');
     setScreenshotData(null);
@@ -279,7 +275,7 @@ export default function Donate() {
             <svg className="w-4 h-4 text-brand-green" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clipRule="evenodd" />
             </svg>
-            {ENABLE_80G_TAX_BENEFIT ? '100% Transparent Civic Giving · Section 80G Tax Exempt' : '100% Transparent Civic Giving'}
+            {'100% Transparent Civic Giving'}
           </span>
           <h1 className="text-3xl sm:text-4xl font-black text-neutral-ink tracking-tight font-display">
             Support Grassroots Social Action in Tamil Nadu
@@ -289,7 +285,7 @@ export default function Donate() {
           </p>
         </div>
 
-        {/* VIEW A: SUCCESS & 80G RECEIPT CONFIRMATION */}
+        {/* VIEW A: SUCCESS & RECEIPT CONFIRMATION */}
         {submittedResult ? (
           <div className="bg-white rounded-3xl shadow-sm border border-emerald-200 p-8 sm:p-10 text-center max-w-xl mx-auto animate-fadeIn">
             <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-4 shadow-xs">
@@ -301,7 +297,7 @@ export default function Donate() {
               Nandri! Thank you for your support
             </h2>
             <p className="mt-2 text-neutral-600 text-sm">
-              Your contribution of <strong className="text-brand-green-dark font-bold text-base">₹{submittedResult.amount}</strong> has been received for checking. We confirm every payment against the trust’s bank statement, then send your {ENABLE_80G_TAX_BENEFIT ? '80G receipt' : 'payment acknowledgment receipt'}{submittedResult.donor_email ? <> to <strong>{submittedResult.donor_email}</strong></> : ''}. This usually takes one to two working days.
+              Your contribution of <strong className="text-brand-green-dark font-bold text-base">₹{submittedResult.amount}</strong> has been received for checking. We confirm every payment against the trust’s bank statement, then send your {'payment acknowledgment receipt'}{submittedResult.donor_email ? <> to <strong>{submittedResult.donor_email}</strong></> : ''}. This usually takes one to two working days.
             </p>
 
             {/* Receipt Summary Card */}
@@ -314,16 +310,10 @@ export default function Donate() {
                 <span className="text-neutral-500 font-medium">Donor Name:</span>
                 <span className="font-bold text-neutral-800">{isAnonymous ? 'Anonymous Civic Supporter' : (donorName || 'Civic Supporter')}</span>
               </div>
-              <div className={`flex justify-between ${ENABLE_80G_TAX_BENEFIT ? 'border-b border-neutral-200 pb-2' : ''}`}>
+              <div className={`flex justify-between `}>
                 <span className="text-neutral-500 font-medium">Organization PAN:</span>
                 <span className="font-mono font-bold text-neutral-800">{TRUST.pan}</span>
               </div>
-              {ENABLE_80G_TAX_BENEFIT && (
-                <div className="flex justify-between">
-                  <span className="text-neutral-500 font-medium">Tax Exemption:</span>
-                  <span className="font-semibold text-emerald-800">50% Deduction under Section 80G</span>
-                </div>
-              )}
             </div>
 
             {/* Direct Receipt PDF Download */}
@@ -338,7 +328,7 @@ export default function Donate() {
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
-                  <span>{ENABLE_80G_TAX_BENEFIT ? 'Download Official 80G Receipt (PDF)' : 'Download Payment Acknowledgment Receipt (PDF)'}</span>
+                  <span>{'Download Payment Acknowledgment Receipt (PDF)'}</span>
                 </a>
               </div>
             )}
@@ -452,7 +442,7 @@ export default function Donate() {
               <div className="border-t border-neutral-100 pt-6">
                 <h2 className="text-lg font-bold text-neutral-ink mb-3 font-display flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-brand-green text-white text-xs flex items-center justify-center font-bold">2</span>
-                  {ENABLE_80G_TAX_BENEFIT ? 'Donor Information & 80G Tax Details' : 'Donor Information & Receipt Details'}
+                  {'Donor Information & Receipt Details'}
                 </h2>
 
                 <FeedbackForm successMessage="Donation submitted." onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -505,10 +495,10 @@ export default function Donate() {
                     </div>
                     <div>
                       <label htmlFor="donor-email" className="block text-xs font-bold text-neutral-700 mb-1">
-                        {ENABLE_80G_TAX_BENEFIT ? 'Email Address (for 80G PDF Receipt)' : 'Email Address (for Payment Receipt PDF)'}
+                        Email Id (for receipt) *
                       </label>
                       <input
-                        id="donor-email"
+                        id="donor-email" required
                         type="email"
                         placeholder="donor@example.com"
                         value={donorEmail}
@@ -518,20 +508,7 @@ export default function Donate() {
                     </div>
                   </div>
 
-                  <div>
-                    <label htmlFor="donor-pan" className="block text-xs font-bold text-neutral-700 mb-1">
-                      {ENABLE_80G_TAX_BENEFIT ? 'PAN Number (Optional, required for Section 80G Tax Exemption)' : 'PAN Number (Optional)'}
-                    </label>
-                    <input
-                      id="donor-pan"
-                      type="text"
-                      maxLength="10"
-                      placeholder="e.g. ABCDE1234F"
-                      value={panNumber}
-                      onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 focus:ring-2 focus:ring-brand-green text-sm font-mono uppercase"
-                    />
-                  </div>
+                  <ReceiptFields value={details} onChange={setDetails} />
 
                   {/* SCREENSHOT PROOF UPLOAD DROPZONE */}
                   <div className="pt-2">
@@ -779,9 +756,7 @@ export default function Donate() {
                 </div>
 
                 <div className="mt-3.5 p-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-[0.6875rem] leading-relaxed border border-emerald-100 font-medium">
-                  {ENABLE_80G_TAX_BENEFIT
-                    ? '✓ Eligible for 50% Tax Exemption under Section 80G of the Income Tax Act. Your PDF receipt is emailed once we confirm the payment with our bank.'
-                    : '✓ Official Payment Acknowledgment Receipt PDF is emailed once we confirm the payment with our bank.'}
+                  {'✓ Official Payment Acknowledgment Receipt PDF is emailed once we confirm the payment with our bank.'}
                 </div>
               </div>
             </div>

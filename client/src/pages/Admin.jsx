@@ -1,3 +1,5 @@
+import ReceiptButton from '../components/ReceiptButton.jsx';
+import { ReceiptSettings, MembershipFiling } from '../components/admin/ReceiptControls.jsx';
 import CollaborationReview from '../components/admin/CollaborationReview.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
@@ -24,7 +26,6 @@ import { getCurrentUser, logout } from '../lib/authService.js';
 import REGISTRATION from '../data/registrationOptions.json';
 import { ZONES, profileDistrict } from '../data/districts.js';
 
-import { ENABLE_80G_TAX_BENEFIT } from '../lib/membershipConfig.js';
 import { sanitizeMultiLine } from '../lib/collabValidation.js';
 import SupportInquiryBox from '../components/SupportInquiryBox.jsx';
 import BirthdayWishes from '../components/admin/BirthdayWishes.jsx';
@@ -138,7 +139,7 @@ const approvalLine = a => {
 const NAV_LABELS = {
   dashboard: 'Overview',
   visitorDonations: 'Visitor Donations',
-  donationReceipts: ENABLE_80G_TAX_BENEFIT ? '80G Tax Receipts' : 'Donation Receipts',
+  donationReceipts: 'Donation Receipts',
   'members-queues': 'Verification Queues (TNV 365 / Free)',
   'members-pending': 'Pending Approval',
   'members-active': 'Active Members',
@@ -206,7 +207,7 @@ const SOON_FEATURES = {
   managementBody: { title: 'Management Body', icon: 'users', text: 'List the trustees and office bearers shown on the website.' },
   coordinators: { title: 'Coordinator Management', icon: 'user', text: 'Manage district and wing coordinators and their logins.' },
   letterHead: { title: 'Letter Head', icon: 'document', text: 'Create letters on the TNV letter head.' },
-  settings: { title: 'Setting', icon: 'cog', text: 'Organisation details, logo, payment and message settings.' },
+  settings: { title: 'Settings', icon: 'cog', text: 'Organisation details, logo, payment and message settings.' },
   emailStatus: { title: 'Email Status', icon: 'mail', text: 'See every email the portal sends and whether it was delivered.' },
   content: { title: 'TNV Content & Social Media', icon: 'news', text: 'Edit the About, programmes, leadership, events and social media links shown on the website and in volunteer dashboards.' },
   softwareUpdate: { title: 'Software Update', icon: 'refresh', text: 'See what changed in each new version of the portal.' }
@@ -2031,7 +2032,7 @@ export default function Admin() {
       title: 'Donations',
       menus: [
         { id: 'visitorDonations', label: 'Visitor Donations', icon: 'heart', nav: 'visitorDonations', badge: pendingDonations || undefined },
-        { id: 'donationReceipts', label: ENABLE_80G_TAX_BENEFIT ? '80G Tax Receipts' : 'Donation Receipts', icon: 'receipt', nav: 'donationReceipts' },
+        { id: 'donationReceipts', label: 'Donation Receipts', icon: 'receipt', nav: 'donationReceipts' },
         { id: 'crowdfunding', label: 'Crowdfunding Campaigns', icon: 'bolt', nav: 'crowdfunding' },
         { id: 'beneficiaries', label: 'Beneficiaries Register', icon: 'users', nav: 'beneficiaries' },
         { id: 'coordinatorDonations', label: 'Coordinator Collections', icon: 'heart', nav: 'coordinatorDonations' },
@@ -3230,6 +3231,8 @@ export default function Admin() {
             ) : (
               <p className="bg-white rounded-2xl border border-brand-green-tint p-8 text-center text-sm text-neutral-600">Only the Master Admin can manage admin access.</p>
             )
+          ) : soonKey === 'settings' && isMasterAdmin ? (
+            <ReceiptSettings />
           ) : soonKey === 'emailStatus' ? (
             <EmailStatus adminEmail={getCurrentUser()?.email || ''} />
           ) : soonKey && SOON_FEATURES[soonKey] ? (
@@ -3284,6 +3287,7 @@ export default function Admin() {
               openMember={handleOpenEvaluation} openMembers={openNgoMembers} timeAgo={timeAgo} />
           ) : activeNav === 'payments' ? (
             <section className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-5 sm:p-6">
+              {(isMasterAdmin || adminUser?.role === 'admin') && <MembershipFiling />}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
                   <h3 className="font-bold text-brand-green-dark text-base font-display">Payment Tracking & Proof Verification</h3>
@@ -3414,17 +3418,15 @@ export default function Admin() {
                               {a.membership_paid ? (
                                 <div>
                                   {a.receipt_no ? (
-                                    <a
-                                      href={`/api/receipts/${a.receipt_no}.pdf`}
-                                      target="_blank"
-                                      rel="noreferrer"
+                                    <ReceiptButton
+                                      number={a.receipt_no}
                                       className="font-bold text-brand-green-dark hover:underline inline-flex items-center gap-1 text-[0.6875rem]"
                                     >
                                       <span>{a.receipt_no}</span>
                                       <svg className="w-3 h-3 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                       </svg>
-                                    </a>
+                                    </ReceiptButton>
                                   ) : (
                                     <div className="font-bold text-neutral-800">Verified</div>
                                   )}
@@ -4699,11 +4701,9 @@ export default function Admin() {
                       )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-                      <a
-                        href={selectedApplicant.receipt_no ? `/api/receipts/${encodeURIComponent(selectedApplicant.receipt_no)}.pdf?t=${encodeURIComponent(getToken() || '')}` : undefined}
+                      <ReceiptButton
+                        number={selectedApplicant.receipt_no}
                         onClick={e => { if (!selectedApplicant.receipt_no) { e.preventDefault(); setDocNotice('Fee receipt'); } }}
-                        target="_blank"
-                        rel="noreferrer"
                         className="p-2.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between group"
                       >
                         <div>
@@ -4711,7 +4711,7 @@ export default function Admin() {
                           <div className="text-[0.625rem] text-neutral-500 font-mono mt-0.5">{selectedApplicant.receipt_no || 'Not issued yet'}</div>
                         </div>
                         <span className="text-xs font-bold text-brand-green group-hover:underline">Download</span>
-                      </a>
+                      </ReceiptButton>
                       <a
                         href={`/api/id-card/${encodeURIComponent(selectedApplicant.id)}.pdf?t=${encodeURIComponent(getToken() || '')}`}
                         onClick={e => { if (selectedApplicant.status !== 'approved') { e.preventDefault(); setDocNotice('ID card'); } }}

@@ -1,3 +1,4 @@
+import ReceiptButton from '../ReceiptButton.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -56,7 +57,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
   const [label, tone] = PAYMENT_LABEL[state];
   const footer = mode === 'view' ? (
     <>
-      {member.receipt_no && <a className={btn.secondary} href={`/api/receipts/${encodeURIComponent(member.receipt_no)}.pdf?t=${encodeURIComponent(getToken() || '')}`} target="_blank" rel="noopener noreferrer">Open receipt</a>}
+      {member.receipt_no && <ReceiptButton className={btn.secondary} number={member.receipt_no}>Download receipt</ReceiptButton>}
       {state !== 'rejected' && state !== 'unpaid' && <button type="button" className={btn.danger} onClick={() => setMode('reject')}>{decided ? 'Change to rejected' : 'Reject'}</button>}
       {state !== 'paid' && (member.payment_screenshot || member.gateway_ref || state === 'rejected') && <button type="button" className={btn.primary} onClick={() => setMode('approve')}>{decided ? 'Change to approved' : 'Approve and issue receipt'}</button>}
     </>

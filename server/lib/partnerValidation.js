@@ -86,7 +86,7 @@ function ensureOrgCodes(list = []) {
   return changed;
 }
 
-function collaborationLetterMeta(org, { enable80g = false } = {}) {
+function collaborationLetterMeta(org) {
   const isVerified = Boolean(org && org.status === 'approved' && org.is_verified !== false);
   const letterStatus = isVerified ? 'verified' : 'pending_verification';
   const orgCode = org?.org_code || '';
@@ -116,7 +116,7 @@ function collaborationLetterMeta(org, { enable80g = false } = {}) {
     reference_id: refId,
     issued_at: isVerified ? (org?.collaboration_letter_issued_at || org?.decided_at || org?.created_at || new Date().toISOString()) : null,
     authorized_signatory: 'Authorised Signatory, Tamil Nadu Volunteers Trust',
-    tax_benefit_included: Boolean(enable80g)
+    tax_benefit_included: false
   };
 }
 

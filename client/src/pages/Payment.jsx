@@ -1,3 +1,5 @@
+import ReceiptButton from '../components/ReceiptButton.jsx';
+import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { useEffect, useState, useId } from 'react';
 import { membershipState } from '../lib/dashboardHelpers.js';
@@ -7,7 +9,7 @@ import { recordPayment, getMyProfile } from '../lib/volunteerService.js';
 import { getToken } from '../lib/session.js';
 import Spinner from '../components/Spinner.jsx';
 import { TRUST } from '../data/site.js';
-import { ENABLE_80G_TAX_BENEFIT, SUPPORTING_MEMBERSHIP_PLAN } from '../lib/membershipConfig.js';
+import { SUPPORTING_MEMBERSHIP_PLAN } from '../lib/membershipConfig.js';
 
 // Verification notice
 const VERIFICATION_NOTICE =
@@ -38,6 +40,7 @@ export default function Payment() {
   const [profile, setProfile] = useState(location.state?.profile || null);
   const [loadingProfile, setLoadingProfile] = useState(!location.state?.profile && Boolean(getToken()));
 
+  const [details, setDetails] = useState({});
   const [utr, setUtr] = useState('');
   const [screenshotData, setScreenshotData] = useState(null);
   const [screenshotPreview, setScreenshotPreview] = useState(null);
@@ -175,6 +178,7 @@ export default function Payment() {
       return;
     }
 
+    if (Object.keys(receiptErrors(details)).length) return;
     if (!screenshotData && !utr.trim()) {
       setError('Please upload your payment screenshot or enter a UTR.');
       return;
@@ -189,6 +193,7 @@ export default function Payment() {
     setError('');
 
     const res = await recordPayment({
+      details: { address: profile.address, ...details },
       profile_id: profile.id,
       utr: utr.trim() || undefined,
       screenshot: screenshotData,
@@ -285,17 +290,15 @@ export default function Payment() {
             </div>
             <div className="mt-4 flex flex-col sm:flex-row gap-3 justify-center">
               {profile.receipt_no && (
-              <a
-                href={`/api/receipts/${profile.receipt_no}.pdf`}
-                target="_blank"
-                rel="noreferrer"
+              <ReceiptButton
+                number={profile.receipt_no}
                 className="btn-outline min-h-tap inline-flex items-center justify-center gap-1.5 px-6 text-xs font-bold"
               >
                 <svg className="w-3.5 h-3.5 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
                 <span>Download Receipt PDF</span>
-              </a>
+              </ReceiptButton>
               )}
               <DashboardButton onClick={() => navigate(homePath)} label={isOrg ? 'Open Your Organisation Portal' : undefined} />
             </div>
@@ -341,7 +344,7 @@ export default function Payment() {
                   ₹{MEMBERSHIP_FEE}<span className="text-xs font-normal text-neutral-500"> / year</span>
                 </div>
                 <div className="text-[0.6875rem] text-neutral-500 font-medium">
-                  {ENABLE_80G_TAX_BENEFIT ? '80G Tax-Deductible · ₹1/day' : '₹1/day · Payment Acknowledgment Receipt'}
+                  {'₹1/day · Payment Acknowledgment Receipt'}
                 </div>
                 {/* Active Session Countdown Indicator */}
                 <div className="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[0.6875rem] font-bold border border-neutral-200 bg-neutral-50">
@@ -474,6 +477,7 @@ export default function Payment() {
                 </div>
 
                 <FeedbackForm successMessage="Payment details submitted." onSubmit={handleVerifyPayment} noValidate className="space-y-4">
+                  <ReceiptFields value={details} onChange={setDetails} profile={profile} amount={MEMBERSHIP_FEE} />
                   {/* File Upload Dropzone / Thumbnail Box */}
                   <div tabIndex={-1} aria-invalid={error.startsWith("Please upload")} className="rounded-xl aria-invalid:border-red-500 aria-invalid:bg-red-50 border-2 border-dashed border-neutral-300 hover:border-emerald-500 bg-neutral-50/60 p-5 text-center transition-colors">
                     {screenshotPreview ? (

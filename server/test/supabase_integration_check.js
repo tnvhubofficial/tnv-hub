@@ -59,8 +59,7 @@ const expectedFunctions = [
   'record_payment/index.ts',
   'approve_applicant/index.ts',
   '_shared/supabaseClient.ts',
-  '_shared/crypto.ts',
-  '_shared/pdf.ts'
+  '_shared/crypto.ts'
 ];
 
 expectedFunctions.forEach(fn => {

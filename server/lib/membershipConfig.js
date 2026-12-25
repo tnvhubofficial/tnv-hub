@@ -1,10 +1,7 @@
 // Shared server configuration and validation for TNV 365 Supporting Membership,
-// Tree Plantation Dedication, and the 80G compliance gate.
+// Tree Plantation Dedication.
 
 const { sanitizeSingleLine, sanitizeMultiLine, validatePersonName } = require('./collabValidation');
-
-const ENABLE_80G_TAX_BENEFIT =
-  String(process.env.ENABLE_80G_TAX_BENEFIT || '').toLowerCase() === 'true';
 
 const SUPPORTING_MEMBERSHIP_PLAN = Object.freeze({
   id: 'tnv_365',
@@ -85,7 +82,6 @@ function validateTreeDedication(raw = {}, fallbackHonoreeName = '') {
 }
 
 module.exports = {
-  ENABLE_80G_TAX_BENEFIT,
   SUPPORTING_MEMBERSHIP_PLAN,
   TREE_DEDICATION_OCCASIONS,
   TREE_PLANTATION_COPY,

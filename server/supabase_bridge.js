@@ -702,16 +702,6 @@ async function getTreePlantations(profileId) {
   return (await res.json()).map(row => row.detail);
 }
 
-// Membership payment that issued this receipt number (for re-rendering its PDF)
-async function getPaymentByReceiptNo(receiptNo) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/payments?status=eq.paid&receipt_no=eq.${encodeURIComponent(receiptNo)}&select=*&limit=1`, {
-    headers: getServiceHeaders()
-  });
-  if (!res.ok) return null;
-  const rows = await res.json();
-  return (rows && rows[0]) || null;
-}
-
 async function listApprovedProfiles({ districtId, limit = 12 } = {}) {
   const filters = ['status=eq.approved', 'tnv_id=not.is.null'];
   if (districtId) filters.push(`district_id=eq.${Number(districtId)}`);
@@ -753,10 +743,23 @@ async function getMyLinks(token) {
   return { links: Array.isArray(links) ? links : [] };
 }
 
+async function membershipReceipts(filter) {
+  const rows = [];
+  for (;;) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/membership_receipts?${filter}&order=paid_at.desc,receipt_no&limit=500&offset=${rows.length}`, { headers: getServiceHeaders() });
+    if (!res.ok) throw new Error('Could not load membership receipts.');
+    const page = await res.json();
+    rows.push(...page);
+    if (page.length < 500) return rows;
+  }
+}
+
 async function reviewMembershipPayment(member_id, decision, options = {}) {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/review_membership_payment`, {
+  const submit = decision === 'submit';
+  const rpc = submit ? 'submit_membership_receipt' : 'review_membership_payment';
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${rpc}`, {
     method: 'POST', headers: getServiceHeaders(),
-    body: JSON.stringify({ member_id, decision, ...options })
+    body: JSON.stringify({ member_id, decision: submit ? undefined : decision, ...options })
   });
   if (!res.ok) throw new Error('Payment could not be saved. Check the payment migration.');
   const result = await res.json();
@@ -768,10 +771,10 @@ async function reviewMembershipPayment(member_id, decision, options = {}) {
   return result;
 }
 
-async function recordPayment(token, gatewayRef, screenshot = null) {
+async function recordPayment(token, gatewayRef, screenshot, details) {
   const profile = await getProfileFromToken(token);
   if (!profile) return { error: 'Unauthorized: invalid session', status: 401 };
-  const result = await reviewMembershipPayment(profile.id, 'submit', { reference: gatewayRef, proof_image: screenshot });
+  const result = await reviewMembershipPayment(profile.id, 'submit', { reference: gatewayRef, proof_image: screenshot, receipt_data: { ...details, full_name: profile.full_name, address: details.address || profile.address } });
   if (result.error) return result;
   return {
     ...result, payment_status: result.status,
@@ -1383,11 +1386,10 @@ module.exports = {
   getLatestMembershipPayment,
   recordSupportingGatewayPayment,
   getTreePlantations,
-  getPaymentByReceiptNo,
   listApprovedProfiles,
   getMyLinks,
   recordPayment,
-  reviewMembershipPayment,
+  membershipReceipts, reviewMembershipPayment,
   getPublicProfiles,
   searchMemberProfiles,
   encryptAadhaar,

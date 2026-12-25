@@ -19,7 +19,6 @@ const mailTemplates = require('../mail/templates');
 const { CHENNAI_DISTRICT_ID, CHENNAI_ZONES, validateZoneWard } = require('../data/chennaiZones');
 const { EMAIL_RE, validateCollabRegistration } = require('../lib/collabValidation');
 const { normalizeVerificationStatus } = require('../lib/verificationQueue');
-const ORG = require('../data/org');
 const {
   nextOrgCode,
   ensureOrgCodes,
@@ -1139,7 +1138,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
 
         const orgActivities = allActivities.filter(a => a && a.org_id === item.id);
         const orgRequests = allRequests.filter(r => r && r.org_id === item.id);
-        const letter = collaborationLetterMeta(item, { enable80g: ORG.ENABLE_80G_TAX_BENEFIT });
+        const letter = collaborationLetterMeta(item);
 
         return sendJson(res, 200, {
           ok: true,
@@ -1167,7 +1166,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         if (!auth.ok) return fail(auth.status, auth.error), true;
         return sendJson(res, 200, {
           ok: true,
-          letter: collaborationLetterMeta(auth.org, { enable80g: ORG.ENABLE_80G_TAX_BENEFIT })
+          letter: collaborationLetterMeta(auth.org)
         }), true;
       }
 
@@ -1175,7 +1174,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         const auth = await requirePartnerAuth();
         if (!auth.ok) return fail(auth.status, auth.error), true;
         if (!generateCollaborationLetterPdf) return fail(501, 'PDF generator unavailable.'), true;
-        const letter = collaborationLetterMeta(auth.org, { enable80g: ORG.ENABLE_80G_TAX_BENEFIT });
+        const letter = collaborationLetterMeta(auth.org);
         const pdfBuf = generateCollaborationLetterPdf(letter);
         res.writeHead(200, {
           'Content-Type': 'application/pdf',
@@ -1192,7 +1191,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         const item = auth.org;
         const to = item.org_email || item.email;
         if (!to) return fail(400, 'No organisation email on file.'), true;
-        const letter = collaborationLetterMeta(item, { enable80g: ORG.ENABLE_80G_TAX_BENEFIT });
+        const letter = collaborationLetterMeta(item);
         await notify({
           to,
           toName: item.poc_name || item.organisation_name,

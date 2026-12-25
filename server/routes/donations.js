@@ -1,4 +1,5 @@
-// Donations: public giving, 80G receipts, crowdfunding campaigns, beneficiaries,
+const { receiptDetails, receiptPdf } = require('../lib/receipt');
+// Donations: public giving, official receipts, crowdfunding campaigns, beneficiaries,
 // coordinator field collections, in-kind gifts and recurring pledges.
 //
 // Rules this module enforces:
@@ -6,7 +7,7 @@
 //    anything. Campaign listings are public, with donor details reduced to name,
 //    amount and date (anonymous donors stay anonymous).
 //  - A donation is recorded as "pending verification" until an admin confirms the
-//    money reached the bank. Only then does it get an 80G receipt number, count
+//    money reached the bank. Only then does it get an official receipt number, count
 //    towards its campaign, and get emailed to the donor.
 //  - Receipt PDFs and the public receipt check only work for real, verified
 //    donations. A receipt PDF needs an admin sign-in or the signed link that is
@@ -29,7 +30,6 @@ const proofKey = id => `donation_proof_${id}`;
 
 const PHONE_RE = /^[6-9]\d{9}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PAN_RE = /^[A-Z]{5}\d{4}[A-Z]$/;
 const UTR_RE = /^\d{12}$/;
 const MAX_DONATION = 1000000; // ₹10 lakh per online entry; larger gifts are recorded by an admin
 
@@ -67,7 +67,7 @@ function readBody(req, limit = 3 * 1024 * 1024) {
   });
 }
 
-function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, notify, mailTemplates, publicBaseUrl, generateDonationReceiptPdfBinary }) {
+function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, notify, mailTemplates, publicBaseUrl, receiptNote }) {
   // ---- storage ----
   async function readList(key, versions) {
     const snap = await supabaseBridge.getSupabaseSnapshot(key, { bypassCache: Boolean(versions), strict: true, versions });
@@ -96,8 +96,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
 
   // ---- receipts ----
   async function nextReceiptNo(list) {
-    const year = yearIST();
-    const prefix = `TNV-DON-${year}-`;
+    const prefix = 'D/RCP-';
     const max = list
       .map(d => String(d.receipt_no || ''))
       .filter(no => no.startsWith(prefix))
@@ -112,21 +111,14 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
     return list.find(d => String(d.receipt_no || '').toUpperCase() === key) || null;
   }
 
-  function receiptPdf(d) {
-    return generateDonationReceiptPdfBinary({
-      receiptNo: d.receipt_no,
-      paidAt: d.verified_at || d.created_at,
-      donorName: d.donor_name,
-      phone: d.donor_phone,
-      email: d.donor_email,
-      pan: d.pan_number,
-      gatewayRef: d.utr || d.payment_channel,
-      amount: d.amount,
-      tierLabel: d.tier_label,
-      isAnonymous: d.is_anonymous
+  async function donationPdf(d, baseUrl) {
+    return receiptPdf({
+      donation: true, receiptNo: d.receipt_no, paidAt: d.verified_at || d.created_at,
+      fullName: d.donor_name, amount: d.amount, gatewayRef: d.utr || d.payment_channel,
+      details: d, note: await receiptNote(d),
+      verifyUrl: baseUrl + '/verify/donation/' + encodeURIComponent(d.receipt_no)
     });
   }
-
   const maskPhone = p => (p ? `${String(p).slice(0, 2)}******${String(p).slice(-2)}` : null);
   const maskPan = p => (p ? `${String(p).slice(0, 2)}XXXXX${String(p).slice(-3)}` : null);
 
@@ -167,17 +159,17 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
     const donorName = str(body.donor_name).slice(0, 120);
     const phone = str(body.donor_phone).replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
     const email = str(body.donor_email).toLowerCase();
-    const pan = str(body.pan_number || body.pan).toUpperCase();
+    const details = receiptDetails(body);
     const utr = str(body.utr).replace(/\s/g, '');
     const screenshot = typeof body.screenshot === 'string' ? body.screenshot : '';
     const channel = str(body.payment_channel) || (admin ? 'Bank transfer' : 'UPI');
 
-    if (!Number.isFinite(amount) || amount < 1) return { error: 'Enter an amount of at least ₹1.', field: 'amount' };
+    if (!Number.isSafeInteger(Math.round(amount * 100)) || amount < 1) return { error: 'Enter an amount of at least ₹1.', field: 'amount' };
     if (!admin && amount > MAX_DONATION) return { error: 'For gifts above ₹10,00,000 please contact us so we can issue the receipt correctly.', field: 'amount' };
     if (!isAnonymous && donorName.length < 2) return { error: 'Enter the donor’s full name, or choose to give anonymously.', field: 'donor_name' };
     if (!PHONE_RE.test(phone)) return { error: 'Enter a valid 10-digit mobile number.', field: 'donor_phone' };
-    if (email && !EMAIL_RE.test(email)) return { error: 'Enter a valid email address.', field: 'donor_email' };
-    if (pan && !PAN_RE.test(pan)) return { error: 'PAN should look like ABCDE1234F.', field: 'pan_number' };
+    if ((email || details.taxDeductionRequested) && !EMAIL_RE.test(email)) return { error: 'Enter a valid email address.', field: 'donor_email' };
+    if (details.error) return details;
     if (screenshot && !/^data:image\/(png|jpe?g|webp);base64,/.test(screenshot)) return { error: 'Upload the payment screenshot as a PNG or JPG image.', field: 'screenshot' };
     if (screenshot.length > 1.5 * 1024 * 1024) return { error: 'The screenshot is too large. Please upload a smaller image.', field: 'screenshot' };
     const cashOrCheque = admin && /cash|cheque|dd/i.test(channel);
@@ -192,7 +184,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         donor_name: isAnonymous ? 'Anonymous supporter' : donorName,
         donor_phone: phone,
         donor_email: email || null,
-        pan_number: pan || null,
+        ...details,
         utr: utr || null,
         payment_channel: channel,
         screenshot
@@ -253,6 +245,18 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
       // =================================================================
       // Donations
       // =================================================================
+      if (pathname === '/api/admin/receipt-settings') {
+        const admin = await adminFrom(req);
+        if (admin?.role !== 'master_admin') return fail(403, 'Master admin access required.');
+        const settings = await loadList('receipt_settings');
+        if (method === 'GET') return ok({ taxFooterNote: settings[0]?.taxFooterNote || '' });
+        if (method !== 'POST') return fail(405, 'Method not allowed.');
+        const input = await readBody(req);
+        if (typeof input.taxFooterNote !== 'string' || input.taxFooterNote.length > 200) return fail(400, 'Enter up to 200 characters.');
+        const taxFooterNote = input.taxFooterNote.trim();
+        await saveList('receipt_settings', [{ taxFooterNote }]);
+        return ok({ taxFooterNote });
+      }
       if (pathname === '/api/donations' && method === 'POST') {
         const admin = await adminFrom(req);
         const input = await body();
@@ -304,9 +308,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
           pdf_url: d.receipt_no ? receiptPath(d.receipt_no) : null,
           message: confirmNow
             ? 'Donation recorded and receipt issued.'
-            : (ORG.ENABLE_80G_TAX_BENEFIT
-                ? 'Thank you! We will confirm the payment with our bank and send your 80G receipt'
-                : 'Thank you! We will confirm the payment with our bank and send your payment acknowledgment receipt') + (d.donor_email ? ' to your email.' : '.')
+            : 'Thank you! We will confirm the payment with our bank and issue your receipt.'
         }, 201);
       }
 
@@ -356,17 +358,17 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
       }
 
       // Receipt PDF: admin, or the signed link sent to the donor
-      if (pathname.startsWith('/api/receipts/TNV-DON-') && method === 'GET') {
+      if (/^\/api\/receipts\/(TNV-DON-|D(?:%2F|\/)RCP-)/i.test(pathname) && method === 'GET') {
         const receiptNo = decodeURIComponent(pathname.slice('/api/receipts/'.length)).replace(/\.pdf$/i, '');
         const allowed = sigOk(receiptNo, query.k) || Boolean(await adminFrom(req));
         if (!allowed) return fail(403, 'This receipt link is not valid. Use the link in your receipt email, or ask us to resend it.');
         const d = await findDonationByReceipt(receiptNo);
         if (!d || d.status !== 'verified') return fail(404, 'Receipt not found.');
-        const pdf = receiptPdf(d);
+        const pdf = await donationPdf(d, publicBaseUrl(req));
         const isDownload = query.download === '1' || String(req.url || '').includes('download=1');
         res.writeHead(200, {
           'Content-Type': 'application/pdf',
-          'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${d.receipt_no}.pdf"`,
+          'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${d.receipt_no.replace("/", "-")}.pdf"`,
           'Content-Length': pdf.length,
           'Cache-Control': 'private, no-store'
         });
@@ -381,7 +383,6 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         if (!d || d.status !== 'verified') {
           return fail(404, 'This receipt number is not in Tamil Nadu Volunteers’ records.', { verified: false });
         }
-        const include80G = Boolean(ORG.ENABLE_80G_TAX_BENEFIT || d.has_80g);
         return ok({
           verified: true,
           receipt: {
@@ -395,12 +396,8 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
             tier_label: d.tier_label,
             campaign_title: d.campaign_title,
             is_anonymous: d.is_anonymous,
-            reg_80g: include80G ? ORG.RAW_REG_80G : null,
             trust_name: ORG.TRUST_NAME,
-            pan_trust: ORG.TRUST_PAN,
-            tax_benefit: include80G
-              ? 'Eligible for 50% deduction under Section 80G of the Income Tax Act, 1961'
-              : 'Payment Acknowledgment Receipt issued by Tamil Nadu Volunteers Trust.'
+            pan_trust: ORG.TRUST_PAN
           }
         });
       }
@@ -413,9 +410,9 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         const phone = String(user.phone || '').replace(/\D/g, '').slice(-10);
         const email = String(user.email || '').toLowerCase();
         const mine = (await loadList(KEYS.donations)).filter(d => d.status !== 'rejected' && (
-          d.volunteer_id === user.id ||
+          d.volunteer_id === user.id || (!d.volunteer_id && !d.taxDeductionRequested && !d.address && (
           (email && d.donor_email && d.donor_email.toLowerCase() === email) ||
-          (phone && d.donor_phone && String(d.donor_phone).slice(-10) === phone)
+          (phone && d.donor_phone && String(d.donor_phone).slice(-10) === phone)))
         ));
         const verified = mine.filter(d => d.status === 'verified');
         const total = money(verified.reduce((s, d) => s + Number(d.amount || 0), 0));
@@ -431,13 +428,10 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
             verified_at: d.verified_at || null,
             pdf_url: d.status === 'verified' ? receiptPath(d.receipt_no) : null
           })),
-          reg_80g: ORG.ENABLE_80G_TAX_BENEFIT ? ORG.REG_80G : null,
           patron_status: {
             is_patron: verified.length > 0,
             tier: total >= 10000 ? 'Leadership patron' : total >= 1000 ? 'Patron' : total > 0 ? 'Supporter' : null,
             total_contributed: total,
-            tax_exempt_amount: ORG.ENABLE_80G_TAX_BENEFIT ? Math.round(total * 0.5) : 0,
-            reg_80g: ORG.ENABLE_80G_TAX_BENEFIT ? ORG.REG_80G : null
           }
         });
       }
@@ -870,7 +864,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
     }
   }
 
-  return { handle, receiptPath, findDonationByReceipt };
+  return { handle, receiptPath, findDonationByReceipt, donationPdf };
 }
 
 module.exports = { createDonations, KEYS };

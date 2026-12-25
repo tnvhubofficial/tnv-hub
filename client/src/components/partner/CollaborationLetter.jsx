@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { getToken } from '../../lib/session.js';
 import { api } from '../../lib/api.js';
-import { ENABLE_80G_TAX_BENEFIT } from '../../lib/membershipConfig.js';
 import Spinner from '../Spinner.jsx';
 
 function formatIssueDate(iso) {
@@ -277,11 +276,6 @@ ${!isVerified ? '<div class="watermark">PROVISIONAL ACKNOWLEDGMENT<br>PENDING VE
             )}
           </p>
 
-          {ENABLE_80G_TAX_BENEFIT && (
-            <p className="text-xs text-neutral-600">
-              Note: Monetary donations made to Tamil Nadu Volunteers Trust remain governed by applicable Section 80G compliance terms.
-            </p>
-          )}
 
           <div className="flex flex-wrap items-end justify-between gap-4 border-t border-neutral-200 pt-5 text-xs">
             <div className="min-w-[210px]">

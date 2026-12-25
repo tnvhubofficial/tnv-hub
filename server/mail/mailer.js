@@ -131,7 +131,7 @@ const PROVIDERS = {
   }
 };
 
-function createMailer({ supabaseBridge }) {
+function createMailer({ supabaseBridge, receiptAttachments }) {
   async function loadLog() {
     const snap = await supabaseBridge.getSupabaseSnapshot(LOG_KEY);
     if (Array.isArray(snap)) return snap;
@@ -144,6 +144,9 @@ function createMailer({ supabaseBridge }) {
 
   async function deliver(msg, cfg) {
     try {
+      if (receiptAttachments && msg.meta?.receipt_no && ['payment','donation'].includes(msg.kind)) {
+        msg.attachments = await receiptAttachments(msg);
+      }
       const res = await PROVIDERS[cfg.provider](msg, cfg);
       if (!res.ok && cfg.provider === 'resend' && process.env.ZEPTOMAIL_TOKEN) {
         const fb = await PROVIDERS.zeptomail(msg, cfg);
@@ -231,7 +234,7 @@ function createMailer({ supabaseBridge }) {
     let sent = 0;
     for (const entry of waiting) {
       if (budget <= 0) break;
-      const result = await deliver({ to: entry.to, toName: entry.to_name, subject: entry.subject, html: entry.payload.html, text: entry.payload.text, kind: entry.kind, idempotencyKey: entry.idempotency_key }, cfg);
+      const result = await deliver({ meta: entry.meta, to: entry.to, toName: entry.to_name, subject: entry.subject, html: entry.payload.html, text: entry.payload.text, kind: entry.kind, idempotencyKey: entry.idempotency_key }, cfg);
       entry.attempts = (entry.attempts || 0) + 1;
       entry.provider = result.provider || cfg.provider;
       if (result.ok) {

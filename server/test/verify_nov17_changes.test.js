@@ -138,17 +138,30 @@ async function run() {
     console.log('Payment decisions');
     const payer = await call('POST', '/api/register', base({ email: 'p1@example.com', phone: '9840070006', id_consent: true, aadhaarNumber: '567890120006' }));
     const payerId = payer.data.profile.id;
-    await call('POST', '/api/record-payment', { gateway_ref: '612345678901', screenshot: LOGO }, payer.data.session.access_token);
+    const proof = { gateway_ref: '612345678901', screenshot: LOGO, pan_number: 'ABCDE1234F', bank_name: 'Bank' };
+    const partial = await call('POST', '/api/record-payment', proof, payer.data.session.access_token);
+    ok(partial.status === 400, 'Reject incomplete membership details');
+    await call('POST', '/api/record-payment', { ...proof, branch_name: 'Chennai' }, payer.data.session.access_token);
     const submitted = (await call('GET', '/api/my-profile', undefined, payer.data.session.access_token)).data.profile;
     ok(!submitted.membership_paid && submitted.payment_status === 'pending_verification' &&
       submitted.gateway_ref === '612345678901' && submitted.payment_screenshot === LOGO && submitted.payment_submitted_at,
       'The member can reopen their submitted proof before approval');
     const approvePay = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'approve' }, A);
     ok(approvePay.status === 200 && approvePay.data.receipt_no && approvePay.data.payment_decisions.length === 1, 'Payment approved with a receipt and a history entry');
+    const receiptPath = '/api/receipts/' + encodeURIComponent(approvePay.data.receipt_no) + '.pdf';
+    ok((await call('GET', receiptPath, undefined, payer.data.session.access_token)).status === 200, 'Member opens encoded PDF URL');
+    ok((await call('GET', '/api/membership-receipts?filing=1', undefined, payer.data.session.access_token)).status === 403, 'Members cannot export private details');
+    const filing = () => call('GET', '/api/membership-receipts?filing=1', undefined, A);
+    ok((await filing()).data.receipts.some(p => p.receipt_no === approvePay.data.receipt_no && p.pan_number === proof.pan_number), 'Verified membership is exportable');
+    const archive = await call('GET', '/api/membership-receipts', undefined, payer.data.session.access_token);
+    ok(archive.data.receipts.length === 1 && !archive.data.receipts[0].pan_number, 'Member archive stores no PAN in the list');
+    const mail = await call('GET', '/api/admin/mail/log?kind=payment', undefined, A);
+    ok(mail.data.entries.some(e => e.meta?.receipt_no === approvePay.data.receipt_no && e.attachments_meta?.[0]?.size > 1000), 'Membership email has receipt PDF');
     const noRemark = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'reject' }, A);
     ok(noRemark.status === 400 && noRemark.data.field === 'remark', 'Changing a decision needs a remark');
     const rejectPay = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'reject', remark: 'Credit was reversed by the bank' }, A);
     ok(rejectPay.status === 200 && rejectPay.data.status === 'rejected' && rejectPay.data.payment_decisions[0].edit === true, 'Approved payment changed to rejected with the remark');
+    ok(!(await filing()).data.receipts.some(p => p.receipt_no === approvePay.data.receipt_no), 'Void receipts are excluded');
     const rowRejected = (await queue()).find(r => r.id === payerId);
     ok(rowRejected.payment_status === 'rejected' && !rowRejected.membership_paid && rowRejected.payment_screenshot, 'Rejected payment keeps its screenshot so it can be looked at again');
     const reapprove = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'approve', remark: 'Bank confirmed the credit' }, A);
