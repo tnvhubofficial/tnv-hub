@@ -13,7 +13,7 @@
 const portal = require('../lib/portal');
 const crypto = require('crypto');
 const templates = require('../mail/templates');
-const { pickBirthdayCard, fillCard } = require('../mail/birthdayCards');
+const { pickBirthdayCard, fillCard, birthdayGreeting } = require('../mail/birthdayCards');
 
 const TEMPLATES_KEY = 'sync_email_templates';
 const HISTORY_KEY = 'sync_email_history';
@@ -191,6 +191,15 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
     const png=await require('../mail/postcard').renderPostcard({...member,photo_path},birthdayDate(member.dob,year))
     return {content:png.toString('base64'),size:png.length,contentType:'image/png',filename:'TNV-Birthday-Wish-'+String(member.full_name||'Volunteer').replace(/[^\p{L}\p{M}\d -]/gu,'')+'.png'}
   }
+  async function birthdayImage(member, year) {
+    try {
+      return await postcard(member, year);
+    } catch (error) {
+      console.error('Birthday image unavailable', error.message);
+      return null;
+    }
+  }
+
   async function dispatch(member,year,triggeredBy,resend=false,queueId=null){
     const claim=await wishes.claim(member.id,year,triggeredBy,resend,queueId)
     if(!claim)return null
@@ -198,10 +207,11 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
     try{
       const card=pickBirthdayCard(member.id,year)
       const key='birthday-'+member.id+'-'+year
+      const image = await birthdayImage(member, year)
       record=await mailer.send({
         to:member.email,toName:member.full_name,...templates.birthday({member}),
-        kind:'birthday',meta:{profile_id:member.id,card:card.id,year,triggeredBy:claim.triggeredBy},
-        attachments:[await postcard(member,year)],
+        kind:'birthday',meta:{profile_id:member.id,card:card.id,year,triggeredBy:claim.triggeredBy,imageAttached:Boolean(image)},
+        attachments:image ? [image] : [],
         idempotencyKey:claim.resend?key+'-'+claim.id:key
       },{queueOverLimit:false})
       // Re-render deferred cards instead of retaining photographs in mail logs.
@@ -214,12 +224,23 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
       record={status:'failed',error:'Birthday delivery failed.'}
       console.error('Birthday delivery failed',err.message)
     }
+    if (record.status === 'failed' && !resend && birthdayToday(member.dob) && year === Number(todayIST().slice(0,4))) {
+      const id = 'birthday-' + member.id + '-' + year
+      try {
+        const notifications = await loadSnapshotList('sync_notifications')
+        record.portalSent = notifications.some(n => n.id === id) || await portal.publish([portal.notification('TNV', {
+          id, targetUserIds: [member.id], type: 'email_mirror', actionUrl: '/dashboard',
+          title: fillCard(pickBirthdayCard(member.id,year),member).title, body: birthdayGreeting
+        })])
+      } catch (error) { console.error('Birthday notification failed', error.message) }
+    }
     await wishes.finish(claim.id,record)
     return record
   }
   async function runBirthdays(trigger='auto',members=null){
     const today=todayIST()
     const roster=(members||await listMembers()).filter(eligible)
+    if (!members && supabaseBridge.isConfigured() && !roster.length) throw new Error('Birthday roster unavailable')
     const records=[]
     if(trigger==='auto'){
       for(const item of (await wishes.read()).filter(r=>r.status==='queued').reverse()){
@@ -255,6 +276,17 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
     const fail = (status, error, extra = {}) => (sendJson(res, status, { ok: false, error, ...extra }), true);
 
     try {
+      // Supabase Cron supplies a short-lived, single-use job ID. Never flush unrelated mail here.
+      if (pathname === '/api/cron/birthdays' && method === 'POST') {
+        const token = req.headers.authorization?.match(/^Bearer ([a-f0-9-]{36})$/i)?.[1];
+        if (!token || !supabaseBridge.isConfigured()) return fail(401, 'Not allowed.');
+        const jobs = await supabaseBridge.adminRows('birthday_jobs',
+          '?id=eq.' + token + '&expires_at=gt.' + encodeURIComponent(new Date().toISOString()), 'DELETE');
+        if (!jobs.length) return fail(401, 'Expired job.');
+        const result = await runBirthdays();
+        return (sendJson(res, 200, result), true);
+      }
+
       // ---- Daily job (Vercel Cron calls this with Authorization: Bearer CRON_SECRET) ----
       if (pathname === '/api/cron/daily' && (method === 'GET' || method === 'POST')) {
         if (!cronAllowed(req)) return fail(401, 'Not allowed.');
@@ -275,7 +307,7 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
           is_birthday: true,
           year: b.year,
           turning: b.turning,
-          image: await postcard(member,b.year),
+          image: await birthdayImage(member,b.year),
           card: { id: card.id, emoji: card.emoji, title: card.title, subtitle: card.subtitle, message: card.message },
           district_name: member.district_name,
           emailed: Boolean(mailed && mailed.status === 'sent')

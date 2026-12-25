@@ -45,6 +45,10 @@ module.exports = function wishLog(bridge) {
     return update((rows) => {
       const row = rows.find((r) => r.id === id);
       row.status = record.status;
+      row.portalSent = Boolean(record.portalSent);
+      row.error = record.status === 'failed'
+        ? (/535|Sign-in/i.test(record.error) ? 'Email provider rejected the sender sign-in.' : 'Birthday email failed.')
+        : null;
       row.sentAt = record.status === 'sent' ? record.sent_at : null;
       return row;
     });

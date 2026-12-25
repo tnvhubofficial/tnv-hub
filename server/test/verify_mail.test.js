@@ -211,6 +211,8 @@ async function httpChecks() {
     const anon = await call('GET', '/api/my-birthday');
     ok(anon.status === 401, 'The birthday card needs sign-in');
 
+    const unauthorized = await call('POST', '/api/cron/birthdays');
+    ok(unauthorized.status === 401, 'Birthday job refuses a missing job token');
     const runs = await Promise.all([call('GET', '/api/cron/daily'),call('GET', '/api/cron/daily')]);
     const cron = runs.find(r=>r.data.birthdays?.sent===1);
     ok(runs.filter(r=>r.data.birthdays?.already_sent===1).length===1,'Concurrent cron runs claim only one send');

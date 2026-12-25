@@ -183,7 +183,8 @@ export default function BirthdayWishes({ members, openMember, initialRange = 'to
    const timer=setInterval(refresh,20000)
    return ()=>clearInterval(timer)
   },[])
-  const status=m=>logs.find(row=>row.userId===m.id&&row.year===m.date.getFullYear())?.status
+  const latest=m=>logs.find(row=>row.userId===m.id&&row.year===m.date.getFullYear())
+  const status=m=>latest(m)?.status
   const todaysCount = list.filter(isToday).length;
 
   const sendCard = async m => {
@@ -378,7 +379,8 @@ export default function BirthdayWishes({ members, openMember, initialRange = 'to
                       <p className="text-[0.6875rem] text-neutral-500 truncate">
                         <span className={isToday(m) ? 'font-bold text-amber-700' : ''}>{isToday(m) ? 'Today' : formatDay(m.date)}</span> · turns {m.turning}{m.district_name ? ` · ${m.district_name}` : ''}
                       </p>
-                      <span className="inline-block bg-emerald-50 text-brand-green-dark text-xs font-bold rounded-full px-2 py-1">{status(m)==='sent'?'Birthday Email Sent ✓':['sending','queued'].includes(status(m))||(!status(m)&&m.email&&m.date>today)?'Scheduled':'Pending'}</span>
+                      <span className="inline-block bg-emerald-50 text-brand-green-dark text-xs font-bold rounded-full px-2 py-1">{status(m)==='failed'?(latest(m).portalSent?'Portal sent · email failed':'Email failed'):status(m)==='sent'?'Birthday Email Sent ✓':['sending','queued'].includes(status(m))||(!status(m)&&m.email&&m.date>today)?'Scheduled':'Pending'}</span>
+                      {latest(m)?.error && <p className="text-xs text-amber-800">{latest(m).error}</p>}
                       {mailState[m.id] && !['sending', 'sent'].includes(mailState[m.id]) && (
                         <p role="status" className="text-[0.6875rem] font-bold text-amber-800">{mailState[m.id]}</p>
                       )}
