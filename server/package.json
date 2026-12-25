@@ -15,6 +15,9 @@
   "dependencies": {
     "@fontsource/libre-baskerville": "^5.3.1",
     "@fontsource/noto-sans-tamil": "^5.3.1",
-    "@napi-rs/canvas": "^1.2.1"
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-js": "^2.6.2",
+    "satori": "^0.67.1",
+    "sharp": "^0.35.6"
   }
 }

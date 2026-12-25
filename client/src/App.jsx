@@ -70,6 +70,7 @@ export default function App() {
         <Route path="/campaigns" element={<Campaigns />} />
         <Route path="/crowdfunding" element={<Campaigns />} />
         {!memberEvents && <Route path="/events" element={<Events />} />}
+        {!memberEvents && <Route path="/events/:eventId" element={<Events />} />}
         <Route path="/districts/:districtSlug" element={<District />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/volunteers" element={<Volunteers />} />

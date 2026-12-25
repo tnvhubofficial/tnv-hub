@@ -1052,19 +1052,23 @@ async function runTests() {
     throw new Error(`Expected valid PNG binary from /api/events/:id/banner, got status=${bannerRes.status}, ct=${bannerRes.headers['content-type']}`);
   }
 
-  // Dynamic OG share-page HTML metadata injection (both /api/events/share-page and /events?event= Vercel rewrite path)
+  // Dynamic OG share-page HTML metadata injection (/api/events/share-page, /events?event=, and /events/:id)
   for (const sharePath of [
     `/api/events/share-page?event=${encodeURIComponent(shareEvtId)}`,
-    `/events?event=${encodeURIComponent(shareEvtId)}`
+    `/events?event=${encodeURIComponent(shareEvtId)}`,
+    `/events/${encodeURIComponent(shareEvtId)}`
   ]) {
-    const ogRes = await mockRequest('GET', sharePath);
+    const ogRes = await mockRequest('GET', sharePath, null, { 'user-agent': 'WhatsApp/2.23.20.0' });
     const ogHtml = String(ogRes.data || '');
     if (ogRes.status !== 200 ||
         !ogHtml.includes('property="og:title"') ||
         !ogHtml.includes('Banner &amp; Category Verification Drive') ||
-        !ogHtml.includes(`/api/events/${encodeURIComponent(shareEvtId)}/banner`) ||
+        !ogHtml.includes(`/api/og/event/${encodeURIComponent(shareEvtId)}?v=`) ||
+        !ogHtml.includes('property="og:image:type" content="image/jpeg"') ||
+        !ogHtml.includes('property="og:image:width" content="1200"') ||
+        !ogHtml.includes('property="og:image:height" content="630"') ||
         !ogHtml.includes('name="twitter:card" content="summary_large_image"')) {
-      throw new Error(`Expected dynamic OG meta tags pointing to event banner on ${sharePath}, got: ${ogHtml.slice(0, 500)}`);
+      throw new Error(`Expected dynamic OG meta tags pointing to dynamic OG event card on ${sharePath}, got: ${ogHtml.slice(0, 700)}`);
     }
   }
   console.log('✓ Participant Category validation/persistence, mandatory checkout feedback + 1-star default, event banner endpoint, and OG share meta verified.');
@@ -1082,8 +1086,8 @@ async function runTests() {
   assert.equal(plainText('## **Drive** _today_ [join](https://example.org)'), 'Drive today join');
   const shareApi = '/api/events/' + shareEvtId;
   const og = (await mockRequest('GET', '/events?event=' + shareEvtId, null, { 'user-agent': 'WhatsApp/2.23.20.0' })).data;
-  for (const part of ['Drive | Tamil Nadu Volunteers', 'Salem Stadium Ground', 'Arun Kumar', '9840111222', '00:05', 'og:image:width', 'image/png']) assert.ok(og.includes(part), part);
-  assert.match((await mockRequest('GET', '/events')).data, /Upcoming Volunteer Drives &amp; Events/);
+  for (const part of ['Drive | Tamil Nadu Volunteers', 'Salem Stadium Ground', 'Arun Kumar', '9840111222', '12:05 AM', 'og:image:width', 'image/jpeg']) assert.ok(og.includes(part), part);
+  assert.match((await mockRequest('GET', '/events', null, { 'user-agent': 'WhatsApp/2.23.20.0' })).data, /Upcoming Volunteer Drives &amp; Events/);
   const visibility = (isPublished, headers) => mockRequest('PATCH', shareApi + '/visibility', { isPublished }, headers);
   assert.equal((await visibility(false, vol1Headers)).status, 403);
   assert.equal((await mockRequest('PUT', shareApi, { venue: 'Updated stadium' }, vol1Headers)).status, 403);

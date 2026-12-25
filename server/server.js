@@ -21,6 +21,15 @@ process.on('unhandledRejection', (reason) => {
 const supabaseBridge = require('./supabase_bridge');
 const { createPhase1 } = require('./routes/phase1');
 const { qrPdfCommands, qrPngBuffer } = require('./lib/qr');
+const {
+  isCrawlerUserAgent,
+  isEventPubliclyVisible,
+  buildEventOgMeta,
+  renderOgMetaTags,
+  buildMinimalCrawlerHtml,
+  renderEventCardJpeg,
+  renderOverviewCardJpeg
+} = require('./lib/eventOg');
 const { membershipPeriod, paymentYearLabel, dmy } = require('./lib/membership');
 const {
   normalizeIndianMobile,
@@ -1658,62 +1667,145 @@ async function routeRequest(req, res) {
     return;
   }
 
-  // --- GET /api/events/share-page?event=... or /events?event=... (Dynamic Open Graph meta for shared event links) ---
-  if (req.method === 'GET' && (pathname === '/api/events/share-page' || pathname === '/events' || pathname === '/events/')) {
-    await syncEventsFromStorage({ bypassCache: true });
-    const evtId = String(parsedUrl.query.event || '').trim();
-    const publicEvents = inMemoryEvents.filter(listed);
-    const evt = evtId ? publicEvents.find(e => e.id === evtId) : null;
-    const next = !evtId && publicEvents.filter(e => ['Published', 'Ongoing'].includes(resolveEventStatus(e)))
-      .sort((a, b) => (a.start_date + a.start_time).localeCompare(b.start_date + b.start_time))[0];
-    const featured = evt || next;
-    const baseUrl = emailPortalBaseUrl(req).replace(/^http:/i, 'https:');
-    const escAttr = s => String(s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
-    const titleText = evt ? evt.title + ' | Tamil Nadu Volunteers' : 'Upcoming Volunteer Drives & Events | Tamil Nadu Volunteers';
-    const descText = featured ? eventSummary(featured, !evt)
-      : 'Join Tamil Nadu Volunteers for local relief, community service and environmental drives across Tamil Nadu.';
-    const sharePageUrl = baseUrl + '/events' + (evt ? '?event=' + encodeURIComponent(evt.id) : '');
-    const raw = featured && (featured.image_url || featured.banner_url);
-    const imageUrl = raw ? baseUrl + '/api/events/' + encodeURIComponent(featured.id) + '/banner'
-      : baseUrl + '/events-cover.jpg';
-    const poster = raw ? posterInfo(raw) : { type: 'image/jpeg', width: 1200, height: 630 };
-
-    const ogBlock = [
-      `<title>${escAttr(titleText)}</title>`,
-      `<meta name="description" content="${escAttr(descText)}" />`,
-      `<meta property="og:type" content="website" />`,
-      `<meta property="og:site_name" content="Tamil Nadu Volunteers (TNV)" />`,
-      `<meta property="og:title" content="${escAttr(titleText)}" />`,
-      `<meta property="og:description" content="${escAttr(descText)}" />`,
-      `<meta property="og:url" content="${escAttr(sharePageUrl)}" />`,
-      `<meta property="og:image" content="${escAttr(imageUrl)}" />`,
-      ...(poster.type ? [`<meta property="og:image:type" content="${poster.type}" />`] : []),
-      ...(poster.width && poster.height ? [
-        `<meta property="og:image:width" content="${poster.width}" />`,
-        `<meta property="og:image:height" content="${poster.height}" />`
-      ] : []),
-      `<meta property="og:image:alt" content="${escAttr(evt ? evt.title : 'Tamil Nadu Volunteers')}" />`,
-      `<meta name="twitter:card" content="summary_large_image" />`,
-      `<meta name="twitter:title" content="${escAttr(titleText)}" />`,
-      `<meta name="twitter:description" content="${escAttr(descText)}" />`,
-      `<meta name="twitter:image" content="${escAttr(imageUrl)}" />`
-    ].join('\n    ');
-
-    // Vercel routes only social crawlers here. Browsers receive the Vite app.
-    const html = `<!doctype html><html lang="en"><head><meta charset="UTF-8" />${ogBlock}</head>
-      <body><a href="${escAttr(sharePageUrl)}">${escAttr(titleText)}</a></body></html>`;
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'private, no-store',
-      'Vary': 'User-Agent'
-    });
-    res.end(html);
+  // --- GET /api/og/events-overview (Dynamic 1200x630 JPEG banner for /events directory & fallback) ---
+  if (req.method === 'GET' && (pathname === '/api/og/events-overview' || pathname === '/api/og/events-overview/')) {
+    try {
+      await syncEventsFromStorage({ bypassCache: false });
+      const upcomingCount = inMemoryEvents.filter(e => {
+        if (!isEventPubliclyVisible(e, resolveEventStatus)) return false;
+        const st = resolveEventStatus(e);
+        return st === 'Ongoing' || st === 'Published' || st === 'Upcoming';
+      }).length;
+      const baseUrl = emailPortalBaseUrl(req);
+      const jpegBuf = await renderOverviewCardJpeg({ baseUrl, upcomingCount });
+      res.writeHead(200, {
+        'Content-Type': 'image/jpeg',
+        'Content-Length': jpegBuf.length,
+        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+      });
+      res.end(jpegBuf);
+    } catch (err) {
+      console.error('[OG OVERVIEW ERROR]', err);
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Unable to render OG overview image');
+    }
     return;
+  }
+
+  // --- GET /api/og/event/:id (Dynamic 1200x630 TNV Event Card JPEG for WhatsApp & social previews) ---
+  if (req.method === 'GET' && pathname.startsWith('/api/og/event/')) {
+    const rawId = pathname.slice('/api/og/event/'.length).replace(/\/+$/, '');
+    let evtId = '';
+    try { evtId = decodeURIComponent(rawId).trim(); } catch (_e) { evtId = rawId.trim(); }
+    try {
+      await syncEventsFromStorage({ bypassCache: false });
+      const evt = evtId ? inMemoryEvents.find(e => e.id === evtId) : null;
+      const baseUrl = emailPortalBaseUrl(req);
+      const isPublic = evt && isEventPubliclyVisible(evt, resolveEventStatus);
+      let jpegBuf;
+      if (isPublic) {
+        jpegBuf = await renderEventCardJpeg(evt, {
+          baseUrl,
+          resolveStatus: resolveEventStatus,
+          normalizeImageUrl: normalizeEventImageUrl
+        });
+      } else {
+        // Unpublished or missing event guard: never leak private event details
+        jpegBuf = await renderOverviewCardJpeg({ baseUrl, upcomingCount: 0 });
+      }
+      res.writeHead(200, {
+        'Content-Type': 'image/jpeg',
+        'Content-Length': jpegBuf.length,
+        'Cache-Control': isPublic
+          ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+          : 'public, max-age=60, s-maxage=300'
+      });
+      res.end(jpegBuf);
+    } catch (err) {
+      console.error('[OG EVENT ERROR]', evtId, err);
+      try {
+        const baseUrl = emailPortalBaseUrl(req);
+        const fallbackBuf = await renderOverviewCardJpeg({ baseUrl, upcomingCount: 0 });
+        res.writeHead(200, {
+          'Content-Type': 'image/jpeg',
+          'Content-Length': fallbackBuf.length,
+          'Cache-Control': 'public, max-age=60, s-maxage=300'
+        });
+        res.end(fallbackBuf);
+      } catch (_fallbackErr) {
+        res.writeHead(500, { 'Content-Type': 'text/plain' });
+        res.end('Unable to render OG event image');
+      }
+    }
+    return;
+  }
+
+  // --- Dynamic Open Graph HTML for /events/:id, /events?event=..., /events, and /api/events/share-page ---
+  const eventPathMatch = pathname.match(/^\/events\/([^/]+)\/?$/);
+  const isEventDetailOgPath = Boolean(eventPathMatch && eventPathMatch[1].toLowerCase() !== 'scan');
+  const isSharePageEndpoint = pathname === '/api/events/share-page';
+  const isEventsDirectoryPath = pathname === '/events' || pathname === '/events/';
+  if (req.method === 'GET' && (isSharePageEndpoint || isEventDetailOgPath || isEventsDirectoryPath)) {
+    const queryEventId = String((parsedUrl.query && parsedUrl.query.event) || '').trim();
+    let pathEventId = '';
+    if (isEventDetailOgPath) {
+      try { pathEventId = decodeURIComponent(eventPathMatch[1]).trim(); } catch (_e) { pathEventId = eventPathMatch[1].trim(); }
+    }
+    const targetEventId = pathEventId || queryEventId;
+    const ua = req.headers['user-agent'] || '';
+    const isCrawler = isCrawlerUserAgent(ua);
+    const shouldServeOgHtml = isSharePageEndpoint || isCrawler || Boolean(targetEventId);
+
+    if (shouldServeOgHtml) {
+      await syncEventsFromStorage({ bypassCache: true });
+      const baseUrl = emailPortalBaseUrl(req);
+      const evt = targetEventId ? inMemoryEvents.find(e => e.id === targetEventId) : null;
+      const meta = targetEventId
+        ? buildEventOgMeta(evt, {
+            baseUrl,
+            resolveStatus: resolveEventStatus,
+            preferQueryUrl: Boolean(!pathEventId && queryEventId)
+          })
+        : buildEventOgMeta(null, {
+            baseUrl,
+            resolveStatus: resolveEventStatus,
+            isDirectory: true,
+            allEvents: inMemoryEvents
+          });
+
+      let html = '';
+      if (isCrawler) {
+        // Crawlers (WhatsApp, Facebook, Telegram, X, LinkedIn) do not run JS; return minimal valid HTML fast
+        html = buildMinimalCrawlerHtml(meta);
+      } else {
+        const ogBlock = renderOgMetaTags(meta);
+        const distIndex = path.join(__dirname, '..', 'client', 'dist', 'index.html');
+        try {
+          try {
+            html = fs.readFileSync(distIndex, 'utf8');
+          } catch (readErr) {
+            if (!process.env.CLIENT_URL) throw readErr;
+            const pageRes = await fetch(new URL('index.html', process.env.CLIENT_URL));
+            if (!pageRes.ok) throw new Error(`client page ${pageRes.status}`);
+            html = await pageRes.text();
+          }
+          html = html.replace(/<title>[\s\S]*?<\/title>/i, ogBlock);
+        } catch (_e) {
+          const safeRedirect = isSharePageEndpoint
+            ? `<script>window.location.replace(${JSON.stringify(meta.url)});</script>`
+            : '';
+          html = buildMinimalCrawlerHtml(meta).replace('</body>', `${safeRedirect}</body>`);
+        }
+      }
+
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+        'Vary': 'User-Agent'
+      });
+      res.end(html);
+      return;
+    }
   }
 
   // --- GET /api/events/pass-qr.png?code=... (Public QR PNG endpoint for email clients) ---

@@ -183,7 +183,6 @@ export default function Events() {
   const [toastMapsUrl, setToastMapsUrl] = useState(null);
 
   const closeEventDetails = () => {
-
     if(eventId)return navigate('/events?public=1',{replace:true});
     if (searchParams.has('event')) {
       const next = new URLSearchParams(searchParams);
@@ -347,7 +346,6 @@ export default function Events() {
     setToastMapsUrl(event ? getEventMapsUrl(event) : null);
     setTimeout(() => setToast(''), 6000);
   };
-
 
   // Open "Register if already a member"
   const handleOpenMemberRegister = (evt, openQrTab = false) => {
