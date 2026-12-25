@@ -350,9 +350,10 @@ export default function Admin() {
   const navigate = useNavigate();
   const location = useLocation();
   const [adminUser, setAdminUser] = useState(() => getCurrentUser());
+  const routeNav = { '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
   const [activeNav, setActiveNav] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return params.get('nav') || params.get('tab') || location.state?.nav || 'dashboard';
+    return params.get('nav') || params.get('tab') || location.state?.nav || routeNav || 'dashboard';
   }); // see NAV_LABELS
 
   const [showAddMember, setShowAddMember] = useState(false);
@@ -365,7 +366,7 @@ export default function Admin() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    const targetNav = params.get('nav') || params.get('tab') || location.state?.nav || 'dashboard';
+    const targetNav = params.get('nav') || params.get('tab') || location.state?.nav || routeNav || 'dashboard';
     if (targetNav !== activeNav) {
       setActiveNav(targetNav);
       const menu = menuForNav(targetNav);
@@ -374,7 +375,7 @@ export default function Admin() {
       setFilterFee('');
       setPage(1);
     }
-  }, [location.search, location.state]);
+  }, [location.search, location.state, routeNav]);
 
   const activeNavRef = useRef(activeNav);
   useEffect(() => {
@@ -431,6 +432,22 @@ export default function Admin() {
   const [viewingProofApplicant, setViewingProofApplicant] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState('');
   const [verifyingPaymentId, setVerifyingPaymentId] = useState(null);
+  async function openProof(applicant) {
+    if (!applicant.has_payment_screenshot || applicant.payment_screenshot) {
+      setViewingProofApplicant(applicant);
+      return;
+    }
+    setPaymentNotice('Loading payment proof...');
+    try {
+      const response = await getQueue({ proof: applicant.id });
+      const image = response.data?.queue?.find(row => row.id === applicant.id)?.payment_screenshot;
+      if (!response.ok || !image) throw new Error();
+      setPaymentNotice('');
+      setViewingProofApplicant({ ...applicant, payment_screenshot: image });
+    } catch {
+      setPaymentNotice('Could not load payment proof. Please refresh and try again.');
+    }
+  }
 
   // Visitor donations awaiting verification (badge in the menu)
   const [pendingDonations, setPendingDonations] = useState(0);
@@ -456,7 +473,8 @@ export default function Admin() {
               payment_status: action === 'approve' ? 'paid' : 'unpaid',
               receipt_no: res.data.receipt_no || a.receipt_no,
               membership_paid_at: action === 'approve' ? new Date().toISOString() : null,
-              payment_screenshot: action === 'approve' ? a.payment_screenshot : null
+              payment_screenshot: action === 'approve' ? a.payment_screenshot : null,
+              has_payment_screenshot: action === 'approve' && a.has_payment_screenshot
             };
           }
           return a;
@@ -612,7 +630,7 @@ export default function Admin() {
     loadPendingDonations();
     try {
       const [qRes, questRes] = await Promise.all([
-        getQueue(),
+        getQueue({ compact: true }),
         getQuestions(false)
       ]);
 
@@ -629,10 +647,6 @@ export default function Admin() {
                 : [];
         setApplicants(rawApplicants.filter(isMemberRecord));
 
-        console.log(
-          'TNV applicant fields:',
-          rawApplicants[0] ? Object.keys(rawApplicants[0]) : []
-        );
 
         // Extract call logs if provided or synthesize recent call logs
         const aggregatedCalls = [];
@@ -1830,6 +1844,30 @@ export default function Admin() {
   const pageCount = Math.max(1, Math.ceil(filteredApplicants.length / pageSize));
   const safePage = Math.min(page, pageCount);
   const pagedApplicants = filteredApplicants.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const [photos, setPhotos] = useState({});
+  const listVisible = activeNav === 'calls' || (activeNav.startsWith('members-') && activeNav !== 'members-queues');
+  const photoIds = (selectedApplicant ? [selectedApplicant] : listVisible ? pagedApplicants : [])
+    .filter(row => row.id && !row.photo_path && !row.photo_url && !Object.hasOwn(photos, row.id))
+    .map(row => row.id).join(',');
+  useEffect(() => {
+    if (!photoIds) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const ids = photoIds.split(',');
+      const images = {};
+      while (ids.length && !cancelled) {
+        const batch = ids.splice(0, 20);
+        try {
+          const result = await getQueue({ photos: batch.join(',') });
+          if (!result.ok) return;
+          for (const id of batch) images[id] = null;
+          for (const row of result.data.queue) images[row.id] = row.photo_path;
+        } catch { return; }
+      }
+      if (!cancelled) setPhotos(prev => ({ ...prev, ...images }));
+    }, 150);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [photoIds]);
 
   // Organisations members are linked to, for the Organisation filter
   const ngoOptions = useMemo(() => {
@@ -3273,7 +3311,7 @@ export default function Admin() {
                           <div className="flex items-start gap-3 min-w-0">
                             <div className="w-12 h-12 shrink-0 rounded-xl border border-neutral-200 bg-white overflow-hidden grid place-items-center">
                               {app.logo
-                                ? <img src={app.logo} alt="" className="w-full h-full object-contain p-0.5" />
+                                ? <img loading="lazy" decoding="async" src={app.logo} alt="" className="w-full h-full object-contain p-0.5" />
                                 : <StatIcon name="briefcase" className="w-5 h-5 text-neutral-400" />}
                             </div>
                             <div className="min-w-0">
@@ -3444,10 +3482,10 @@ export default function Admin() {
                               )}
                             </td>
                             <td className="py-3 px-3">
-                              {a.payment_screenshot ? (
+                              {a.payment_screenshot || a.has_payment_screenshot ? (
                                 <button
                                   type="button"
-                                  onClick={() => setViewingProofApplicant(a)}
+                                  onClick={() => openProof(a)}
                                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[0.6875rem] border border-emerald-200 transition-colors"
                                 >
                                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -3468,7 +3506,7 @@ export default function Admin() {
                               {pState === 'pending' ? (
                                 <button
                                   type="button"
-                                  onClick={() => setViewingProofApplicant(a)}
+                                  onClick={() => openProof(a)}
                                   className="min-h-8 px-3 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white font-bold text-[0.6875rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-1"
                                 >
                                   Review
@@ -3476,7 +3514,7 @@ export default function Admin() {
                               ) : pState === 'paid' || pState === 'rejected' ? (
                                 <button
                                   type="button"
-                                  onClick={() => setViewingProofApplicant(a)}
+                                  onClick={() => openProof(a)}
                                   className="min-h-8 px-3 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-[0.6875rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
                                 >
                                   Edit decision
@@ -3841,8 +3879,8 @@ export default function Admin() {
                               {/* Member */}
                               <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-9 h-9 rounded-full bg-neutral-200 text-neutral-700 font-bold flex items-center justify-center text-xs shrink-0 ring-1 ring-neutral-300 overflow-hidden">
-                                  {app.photo_path || app.photo_url ? (
-                                    <img src={app.photo_path || app.photo_url} alt="" className="w-full h-full object-cover" />
+                                  {app.photo_path || app.photo_url || photos[app.id] ? (
+                                    <img loading="lazy" decoding="async" src={app.photo_path || app.photo_url || photos[app.id]} alt="" className="w-full h-full object-cover" />
                                   ) : (
                                     (app.full_name || 'V').charAt(0).toUpperCase()
                                   )}
@@ -4251,8 +4289,8 @@ export default function Admin() {
             <div className="px-4 sm:px-8 py-4 bg-brand-green-dark text-white flex items-center justify-between gap-3 border-b border-emerald-900/60 font-display">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-full bg-brand-yellow text-neutral-900 font-black font-display text-sm flex items-center justify-center overflow-hidden shadow-xs ring-2 ring-white/20">
-                  {selectedApplicant.photo_path || selectedApplicant.photo_url ? (
-                    <img src={selectedApplicant.photo_path || selectedApplicant.photo_url} alt="" className="w-full h-full object-cover" />
+                  {selectedApplicant.photo_path || selectedApplicant.photo_url || photos[selectedApplicant.id] ? (
+                    <img loading="lazy" decoding="async" src={selectedApplicant.photo_path || selectedApplicant.photo_url || photos[selectedApplicant.id]} alt="" className="w-full h-full object-cover" />
                   ) : (
                     selectedApplicant.full_name?.charAt(0) || 'V'
                   )}
@@ -4444,9 +4482,9 @@ export default function Admin() {
                   <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 p-4 rounded-2xl bg-gradient-to-r from-emerald-50/70 via-white to-neutral-50 border border-brand-green-tint/80 shadow-xs">
                     {/* Portrait Photo Container */}
                     <div className="relative shrink-0 w-28 h-36 rounded-2xl overflow-hidden border-2 border-emerald-400/80 bg-white shadow-sm flex items-center justify-center">
-                      {selectedApplicant.photo_path || selectedApplicant.photo_url ? (
-                        <img
-                          src={selectedApplicant.photo_path || selectedApplicant.photo_url}
+                      {selectedApplicant.photo_path || selectedApplicant.photo_url || photos[selectedApplicant.id] ? (
+                        <img loading="lazy" decoding="async"
+                          src={selectedApplicant.photo_path || selectedApplicant.photo_url || photos[selectedApplicant.id]}
                           alt={selectedApplicant.full_name}
                           className="w-full h-full object-cover"
                         />

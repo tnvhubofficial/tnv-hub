@@ -46,7 +46,7 @@ export function PendingRow({ profile, date, amount }) {
         <h3 className={title}>Payment proof</h3>
         <p>₹{amount} · Pending Verification {date && '· ' + date}</p>
         {(profile.gateway_ref || profile.utr) && <p className="my-3 break-all">Reference: {profile.gateway_ref || profile.utr}</p>}
-        {/^data:image\/(png|jpe?g|webp);base64,/i.test(image) && <img className="max-h-[60vh] object-contain" src={image} alt="Submitted payment screenshot"/>}
+        {/^data:image\/(png|jpe?g|webp);base64,/i.test(image) && <img loading="lazy" decoding="async" className="max-h-[60vh] object-contain" src={image} alt="Submitted payment screenshot"/>}
         <button type="button" className="btn-outline mt-4" onClick={() => dialog.current.close()}>Close</button>
       </dialog>
     </td>

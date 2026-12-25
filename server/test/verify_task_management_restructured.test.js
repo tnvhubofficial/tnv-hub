@@ -202,6 +202,10 @@ async function runTests() {
   // Vol 2 (Tech Dept & Direct Assignee) should see task
   const vol2Tasks = await mockRequest('GET', '/api/tasks', null, vol2.token);
   assert(vol2Tasks.status === 200 && vol2Tasks.data.tasks.some(t => t.id === createdTask.id), 'Vol 2 should see task');
+  const summary = await mockRequest('GET', '/api/tasks?summary=true', null, vol2.token);
+  const badge = summary.data.tasks.find(t => t.id === createdTask.id);
+  assert(badge && badge.assignedToMe && !badge.isSeen, 'Summary counts direct unseen assignments');
+  assert(!('description' in badge) && !('assignees' in badge), 'Summary excludes task details');
 
   // Vol 3 (Health & Wellness Dept, not in task) should NOT see task initially
   const vol3Tasks = await mockRequest('GET', '/api/tasks', null, vol3.token);

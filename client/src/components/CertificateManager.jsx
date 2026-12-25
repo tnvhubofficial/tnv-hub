@@ -852,7 +852,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                   className="relative bg-white shadow-xl border border-neutral-300 overflow-hidden select-none w-full max-w-[640px] aspect-[1200/850]"
                 >
                   {/* Background Template */}
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={templateImage}
                     alt="Certificate Template"
                     className="w-full h-full object-fill pointer-events-none"

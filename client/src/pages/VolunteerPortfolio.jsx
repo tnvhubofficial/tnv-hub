@@ -288,7 +288,7 @@ export default function VolunteerPortfolio() {
                 <li key={v.tnv_id} className="w-44 shrink-0">
                   <Link to={portfolioPath(v.full_name, v.tnv_id)} className="flex min-h-tap items-center gap-3 rounded-xl border border-neutral-200 p-3 hover:border-brand-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">
                     <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-green-tint text-xs font-bold text-brand-green-dark">
-                      {v.photo_path ? <img src={v.photo_path} alt="" className="h-full w-full object-cover" /> : (v.full_name || 'V').charAt(0)}
+                      {v.photo_path ? <img loading="lazy" decoding="async" src={v.photo_path} alt="" className="h-full w-full object-cover" /> : (v.full_name || 'V').charAt(0)}
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-bold text-neutral-ink">{v.full_name}</span>

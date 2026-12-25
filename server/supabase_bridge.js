@@ -517,7 +517,6 @@ async function getProfileById(idOrUsername) {
     const rows = await res.json();
     const profile = (rows && rows[0]) || null;
     if (profile) {
-      profile.blocked = await isProfileBlocked(profile.id);
       if (!profile.district_name && profile.district_id) {
         profile.district_name = require('./data/districts.json').find(d => d.id === Number(profile.district_id))?.name || 'Tamil Nadu';
       }
@@ -527,6 +526,14 @@ async function getProfileById(idOrUsername) {
     console.error('getProfileById error:', err.message);
     return null;
   }
+}
+
+// Bulk verification accepts at most 25 profile UUIDs. Keep photos and private fields out of the batch.
+async function getVerificationTargets(ids) {
+  if (!ids.every(id => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) return [];
+  const fields = 'id,username,full_name,email,role,appointment_title,tnv_id,district_id,assembly_constituency,status,verification_status,approved_at,version,wing_to_join';
+  const rows = await adminRows('profiles', '?select=' + fields + '&id=in.(' + ids.join(',') + ')');
+  return rows.map(row => ({ ...row, district_name: require('./data/districts.json').find(d => d.id === Number(row.district_id))?.name || 'Tamil Nadu' }));
 }
 
 async function listVerificationProfiles() {
@@ -815,12 +822,23 @@ async function searchMemberProfiles(searchQ = '', limit = 30) {
 /**
  * 11. Fetch Admin Queue with RLS and Augmented Payment Proofs
  */
-async function getAdminQueue(jwt) {
+const compactQueueFields = 'id,full_name,username,email,phone,district_id,district_name,aadhaar_last4,application_status,status,role,wing_id,wing_name,membership_paid,created_at,affiliation,category,assembly_constituency,panchayat,occupation,preferred_designation,wing_to_join,department,mode_of_work,company_area,call_status,latest_call_at,latest_call_note,latest_caller_id,total_call_attempts,latest_callback_at,blood_group,pincode,work_study_status,organization_name,employer_name,past_field_work,previous_experience,previous_works,dob,tnv_id,approved_at,membership_paid_at,blocked,blocked_at';
+
+async function getAdminQueue(jwt, { compact = false, directory = false, photos, proof } = {}) {
+  const media = photos || proof;
+  const fields = media ? 'id,district_name,assembly_constituency' + (photos ? ',photo_path' : '')
+    : compact ? compactQueueFields : '*';
+  const filter = media ? '&id=in.(' + media + ')' : '&order=created_at.desc';
+  const url = SUPABASE_URL + '/rest/v1/admin_queue?select=' + fields + filter;
   const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
   let queue = [];
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/admin_queue?select=*&order=created_at.desc`, { headers });
+  const [res, proofs, summaries] = await Promise.all([
+    fetch(url, { headers }),
+    photos || directory ? null : getSupabaseSnapshot('payment_proofs'),
+    media || directory ? [] : adminRows('interview_summary', '?select=*')
+  ]);
   if (!res.ok) {
-    const fallback = await fetch(`${SUPABASE_URL}/rest/v1/admin_queue?select=*&order=created_at.desc`, { headers: getServiceHeaders() });
+    const fallback = await fetch(url, { headers: getServiceHeaders() });
     if (fallback.ok) {
       queue = await fallback.json();
     }
@@ -830,11 +848,10 @@ async function getAdminQueue(jwt) {
 
   // Augment queue with payment proofs so Admin Payment Tracking displays proofs & pending status accurately
   try {
-    const proofs = await getSupabaseSnapshot('payment_proofs');
     if (Array.isArray(proofs) && Array.isArray(queue)) {
       const proofMap = new Map();
       proofs.forEach(p => {
-        if (p && p.profile_id) proofMap.set(p.profile_id, p);
+        if (p && p.profile_id && !proofMap.has(p.profile_id)) proofMap.set(p.profile_id, p);
       });
       queue = queue.map(applicant => {
         const proof = proofMap.get(applicant.id);
@@ -842,7 +859,8 @@ async function getAdminQueue(jwt) {
           return {
             ...applicant,
             payment_status: applicant.membership_paid ? 'paid' : (proof.status || 'pending_verification'),
-            payment_screenshot: proof.screenshot || applicant.payment_screenshot || null,
+            ...(compact ? { has_payment_screenshot: Boolean(proof.screenshot) }
+              : { payment_screenshot: proof.screenshot || applicant.payment_screenshot || null }),
             gateway_ref: proof.gateway_ref || applicant.gateway_ref || null
           };
         }
@@ -854,7 +872,7 @@ async function getAdminQueue(jwt) {
     }
   } catch (_e) {}
 
-  const summary = new Map((await adminRows("interview_summary", "?select=*")).map(row => [row.id, row]));
+  const summary = new Map(summaries.map(row => [row.id, row]));
   return queue.map(row => ({ ...row, ...summary.get(row.id) }));
 }
 
@@ -1347,6 +1365,7 @@ module.exports = {
   refreshSession,
   resolveUserForReset,
   updateUserPassword,
+  getVerificationTargets,
   getProfileFromToken,
   getProfileById,
   listVerificationProfiles,

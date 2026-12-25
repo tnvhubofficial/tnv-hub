@@ -286,7 +286,7 @@ export default function MissionPosters() {
 
             {/* Poster Image View */}
             <div className="relative flex-1 bg-black/90 flex items-center justify-center p-3 sm:p-5 overflow-auto max-h-[50vh] lg:max-h-[92vh]">
-              <img
+              <img loading="lazy" decoding="async"
                 src={activePoster.src}
                 alt={activePoster.title}
                 className="max-h-full max-w-full object-contain rounded-lg shadow-2xl"

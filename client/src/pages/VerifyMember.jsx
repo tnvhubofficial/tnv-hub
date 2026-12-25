@@ -177,7 +177,7 @@ export default function VerifyMember() {
               <div className="flex items-center gap-4">
                 <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-brand-green-tint ring-2 ring-brand-yellow">
                   {member.photo_path
-                    ? <img src={member.photo_path} alt={`Photo of ${member.full_name}`} className="h-full w-full object-cover" />
+                    ? <img loading="lazy" decoding="async" src={member.photo_path} alt={`Photo of ${member.full_name}`} className="h-full w-full object-cover" />
                     : <span className="flex h-full w-full items-center justify-center font-display text-3xl font-bold text-brand-green-dark">{(member.full_name || 'V').charAt(0)}</span>}
                 </div>
                 <div className="min-w-0">

@@ -127,7 +127,7 @@ function createMailRoutes({ mailer, supabaseBridge, getAuthUser, sendJson, inMem
   async function listMembers() {
     let rows = [];
     if (supabaseBridge.isConfigured()) {
-      try { rows = await supabaseBridge.getAdminQueue(null); } catch (_e) { rows = []; }
+      try { rows = await supabaseBridge.getAdminQueue(null, { directory: true, compact: true }); } catch (_e) { rows = []; }
     }
     if (!Array.isArray(rows) || !rows.length) rows = inMemoryProfiles;
     return rows

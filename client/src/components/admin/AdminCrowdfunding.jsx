@@ -262,7 +262,7 @@ function CampaignEditor({ campaign, onClose, onSaved }) {
         {form.cover_image.startsWith('https://') && (
           <div className="sm:col-span-2">
             {imgOk
-              ? <img src={form.cover_image} alt="Cover preview" onError={() => setImgOk(false)} className="h-36 w-full rounded-lg border border-neutral-200 object-cover" />
+              ? <img loading="lazy" decoding="async" src={form.cover_image} alt="Cover preview" onError={() => setImgOk(false)} className="h-36 w-full rounded-lg border border-neutral-200 object-cover" />
               : <p className="text-xs text-rose-700">This link did not load as an image.</p>}
           </div>
         )}

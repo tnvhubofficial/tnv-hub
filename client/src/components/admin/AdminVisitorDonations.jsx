@@ -370,7 +370,7 @@ function ReviewModal({ donation: d, onClose, onDone }) {
             <p className="mb-1.5 text-xs text-neutral-muted">Payment screenshot from the donor</p>
             <div className="flex min-h-40 items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-neutral-50">
               {proof.loading ? <Spinner className="h-5 w-5 text-neutral-400" /> : proof.src
-                ? <a href={proof.src} target="_blank" rel="noopener noreferrer" className="block"><img src={proof.src} alt={`Payment screenshot for ${inr(d.amount)}`} className="max-h-[420px] w-auto object-contain" /></a>
+                ? <a href={proof.src} target="_blank" rel="noopener noreferrer" className="block"><img loading="lazy" decoding="async" src={proof.src} alt={`Payment screenshot for ${inr(d.amount)}`} className="max-h-[420px] w-auto object-contain" /></a>
                 : <p className="p-4 text-sm text-neutral-muted">{proof.error || 'The screenshot could not be loaded.'}</p>}
             </div>
           </div>

@@ -3,7 +3,6 @@ import FeedbackForm from '../form/Feedback.jsx';
 import { useState, useEffect, useMemo } from 'react';
 import {
   getTasks,
-  getVolunteers,
   createTask,
   updateTask,
   updateTaskStatus,
@@ -44,7 +43,6 @@ export default function TaskManager() {
   const [tasks, setTasks] = useState([]);
   const pending = tasks.filter(t => t.approvalStatus === 'pending_approval');
   const queueLabel = 'Volunteer Requests (Pending Approval)';
-  const [volunteers, setVolunteers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -155,11 +153,7 @@ export default function TaskManager() {
 
   const loadData = async (showLoading = true) => {
     if (showLoading) setLoading(true);
-    const promises = [getTasks()];
-    if (showLoading || volunteers.length === 0) {
-      promises.push(getVolunteers());
-    }
-    const [tasksRes, volRes] = await Promise.all(promises);
+    const tasksRes = await getTasks();
     if (showLoading) setLoading(false);
 
     if (tasksRes.ok && Array.isArray(tasksRes.data?.tasks)) {
@@ -168,16 +162,12 @@ export default function TaskManager() {
     } else if (showLoading) {
       setError(tasksRes.data?.error || 'Unable to load tasks.');
     }
-
-    if (volRes && volRes.ok && Array.isArray(volRes.data?.volunteers)) {
-      setVolunteers(volRes.data.volunteers);
-    }
   };
 
   useEffect(() => {
     loadData(true);
   }, []);
-  usePolling(() => loadData(false), 30000, { enabled: !isModalOpen });
+  usePolling(() => loadData(false), 30000, { enabled: !isModalOpen && !updatingId });
 
   // Metrics
   const metrics = useMemo(() => {
@@ -402,13 +392,16 @@ export default function TaskManager() {
 
   // Quick Status Update
   const handleStatusChange = async (taskId, newStatus) => {
+    const previous = tasks.find(t => t.id === taskId)?.status;
+    const showStatus = status => setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status } : t));
+    showStatus(newStatus);
     setUpdatingId(taskId);
     const res = await updateTaskStatus(taskId, newStatus);
     setUpdatingId(null);
     if (res.ok) {
       showToast(`Task status updated to "${STATUS_CONFIG[newStatus]?.label || newStatus}".`);
-      setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: newStatus } : t)));
     } else {
+      showStatus(previous);
       setError(res.data?.error || 'Failed to update task status.');
     }
   };
@@ -761,7 +754,7 @@ export default function TaskManager() {
 
                       {/* Status Selector */}
                       <select
-                        disabled={updatingId === t.id}
+                        disabled={Boolean(updatingId)}
                         value={t.status}
                         onChange={e => handleStatusChange(t.id, e.target.value)}
                         className={`text-xs font-bold px-2.5 py-1 rounded-lg border cursor-pointer outline-none transition-all ${statusCfg.bg} ${statusCfg.text} ${statusCfg.border}`}

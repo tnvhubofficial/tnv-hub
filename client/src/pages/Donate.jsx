@@ -370,7 +370,7 @@ export default function Donate() {
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
                   <div className="flex items-center gap-3">
                     {linkedCampaign.cover_image && (
-                      <img src={linkedCampaign.cover_image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
+                      <img loading="lazy" decoding="async" src={linkedCampaign.cover_image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" />
                     )}
                     <div>
                       <span className="text-[0.625rem] font-black uppercase tracking-wider text-brand-green bg-white px-2 py-0.5 rounded-full border border-brand-green/20">
@@ -544,7 +544,7 @@ export default function Donate() {
 
                     {screenshotPreview ? (
                       <div className="relative rounded-2xl border-2 border-emerald-300 bg-emerald-50/50 p-4 text-center">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={screenshotPreview}
                           alt="Donation Proof Preview"
                           className="max-h-48 mx-auto rounded-xl object-contain shadow-xs border border-emerald-200"
@@ -685,7 +685,7 @@ export default function Donate() {
                 {/* Real Dynamic QR Code Display */}
                 <div className="relative p-3 bg-white border-2 border-dashed border-emerald-300 rounded-2xl inline-block shadow-inner mx-auto">
                   {qrDataUrl ? (
-                    <img
+                    <img loading="lazy" decoding="async"
                       src={qrDataUrl}
                       alt={`UPI QR for ₹${activeAmount}`}
                       className={`w-44 h-44 mx-auto object-contain rounded-lg transition-all ${

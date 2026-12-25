@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { getToken } from '../lib/session.js';
@@ -104,19 +104,32 @@ export function AnnouncementForm({ members }) {
 export function useInbox() {
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
+  const revision = useRef(0);
+  const pending = useRef(new Set());
   async function refresh() {
+    if (pending.current.size) return;
+    const current = revision.current;
     const res = await api('/api/notifications', { token: getToken() });
+    if (revision.current !== current) return;
     if (res.ok) setItems(res.data.items || []);
     setError(res.ok ? '' : 'Unable to load notifications.');
   }
   useEffect(() => { refresh(); }, []);
   usePolling(refresh, 30000);
   async function mark(ids) {
-    const res = await post('/api/notifications/read', { ids });
-    if (!res.ok) return setError('Could not mark as read. Try again.');
+    const selected = new Set(ids.filter(id => !pending.current.has(id)));
+    if (!selected.size) return;
+    revision.current++;
+    selected.forEach(id => pending.current.add(id));
+    const update = isRead => setItems(old => old.map(n => selected.has(n.id) ? { ...n, isRead } : n));
+    update(true);
     setError('');
-    const selected = new Set(ids);
-    setItems(old => old.map(n => selected.has(n.id) ? { ...n, isRead: true, readAt: res.data.readAt } : n));
+    const res = await post('/api/notifications/read', { ids: [...selected] });
+    selected.forEach(id => pending.current.delete(id));
+    if (!res.ok) {
+      update(false);
+      setError('Could not mark as read. Try again.');
+    }
   }
   return { items, mark, error };
 }

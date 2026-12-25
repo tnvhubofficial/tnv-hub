@@ -214,7 +214,7 @@ export default function NgoPortal() {
     <li key={m.id} className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3">
         <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-green-tint text-sm font-bold text-brand-green-dark">
-          {m.photo_path ? <img src={m.photo_path} alt="" className="h-full w-full object-cover" /> : (m.full_name || 'V').charAt(0).toUpperCase()}
+          {m.photo_path ? <img loading="lazy" decoding="async" src={m.photo_path} alt="" className="h-full w-full object-cover" /> : (m.full_name || 'V').charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
           {m.status === 'approved' && m.tnv_id ? (

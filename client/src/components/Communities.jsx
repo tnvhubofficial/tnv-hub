@@ -72,7 +72,7 @@ function Zone({ zone, query, district }) {
     </ul>
     <div className="flex flex-wrap items-center gap-4 border-t pt-4">
       <button type="button" onClick={() => dialog.current.showModal()} className="w-36 rounded-xl border border-emerald-200 bg-white p-1 text-xs font-semibold text-brand-green hover:border-brand-green">
-        <img src={zone.qr} alt={zone.name + ' WhatsApp QR code'} width="164" height="164"/>Click/Tap to Enlarge QR
+        <img loading="lazy" decoding="async" src={zone.qr} alt={zone.name + ' WhatsApp QR code'} width="164" height="164"/>Click/Tap to Enlarge QR
       </button>
       <a {...external} href={zone.url} className={secondary + ' flex-1 text-center'}>Join {zone.name} Community</a>
     </div>
@@ -81,7 +81,7 @@ function Zone({ zone, query, district }) {
         <strong>TN Volunteers {zone.name}</strong>
         <button type="button" className="p-2 font-bold text-brand-green" onClick={() => dialog.current.close()}>Close ×</button>
       </div>
-      <img src={zone.qr} alt={zone.name + ' community invite'} className="mx-auto max-h-[70vh] object-contain"/>
+      <img loading="lazy" decoding="async" src={zone.qr} alt={zone.name + ' community invite'} className="mx-auto max-h-[70vh] object-contain"/>
     </dialog>
   </article>;
 }

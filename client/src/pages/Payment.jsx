@@ -403,7 +403,7 @@ export default function Payment() {
                 <div className="flex flex-col items-center justify-center text-center">
                   <div className="relative bg-white p-2.5 rounded-xl border border-neutral-200 shadow-xs">
                     {qrDataUrl ? (
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={qrDataUrl}
                         alt="UPI Payment QR Code"
                         className={`w-40 h-40 object-contain mx-auto transition-all ${sessionExpired ? 'filter blur-[3px] opacity-25' : ''}`}
@@ -479,7 +479,7 @@ export default function Payment() {
                     {screenshotPreview ? (
                       <div className="space-y-3">
                         <div className="relative inline-block mx-auto rounded-lg overflow-hidden border border-neutral-200 shadow-sm max-h-56">
-                          <img src={screenshotPreview} alt="Uploaded Payment Proof" className="max-h-56 w-auto object-contain" />
+                          <img loading="lazy" decoding="async" src={screenshotPreview} alt="Uploaded Payment Proof" className="max-h-56 w-auto object-contain" />
                           <button
                             type="button"
                             onClick={handleRemoveScreenshot}

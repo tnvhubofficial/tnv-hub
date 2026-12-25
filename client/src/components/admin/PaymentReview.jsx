@@ -10,7 +10,7 @@ import Spinner from '../Spinner.jsx';
 export const paymentState = a => {
   if (a.membership_paid) return 'paid';
   if (a.payment_status === 'rejected') return 'rejected';
-  if (a.payment_status === 'pending_verification' || a.payment_screenshot) return 'pending';
+  if (a.payment_status === 'pending_verification' || a.payment_screenshot || a.has_payment_screenshot) return 'pending';
   return 'unpaid';
 };
 
@@ -81,7 +81,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
 
         {member.payment_screenshot ? (
           <a href={member.payment_screenshot} target="_blank" rel="noopener noreferrer" className="flex justify-center rounded-lg border border-neutral-200 bg-neutral-50">
-            <img src={member.payment_screenshot} alt="Payment screenshot" className="max-h-[360px] w-auto object-contain" />
+            <img loading="lazy" decoding="async" src={member.payment_screenshot} alt="Payment screenshot" className="max-h-[360px] w-auto object-contain" />
           </a>
         ) : <p className="rounded-lg bg-neutral-50 px-3 py-2.5 text-sm text-neutral-600">No screenshot was uploaded.</p>}
 

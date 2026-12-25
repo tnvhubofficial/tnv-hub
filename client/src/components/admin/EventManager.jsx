@@ -1344,7 +1344,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   </div>
                   {reportPhotos[idx] && (
                     <div className="relative h-32 w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={reportPhotos[idx]}
                         alt={`Photo ${idx + 1}`}
                         className="h-full w-full object-cover"
@@ -2077,7 +2077,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
               <div className="min-w-0 xl:col-span-4">
                 {previewUrl ? (
                   <div className="h-36 w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center">
-                    <img
+                    <img loading="lazy" decoding="async"
                       key={previewUrl}
                       src={previewUrl}
                       alt="Event Banner Preview"
@@ -2441,13 +2441,13 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                 <div className="bg-white rounded-2xl border border-brand-green-tint overflow-hidden shadow-xs">
                   {(detailEvent.image_url || detailEvent.banner_url) && (
                     <div className="relative w-full max-h-[540px] bg-neutral-900 border-b border-neutral-100 overflow-hidden flex items-center justify-center">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={normalizeEventImageUrl(detailEvent.image_url || detailEvent.banner_url)}
                         alt=""
                         aria-hidden="true"
                         className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45"
                       />
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={normalizeEventImageUrl(detailEvent.image_url || detailEvent.banner_url)}
                         alt={detailEvent.title}
                         className="relative z-10 w-full max-h-[540px] object-contain"
@@ -2765,7 +2765,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                     <div className="flex items-start gap-3">
                       {(evt.image_url || evt.banner_url) && (
                         <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-neutral-200 hidden sm:block">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={normalizeEventImageUrl(evt.image_url || evt.banner_url)}
                             alt={evt.title}
                             className="w-full h-full object-cover"

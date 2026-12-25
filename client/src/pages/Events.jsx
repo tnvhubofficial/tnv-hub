@@ -1009,13 +1009,13 @@ export default function Events() {
                   <div className="relative h-52 sm:h-56 w-full bg-neutral-900 overflow-hidden shrink-0">
                     {photo ? (
                       <>
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={photo}
                           alt=""
                           aria-hidden="true"
                           className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-45"
                         />
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={photo}
                           alt={evt.title}
                           className="relative z-10 w-full h-full object-contain transition-transform duration-500 hover:scale-[1.02]"
@@ -1312,7 +1312,7 @@ export default function Events() {
                           key={i}
                           className="flex flex-col items-center gap-2 p-3 rounded-xl bg-neutral-50 border border-neutral-200"
                         >
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={passImages[att.ticket_id]}
                             alt={`Event pass for ${att.name} (${att.ticket_id})`}
                             className="w-full max-w-xs rounded-lg border border-neutral-200 shadow-xs"
@@ -1357,7 +1357,7 @@ export default function Events() {
 
                           {successQrs[att.ticket_id] && (
                             <div className="shrink-0 flex flex-col items-center p-2 bg-white rounded-xl border border-neutral-200 shadow-xs">
-                              <img src={successQrs[att.ticket_id]} alt={att.ticket_id} className="w-24 h-24" />
+                              <img loading="lazy" decoding="async" src={successQrs[att.ticket_id]} alt={att.ticket_id} className="w-24 h-24" />
                               <span className="text-[0.5625rem] font-bold font-mono text-brand-green-dark mt-1">SCAN AT GATE</span>
                             </div>
                           )}
@@ -2017,7 +2017,7 @@ export default function Events() {
                     </div>
                   ) : certPreviewUrl ? (
                     <div className="border border-neutral-200 rounded-xl overflow-hidden shadow-sm bg-neutral-50">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={certPreviewUrl}
                         alt={`Certificate Preview for ${certResult.attendee?.name || 'Volunteer'}`}
                         className="w-full h-auto object-contain"
@@ -2029,7 +2029,7 @@ export default function Events() {
                     </div>
                   ) : (certResult.template?.image_url || certResult.template?.background_image_url) ? (
                     <div className="border border-neutral-200 rounded-xl overflow-hidden shadow-xs">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={normalizeEventImageUrl(certResult.template.image_url || certResult.template.background_image_url)}
                         alt="Certificate Template Preview"
                         className="w-full h-auto object-cover"
@@ -2203,13 +2203,13 @@ export default function Events() {
                   >
                     {selectedEvent.image_url || selectedEvent.banner_url ? (
                       <>
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={bannerSrc}
                           alt=""
                           aria-hidden="true"
                           className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45"
                         />
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={bannerSrc}
                           alt={selectedEvent.title}
                           onLoad={(e) => {

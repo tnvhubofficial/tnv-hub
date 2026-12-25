@@ -7,7 +7,7 @@ import { membershipState } from '../lib/dashboardHelpers';
 import ModeSwitch from '../components/ModeSwitch.jsx';
 import { Fragment, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { getMyProfile, getMyLinks, getMemberDocuments, recordPayment } from '../lib/volunteerService.js';
+import { getMyProfile, getMyLinks, recordPayment } from '../lib/volunteerService.js';
 import { logout } from '../lib/authService.js';
 import { getToken } from '../lib/session.js';
 import Spinner from '../components/Spinner.jsx';
@@ -856,7 +856,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       <div className="flex items-start gap-3">
                         {(evt.image_url || evt.banner_url) && (
                           <div className="w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-neutral-200">
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={normalizeEventImageUrl(evt.image_url || evt.banner_url)}
                               alt={evt.title}
                               className="w-full h-full object-cover"
@@ -1930,7 +1930,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   </div>
                   {proposalForm.image_url && (
                     <div className="mt-2 h-28 w-full rounded-xl overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center">
-                      <img
+                      <img loading="lazy" decoding="async"
                         src={normalizeEventImageUrl(proposalForm.image_url)}
                         alt="Preview"
                         className="w-full h-full object-cover"
@@ -2042,7 +2042,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       </div>
                       {reportPhotos[idx] && (
                         <div className="relative h-24 w-full rounded-lg overflow-hidden border border-neutral-200 bg-neutral-50 flex items-center justify-center">
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={reportPhotos[idx]}
                             alt={`Photo ${idx + 1}`}
                             className="h-full w-full object-cover"
@@ -2368,7 +2368,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
             <div className="mt-4 flex items-center justify-center rounded-xl bg-neutral-900 p-3 min-h-[320px]">
               {previewBlobUrl ? (
-                <img src={previewBlobUrl} alt="Certificate Preview" className="max-h-[60vh] max-w-full rounded shadow-lg object-contain" />
+                <img loading="lazy" decoding="async" src={previewBlobUrl} alt="Certificate Preview" className="max-h-[60vh] max-w-full rounded shadow-lg object-contain" />
               ) : (
                 <div className="py-12 text-center text-white text-xs">
                   <Spinner className="mx-auto h-6 w-6 text-brand-yellow mb-2" />
@@ -2449,14 +2449,17 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
   }
 
   const handleStatusChange = async (taskId, newStatus) => {
+    const previous = tasks.find(t => t.id === taskId)?.status;
+    const showStatus = status => setTasks(prev => prev.map(t => t.id === taskId ? { ...t, status } : t));
+    showStatus(newStatus);
     setUpdatingId(taskId);
     const res = await updateTaskStatus(taskId, newStatus);
     setUpdatingId(null);
     if (res.ok) {
       setSuccessMsg(`Task marked as ${TASK_STATUS_CONFIG[newStatus]?.label || newStatus}. Status updated.`);
-      setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, status: newStatus } : t)));
       setTimeout(() => setSuccessMsg(''), 4000);
     } else {
+      showStatus(previous);
       setError(res.data?.error || 'Failed to update task status.');
     }
   };
@@ -2839,7 +2842,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
                                   <div className="shrink-0 flex items-center gap-1">
                                     {myStatus !== 'COMPLETED' ? (
                                       <button
-                                        disabled={updatingId === s.id}
+                                        disabled={Boolean(updatingId)}
                                         onClick={() => handleMemberSubtaskStatus(t.id, s.id, myStatus === 'IN_PROGRESS' ? 'COMPLETED' : 'IN_PROGRESS')}
                                         className={`px-2 py-1 rounded text-[0.6875rem] font-bold transition-all ${
                                           myStatus === 'IN_PROGRESS'
@@ -2905,7 +2908,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
                 <div className="flex items-center gap-1.5">
                   {(t.status === 'TODO' || t.status === 'NOT_STARTED') && (
                     <button
-                      disabled={isUpdating}
+                      disabled={Boolean(updatingId)}
                       onClick={() => handleStatusChange(t.id, 'IN_PROGRESS')}
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition-all inline-flex items-center gap-1"
                     >
@@ -2916,7 +2919,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
 
                   {t.status === 'IN_PROGRESS' && (
                     <button
-                      disabled={isUpdating}
+                      disabled={Boolean(updatingId)}
                       onClick={() => handleStatusChange(t.id, 'COMPLETED')}
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all inline-flex items-center gap-1"
                     >
@@ -2933,7 +2936,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
 
                   {/* Manual Selector */}
                   <select
-                    disabled={isUpdating}
+                    disabled={Boolean(updatingId)}
                     value={t.status}
                     onChange={e => handleStatusChange(t.id, e.target.value)}
                     className="text-xs font-semibold px-2 py-1 rounded-lg border border-neutral-300 bg-white text-neutral-700 focus:outline-none cursor-pointer"
@@ -3072,7 +3075,6 @@ export default function Dashboard() {
   const [volunteerRegNotice, setVolunteerRegNotice] = useState(() => Boolean(location.state?.volunteerRegistered));
   const [profile, setProfile] = useState(null);
   const [links, setLinks] = useState(null);
-  const [documents, setDocuments] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -3136,18 +3138,25 @@ export default function Dashboard() {
 
   const inbox = useInbox();
   const [allTasks, setTasks] = useState([]);
+  const taskRequest = useRef(0);
+  const fullTasks = activeTab === 'tasks';
   const [requests, setRequests] = useState([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   async function fetchTasks() {
-    const res = await getTasks();
+    const request = ++taskRequest.current;
+    const res = await getTasks(fullTasks ? {} : { summary: true });
+    if (request !== taskRequest.current) return;
     setTasksLoading(false);
     if (!res.ok) return setLoadError(res.data?.error || 'Unable to load tasks.');
     setLoadError('');
     setTasks(res.data.tasks || []);
     setRequests(res.data.requests || []);
   }
-  useEffect(() => { fetchTasks(); }, []);
+  useEffect(() => {
+    setTasksLoading(true);
+    fetchTasks();
+  }, [fullTasks]);
   usePolling(fetchTasks, 20000);
   const unseen = allTasks.filter(t => t.assignedToMe && !t.isSeen).length;
   const activeTaskWarnings = allTasks.filter(t => t.visibility !== 'public' &&
@@ -3301,11 +3310,6 @@ export default function Dashboard() {
           : []
       );
 
-      if (p.status === 'approved') {
-        const [lRes, dRes] = await Promise.all([getMyLinks(), getMemberDocuments()]);
-        if (lRes.ok) setLinks(lRes.data);
-        if (dRes.ok) setDocuments(dRes.data);
-      }
     } else {
       setError('You are not logged in, or your session has expired.');
     }
@@ -3316,7 +3320,11 @@ export default function Dashboard() {
     loadData();
     fetchOverviewCertificates();
   }, []);
-  usePolling(fetchOverviewCertificates, 60000);
+  usePolling(fetchOverviewCertificates, 60000, { enabled: activeTab === 'overview' });
+  useEffect(() => {
+    if (activeTab !== 'about' || profile?.status !== 'approved' || links) return;
+    getMyLinks().then(res => { if (res.ok) setLinks(res.data); });
+  }, [activeTab, profile?.status, links]);
 
   useEffect(() => {
     if (profile?.status !== 'approved' || !profile?.tnv_id) return;
@@ -3691,6 +3699,44 @@ export default function Dashboard() {
                 {activeTab === 'overview' && <span className="h-2 w-2 rounded-full bg-brand-yellow" />}
               </button>
 
+              {/* Events & Drives Tab */}
+              <button
+                type="button"
+                onClick={() => switchTab('events')}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                  activeTab === 'events'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <span>Events</span>
+                </div>
+                <span className="text-xs text-emerald-300/60">&rarr;</span>
+              </button>
+
+              {/* My Tasks Tab */}
+              <button
+                type="button"
+                onClick={() => switchTab('tasks')}
+                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                  activeTab === 'tasks'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                  </svg>
+                  <span>Tasks</span>
+                </div>
+                <Count tasks count={unseen} />
+              </button>
+
               {/* Requirement 4: Dedicated Volunteer Profile Tab */}
               <button
                 type="button"
@@ -3903,43 +3949,6 @@ export default function Dashboard() {
                 </div>
                 <span className="text-xs text-emerald-300/60">&rarr;</span>
               </button>
-                  {/* Events & Drives Tab */}
-                  <button
-                    type="button"
-                    onClick={() => switchTab('events')}
-                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
-                      activeTab === 'events'
-                        ? 'bg-brand-green text-white shadow-sm font-bold'
-                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                      </svg>
-                      <span>Events</span>
-                    </div>
-                    <span className="text-xs text-emerald-300/60">&rarr;</span>
-                  </button>
-
-                  {/* My Tasks Tab */}
-                  <button
-                    type="button"
-                    onClick={() => switchTab('tasks')}
-                    className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
-                      activeTab === 'tasks'
-                        ? 'bg-brand-green text-white shadow-sm font-bold'
-                        : 'text-emerald-100/75 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-                      </svg>
-                      <span>Tasks</span>
-                    </div>
-                    <Count tasks count={unseen} />
-                  </button>
             </nav>
           </div>
         </div>
@@ -4738,7 +4747,7 @@ export default function Dashboard() {
                     {idCardSide === 'front' ? (
                       /* FRONT SIDE */
                       <div className="relative w-full h-full">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src="/id-card/front-template.png"
                           alt="ID Card Front Template"
                           className="absolute inset-0 w-full h-full object-cover"
@@ -4754,7 +4763,7 @@ export default function Dashboard() {
                         {/* 2. Volunteer Portrait Photo */}
                         <div className="absolute top-[32.2%] left-[16.25%] w-[33.0%] h-[22.9%] rounded-[14px] overflow-hidden flex items-center justify-center bg-sky-50 z-10 shadow-inner">
                           {profile.photo_path || profile.photo_url ? (
-                            <img
+                            <img loading="lazy" decoding="async"
                               src={profile.photo_path || profile.photo_url}
                               alt={profile.full_name}
                               className="w-full h-full object-cover"
@@ -4794,7 +4803,7 @@ export default function Dashboard() {
                     ) : (
                       /* BACK SIDE */
                       <div className="relative w-full h-full">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src="/id-card/back-template.png"
                           alt="ID Card Back Template"
                           className="absolute inset-0 w-full h-full object-cover"
@@ -5956,7 +5965,7 @@ export default function Dashboard() {
 
             <div className="mt-4 flex items-center justify-center rounded-xl bg-neutral-900 p-3 min-h-[320px]">
               {overviewPreviewBlobUrl ? (
-                <img src={overviewPreviewBlobUrl} alt="Certificate Preview" className="max-h-[60vh] max-w-full rounded shadow-lg object-contain" />
+                <img loading="lazy" decoding="async" src={overviewPreviewBlobUrl} alt="Certificate Preview" className="max-h-[60vh] max-w-full rounded shadow-lg object-contain" />
               ) : (
                 <div className="py-12 text-center text-white text-xs">
                   <Spinner className="mx-auto h-6 w-6 text-brand-yellow mb-2" />

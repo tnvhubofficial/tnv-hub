@@ -168,7 +168,7 @@ export default function FileUpload({
               <div className="flex min-w-0 items-center gap-3">
                 {/* Thumbnail Preview or Document Icon */}
                 {item.preview ? (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={item.preview}
                     alt=""
                     className="h-12 w-12 shrink-0 rounded-md object-cover border border-brand-green-tint bg-white"

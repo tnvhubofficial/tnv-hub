@@ -889,7 +889,7 @@ function InstitutionForm({ districts }) {
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl border border-brand-green-tint/80 bg-neutral-bg/60 p-4">
           <div className={`relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed bg-white ${errors.logo ? 'border-status-no-answer' : 'border-emerald-300'}`}>
             {logo ? (
-              <img src={logo} alt="Organisation logo preview" className="h-full w-full object-contain p-1" />
+              <img loading="lazy" decoding="async" src={logo} alt="Organisation logo preview" className="h-full w-full object-contain p-1" />
             ) : (
               <span className="px-2 text-center text-[0.6875rem] font-medium text-neutral-500">Logo</span>
             )}
@@ -2010,7 +2010,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               <div className="sm:col-span-2 flex flex-col sm:flex-row items-start sm:items-center gap-5 p-4 rounded-xl border border-brand-green-tint/80 bg-neutral-bg/60">
                 <div className="relative shrink-0 w-24 h-28 rounded-xl border-2 border-dashed border-emerald-300 bg-white flex items-center justify-center overflow-hidden shadow-sm">
                   {photoPreview ? (
-                    <img src={photoPreview} alt="Portrait Preview" className="w-full h-full object-cover" />
+                    <img loading="lazy" decoding="async" src={photoPreview} alt="Portrait Preview" className="w-full h-full object-cover" />
                   ) : (
                     <div className="text-center p-2 text-neutral-400">
                       <svg className="w-7 h-7 mx-auto mb-1 text-emerald-500/70" fill="none" viewBox="0 0 24 24" stroke="currentColor">

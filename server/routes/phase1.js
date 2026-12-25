@@ -392,7 +392,9 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     };
     try {
       const map = await loadMap(KEYS.extras);
-      map[profileId] = { ...(map[profileId] || {}), ...record, updated_at: record.approved_at };
+      for (const id of Array.isArray(profileId) ? profileId : [profileId]) {
+        map[id] = { ...(map[id] || {}), ...record, updated_at: record.approved_at };
+      }
       await saveMap(KEYS.extras, map);
     } catch (err) {
       console.error('Saving approval details failed:', err.message);
@@ -413,9 +415,9 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     }
     let list = queue.map(row => (row && extras[row.id] ? { ...row, ...extras[row.id], updated_at: row.updated_at } : row));
     if (includeActivity) try {
-      await Promise.all([events.sync(), tasks && tasks.sync ? tasks.sync() : Promise.resolve()]);
-      const attendance = await loadList(KEYS.attendance);
-      list = list.map(row => (row ? { ...row, ...activityStatus(row, attendance) } : row));
+      const [attendance] = await Promise.all([loadList(KEYS.attendance), events.sync(), tasks?.sync()]);
+      const byId = new Map(events.list().map(e => [e.id, e]));
+      list = list.map(row => row ? { ...row, ...activityStatus(row, attendance, byId) } : row);
     } catch (_e) {}
     const scope = user && user.role === 'dept_admin' ? access[user.id] : null;
     if (scope && Array.isArray(scope.districts) && scope.districts.length) {
@@ -513,13 +515,13 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     }
     return [];
   }
-  function activityStatus(p, attendance) {
+  function activityStatus(p, attendance, byId = new Map(events.list().map(e => [e.id, e]))) {
     const since = Date.now() - ACTIVE_WINDOW_DAYS * 86400000;
     const present = new Set(attendance.filter(a => a.user_id === p.id && a.status === 'present').map(a => a.event_id));
     let eventHoursTotal = 0;
     for (const r of events.registrations()) {
       if (!registrationMatches(p, r)) continue;
-      const e = events.list().find(x => x.id === r.event_id);
+      const e = byId.get(r.event_id);
       if (!e || !(Date.parse(e.start_date) >= since)) continue;
       const scans = [r, ...(Array.isArray(r.attendees) ? r.attendees : [])].filter(a => a && a.checked_in_at && a.checked_out_at);
       const scanned = scans.length ? Math.max(...scans.map(a => (Date.parse(a.checked_out_at) - Date.parse(a.checked_in_at)) / 3600000)) : 0;
@@ -588,13 +590,12 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     }
   }
 
-  async function memberActivity(p) {
-    if (!p || !p.id) return {};
+  async function prepareMemberActivity() {
     try {
-      await Promise.all([events.sync(), tasks && tasks.sync ? tasks.sync() : Promise.resolve()]);
-      return activityStatus(p, await loadList(KEYS.attendance));
+      const [attendance] = await Promise.all([loadList(KEYS.attendance), events.sync(), tasks?.sync()]);
+      return p => activityStatus(p, attendance);
     } catch (_e) {
-      return {};
+      return () => ({});
     }
   }
   function registrationMatches(user, reg) {
@@ -937,7 +938,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         if (memberIds.length) {
           if (supabaseBridge.isConfigured()) {
             try {
-              const queue = await supabaseBridge.getAdminQueue(null);
+              const queue = await supabaseBridge.getAdminQueue(null, { directory: true });
               profiles = (queue || []).filter(p => memberIds.includes(p.id));
             } catch (_e) {}
           }
@@ -1047,7 +1048,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
         if (memberIds.length) {
           if (supabaseBridge.isConfigured()) {
             try {
-              const queue = await supabaseBridge.getAdminQueue(null);
+              const queue = await supabaseBridge.getAdminQueue(null, { directory: true });
               profiles = (queue || []).filter(p => memberIds.includes(p.id));
             } catch (_e) {}
           }
@@ -1734,7 +1735,8 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     decorateQueue,
     memberExtras,
     deleteMemberExtras,
-    memberActivity,
+    prepareMemberActivity,
+    memberActivity: async p => p?.id ? (await prepareMemberActivity())(p) : {},
     ADMIN_MODULES
   };
 }

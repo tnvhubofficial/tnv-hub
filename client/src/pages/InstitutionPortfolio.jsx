@@ -249,7 +249,7 @@ export default function InstitutionPortfolio() {
                   className="flex min-h-tap items-center gap-3 rounded-xl border border-neutral-200 p-3 transition-colors hover:border-brand-green hover:bg-brand-green-tint/20"
                 >
                   <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-green-tint text-sm font-bold text-brand-green-dark">
-                    {v.photo_path ? <img src={v.photo_path} alt="" className="h-full w-full object-cover" /> : (v.full_name || 'V').charAt(0).toUpperCase()}
+                    {v.photo_path ? <img loading="lazy" decoding="async" src={v.photo_path} alt="" className="h-full w-full object-cover" /> : (v.full_name || 'V').charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-brand-green-dark">{v.full_name}</p>

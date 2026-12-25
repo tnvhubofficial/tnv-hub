@@ -279,7 +279,7 @@ export default function Campaigns() {
                     {/* Cover Photo */}
                     <div className="relative h-48 w-full bg-neutral-100 overflow-hidden">
                       {camp.cover_image ? (
-                        <img src={camp.cover_image} alt={camp.title} className="w-full h-full object-cover" />
+                        <img loading="lazy" decoding="async" src={camp.cover_image} alt={camp.title} className="w-full h-full object-cover" />
                       ) : <CoverFallback category={camp.category} />}
                       <div className="absolute top-3 left-3">
                         <span className="px-3 py-1 rounded-full text-[0.625rem] font-black uppercase tracking-wider bg-black/60 text-white backdrop-blur-xs">

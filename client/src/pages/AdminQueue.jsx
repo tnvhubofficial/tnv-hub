@@ -27,7 +27,7 @@ export default function AdminQueue() {
 
   const loadData = async () => {
     setLoading(true);
-    const [qRes, fRes] = await Promise.all([getQueue(), getFollowups()]);
+    const [qRes, fRes] = await Promise.all([getQueue({ compact: true }), getFollowups()]);
     if (qRes.ok && qRes.data) {
       const raw = Array.isArray(qRes.data.queue)
         ? qRes.data.queue

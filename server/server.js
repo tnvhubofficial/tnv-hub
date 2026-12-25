@@ -1301,6 +1301,7 @@ function displayRole(role) {
 }
 
 // Helper: extract authenticated user from request
+const pendingProfiles = new Map();
 async function getAuthUser(req) {
   const user = await readAuthUser(req);
   if (user && isMasterRole(user.role)) user.role = 'master_admin';
@@ -1328,7 +1329,11 @@ async function readAuthUser(req) {
   // A blocked member's existing sessions stop working too
   if (supabaseBridge.isConfigured()) {
     try {
-      const liveProfile = await supabaseBridge.getProfileFromToken(token);
+      // Dashboard requests arrive together on a cold session. Share only the in-flight lookup.
+      if (!pendingProfiles.has(token)) {
+        pendingProfiles.set(token, supabaseBridge.getProfileFromToken(token).finally(() => pendingProfiles.delete(token)));
+      }
+      const liveProfile = await pendingProfiles.get(token);
       if (liveProfile) {
         supabaseBridge.setCachedAuthProfile(token, liveProfile, 60000);
         return liveProfile.blocked ? null : liveProfile;
@@ -1383,7 +1388,8 @@ const mailer = createMailer({ supabaseBridge });
 // Sends a notification email without ever failing the request that triggered it
 async function notify(message) {
   try {
-    if (message && message.to) await mailer.send(message);
+    if (Array.isArray(message)) await mailer.sendMany(message.filter(m => m.to));
+    else if (message?.to) await mailer.send(message);
   } catch (err) {
     console.error('[mail] notification failed:', err.message);
   }
@@ -1490,8 +1496,12 @@ function markPaidConfirmedOnProfile(profile, paidAt, paymentRec) {
 
 // "You're approved" email with the TNV ID and the member's portfolio link
 function notifyApproved(p) {
+  return notify(Array.isArray(p) ? p.map(approvalMessage) : approvalMessage(p));
+}
+
+function approvalMessage(p) {
   const slug = String(p.full_name || 'volunteer').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'volunteer';
-  return notify({
+  return {
     to: p.email,
     toName: p.full_name,
     ...mailTemplates.approved({
@@ -1502,7 +1512,7 @@ function notifyApproved(p) {
     }),
     kind: 'approval',
     meta: { profile_id: p.id, tnv_id: p.tnv_id || null }
-  });
+  };
 }
 
 // Donations, 80G receipts, campaigns and the donation registers (routes/donations.js)
@@ -1611,8 +1621,7 @@ async function routeRequest(req, res) {
   let inMemoryLinkedCertificates = [];
 
   // Helper: compute attendee headcount and checked-in count for an event
-  function computeEventHeadcount(eventId) {
-    const regs = inMemoryEventRegistrations.filter(r => r.event_id === eventId);
+  function computeEventHeadcount(eventId, regs = inMemoryEventRegistrations.filter(r => r.event_id === eventId)) {
     let count = 0;
     let checkedInCount = 0;
     regs.forEach(r => {
@@ -2072,8 +2081,13 @@ async function routeRequest(req, res) {
     });
 
     // Enriched with dynamic registration state and participant count
+    const registrations = new Map();
+    for (const row of inMemoryEventRegistrations) {
+      if (!registrations.has(row.event_id)) registrations.set(row.event_id, []);
+      registrations.get(row.event_id).push(row);
+    }
     const enrichedEvents = results.map(evt => {
-      const { regs, count, checkedInCount } = computeEventHeadcount(evt.id);
+      const { regs, count, checkedInCount } = computeEventHeadcount(evt.id, registrations.get(evt.id) || []);
       const cap = parseEventCapacity(evt.capacity);
 
       const isRegistered = Boolean(authUser && regs.some(r =>
@@ -4000,6 +4014,17 @@ async function routeRequest(req, res) {
         results = results.filter(t => t.assignee_id === assigneeFilter || (Array.isArray(t.assignees) && t.assignees.some(a => a.id === assigneeFilter)));
       }
     }
+    // The sidebar needs deadlines and per-user counts, never attachments or other volunteers' details.
+    if (parsedUrl.query.summary === 'true') {
+      const tasks = results.filter(t => t.visibility !== 'public').map(t => ({
+        id: t.id, status: t.status, deadline: t.deadline, pre_deadline: t.pre_deadline,
+        assignedToMe: Boolean(portal.assigned(t, user) || t.assignee_id === user.id),
+        isSeen: portal.assigned(t, user)?.isSeen ?? t.seen_status === 'seen',
+        warning_level: computeTaskWarning(t)
+      }));
+      return sendJson(res, 200, { ok: true, tasks });
+    }
+
 
     // Status filter (TODO, IN_PROGRESS, COMPLETED)
     if (statusFilter && statusFilter !== 'ALL' && TASK_STATUSES.includes(statusFilter)) {
@@ -5518,6 +5543,7 @@ async function routeRequest(req, res) {
 
   // --- GET /api/districts ---
   if (req.method === 'GET' && pathname === '/api/districts') {
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=3600');
     if (supabaseBridge.isConfigured()) {
       try {
         const liveDistricts = await supabaseBridge.getDistricts();
@@ -5534,6 +5560,7 @@ async function routeRequest(req, res) {
 
   // --- GET /api/options ---
   if (req.method === 'GET' && pathname === '/api/options') {
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=60');
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({...OPTIONS, designations:(await phase1.designations()).map(r=>r.label)}));
     return;
@@ -5541,6 +5568,7 @@ async function routeRequest(req, res) {
 
   // --- GET /api/constituencies ---
   if (req.method === 'GET' && pathname === '/api/constituencies') {
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
     const districtId = parseInt(parsedUrl.query.district_id, 10);
     if (districtId && DISTRICT_CONSTITUENCIES[districtId]) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -6412,15 +6440,18 @@ async function routeRequest(req, res) {
       publicProfile.receipt_no = userPayment.receipt_no;
       publicProfile.membership_paid_at = userPayment.paid_at || null;
     }
-    const extraFields = await phase1.memberExtras(user.id);
+    const hosted = supabaseBridge.isConfigured();
+    const [extraFields, stored, payment, activity] = await Promise.all([
+      phase1.memberExtras(user.id),
+      hosted && supabaseBridge.getProfileById(user.id),
+      hosted && supabaseBridge.getLatestMembershipPayment(user.id),
+      phase1.prepareMemberActivity()
+    ]);
     if (extraFields && typeof extraFields === 'object') {
       const { status: _s, id: _id, updated_at: _u, ...safeExtras } = extraFields;
       Object.assign(publicProfile, safeExtras);
     }
-    if (supabaseBridge.isConfigured()) {
-      const [stored, payment] = await Promise.all([
-        supabaseBridge.getProfileById(user.id), supabaseBridge.getLatestMembershipPayment(user.id)
-      ]);
+    if (hosted) {
       if (stored) {
         for (const field of ['photo_path', 'tree_dedication', 'volunteering_district', 'native_same_as_volunteering',
           'native_state', 'native_district', 'skills', 'skill_levels', 'motivation', 'willing_to_lead',
@@ -6449,7 +6480,7 @@ async function routeRequest(req, res) {
       publicProfile.membership_paid_at = payment?.paid_at || null;
       publicProfile.receipt_no = payment?.receipt_no || null;
     }
-    Object.assign(publicProfile, await phase1.memberActivity(publicProfile));
+    Object.assign(publicProfile, activity(publicProfile));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ profile: attachVerificationFields(publicProfile) }));
@@ -6770,9 +6801,24 @@ async function routeRequest(req, res) {
 
     if (supabaseBridge.isConfigured()) {
       try {
-        const queue = await phase1.decorateQueue(await supabaseBridge.getAdminQueue(token), user);
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ queue }));
+        const { photos, proof } = parsedUrl.query;
+        const media = photos || proof;
+        if (media) {
+          const ids = String(media).split(',');
+          if ((photos && proof) || ids.length > (photos ? 20 : 1) ||
+              !ids.every(id => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+            return sendJson(res, 400, { error: 'Invalid member selection' });
+          }
+        }
+        const compact = !media && parsedUrl.query.compact === 'true';
+        const rows = await supabaseBridge.getAdminQueue(token, { compact, photos, proof });
+        const queue = await phase1.decorateQueue(rows, user, { includeActivity: !media });
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (media) {
+          const field = photos ? 'photo_path' : 'payment_screenshot';
+          return sendJson(res, 200, { queue: queue.map(row => ({ id: row.id, [field]: row[field] || null })) });
+        }
+        return sendJson(res, 200, { queue });
       } catch (err) {
         console.error('Supabase getAdminQueue error:', err.message);
         if (refuseHostedFallback(res, err, 'getAdminQueue')) return;
@@ -6909,8 +6955,11 @@ async function routeRequest(req, res) {
       let payments = inMemoryPayments;
       if (hosted) {
         try {
-          applicants = await supabaseBridge.listVerificationProfiles();
-          const proofs = await supabaseBridge.getSupabaseSnapshot('payment_proofs', { bypassCache: true, strict: true });
+          const [profiles, proofs] = await Promise.all([
+            supabaseBridge.listVerificationProfiles(),
+            supabaseBridge.getSupabaseSnapshot('payment_proofs', { bypassCache: true, strict: true })
+          ]);
+          applicants = profiles;
           payments = (proofs?.items || proofs || []).map(p => ({
             ...p,
             status: p.status === 'pending_verification' ? 'pending' : p.status,
@@ -7151,12 +7200,13 @@ async function routeRequest(req, res) {
           }
 
           // Pre-validate all items transactionally before mutating any state
+          const rows = hosted ? await supabaseBridge.getVerificationTargets(uniqueIds) : inMemoryProfiles;
+          const targets = new Map(rows.filter(p => uniqueIds.includes(p.id) && canReview(p)).map(p => [p.id, p]));
+          const allowed = new Set((await scopeQueue([...targets.values()])).map(p => p.id));
           const plans = [];
           for (const pid of uniqueIds) {
-            const target = supabaseBridge.isConfigured()
-              ? await supabaseBridge.getProfileById(pid)
-              : inMemoryProfiles.find(p => p.id === pid);
-            if (!canReview(target) || !(await scopeQueue([target])).length) {
+            const target = targets.get(pid);
+            if (!target || !allowed.has(pid)) {
               res.writeHead(404, { 'Content-Type': 'application/json' });
               return res.end(JSON.stringify({ error: `Member profile not found: ${pid}` }));
             }
@@ -7246,11 +7296,8 @@ async function routeRequest(req, res) {
           const savedAudits = persisted?.audit_entries || auditEntries;
           const memberIds = new Map(savedAudits.map(entry => [entry.target_user_id, entry.target_tnv_id]));
           if (nextStatus === 'verified') {
-            for (const { target } of plans) {
-              target.tnv_id = memberIds.get(target.id);
-              await notifyApproved(target);
-              await phase1.recordApproval(target.id, adminUser);
-            }
+            const approved = plans.map(({ target }) => ({ ...target, tnv_id: memberIds.get(target.id) }));
+            await Promise.all([notifyApproved(approved), phase1.recordApproval(updated, adminUser)]);
           }
 
           const payload = { ok: true, count: updated.length, updated_ids: updated, audit_entries: auditEntries };
