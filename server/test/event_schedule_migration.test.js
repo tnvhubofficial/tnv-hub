@@ -4,7 +4,7 @@ const { formatEventTimeRange } = require('../lib/publicDisplay.mjs');
 
 async function run() {
   const event = {
-    id: 'evt-1798262880981-615', updated_at: '2026-12-26T12:51:18.54Z',
+    id: 'evt-1798262880981-615', updated_at: '2026-12-26T12:51:18.540Z',
     start_date: '2026-12-31', end_date: '2026-12-31', start_time: '08:40', end_time: '13:20'
   };
   const other = { ...event, id: 'other' };

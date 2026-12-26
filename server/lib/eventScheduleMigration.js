@@ -3,7 +3,7 @@
 async function migrateEventSchedule(snapshot, versions, storage) {
   if (!Array.isArray(snapshot?.events) || !versions.get('sync_events')) return snapshot;
   const event = snapshot.events.find(item => item?.id === 'evt-1798262880981-615');
-  if (!event || event.updated_at !== '2026-12-26T12:51:18.54Z' ||
+  if (!event || event.updated_at !== '2026-12-26T12:51:18.540Z' ||
       event.start_date !== '2026-12-31' || event.end_date !== '2026-12-31' ||
       event.start_time !== '08:40' || event.end_time !== '13:20' ||
       snapshot.deletedEvents?.includes(event.id)) return snapshot;
