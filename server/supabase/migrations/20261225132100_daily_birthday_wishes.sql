@@ -17,7 +17,7 @@ begin
   delete from public.birthday_jobs where expires_at <= now();
   insert into public.birthday_jobs default values returning id into job_id;
   return net.http_post(
-    url := 'https://tamilnaduvolunteers.org/api/cron/birthdays',
+    url := 'https://tnv-hub-official.vercel.app/api/cron/birthdays',
     headers := jsonb_build_object('Authorization', 'Bearer ' || job_id::text, 'Content-Type', 'application/json'),
     body := '{}'::jsonb, timeout_milliseconds := 120000);
 end;

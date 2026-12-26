@@ -29,7 +29,7 @@ function unitChecks() {
   // The client's qrcode package is the reference when it is installed
   let ref = null;
   try { ref = require('../../client/node_modules/qrcode'); } catch (_e) {}
-  const samples = ['https://tamilnaduvolunteers.org/verify/member/TNV-CHE-0001-1A2B3C4D', 'x'.repeat(120), 'தமிழ் 2026'];
+  const samples = ['https://tnv-hub-official.vercel.app/verify/member/TNV-CHE-0001-1A2B3C4D', 'x'.repeat(120), 'தமிழ் 2026'];
   if (ref) {
     let same = true;
     for (const text of samples) {

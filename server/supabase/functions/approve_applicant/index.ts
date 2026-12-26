@@ -42,7 +42,7 @@ async function sendApprovalEmail(
   tnvId: string,
   role: string
 ): Promise<boolean> {
-  const portalUrl = 'https://tamilnaduvolunteers.org';
+  const portalUrl = 'https://tnv-hub-official.vercel.app';
   const loginUrl = `${portalUrl}/login`;
 
   const subject = `Congratulations ${fullName}! Your TNV Application is Verified & Approved`;

@@ -1,13 +1,13 @@
 # TNV Hub release notes
 
-Based on main at `2fc8093`. The changes and checks are local. Production services and data were untouched.
+The Hub temporarily uses [the Vercel production address](https://tnv-hub-official.vercel.app). The separate WordPress website and DNS are unchanged.
 
 ## Deployment
 
-- The public origin is fixed to `https://tamilnaduvolunteers.org`. Both event share actions use `https://tamilnaduvolunteers.org/events/<id>`. The separate Workshop navigation destination stays unchanged.
-- No new environment variables are required. Set any existing `PORTAL_URL` to `https://tamilnaduvolunteers.org`, including the Supabase payment function setting. Deploy the client and Node service from the same repository with the shared module available to both. Local verification used Node 24.
-- Apply [the birthday endpoint migration](server/supabase/migrations/20261226000100_birthday_domain.sql) to an existing installation with the birthday job. The original migration has also been corrected for fresh installs. Redeploy the Supabase `approve_applicant` function for its updated login link.
-- Polls use the existing Supabase snapshot store and [conditional write function](server/supabase/migrations/20261218000001_review_membership_payment.sql) under `sync_polls`. There are no new poll tables. Existing event times remain unchanged. The display for `20:40 - 01:20` is `8:40 PM - 1:20 AM`. Native time inputs remain locale-dependent.
+- The shared origin in `server/lib/publicDisplay.mjs` supplies the event buttons, email links, QR generators, browser metadata and server previews. Vite inserts the same value into the root HTML. Keep both services in the same repository.
+- No new environment variables or scheduler migration are needed. Keep `PORTAL_URL` pointed at the Hub. The original Supabase birthday scheduler already targets Vercel. Supabase Edge functions are deployed separately from Vercel.
+- Before switching to a custom domain, verify the Hub routes, APIs, static assets and crawler previews on that domain. Update the shared origin, Edge email templates, portal settings, scheduler and URL tests together.
+- Polls use the existing Supabase snapshot store and [conditional write function](server/supabase/migrations/20261218000001_review_membership_payment.sql) under `sync_polls`. There are no new poll tables. The formatter preserves stored times. The display for `20:40 - 01:20` is `8:40 PM - 1:20 AM`. Native time inputs remain locale-dependent.
 - The new public page is `/polls`. Master admins and legacy admins manage polls at `/admin/polls`. New polls default to registered volunteers only and stay closed unless opened. After the first vote, the options, feedback toggle and access mode are fixed to preserve results. The title, description and open state remain editable.
 - Registered voting uses the authenticated TNV profile. Open polls ask guests for their name and Indian mobile number. The server checks a per-poll mobile digest and guest browser identifier. Guests who change both can vote again. There is no SMS verification. Each write saves the complete poll snapshot, so monitor storage and contention for high-volume campaigns.
 - Duplicates start as editable drafts. The server assigns the ID on save. Registrations, attendance, scanner credentials and completion reports are excluded. Change past dates before saving a future drive.
@@ -15,16 +15,16 @@ Based on main at `2fc8093`. The changes and checks are local. Production service
 
 ## Local verification
 
-- All 57 offline suites passed with `npm test`. The production build passed with `npm run build:client`.
+- The original 57 offline suites passed with `npm test`. The production build passed with `npm run build:client`.
 - The repository has no TypeScript or lint script. Temporary TypeScript 5 checks covered all three client TypeScript files with JavaScript imports enabled. ESLint 9 checked 217 source and test files for JavaScript, JSX and hook errors. No errors were reported. Supabase Edge functions were not executed in Deno.
 - Headless Chrome checked matching QR copy and WhatsApp links, canonical and social metadata, an overnight range, copying and saving a completed event with an independent poster, a coordinator profile, and creating, voting, reviewing and closing an open poll at mobile width. No external messages were sent.
-- The retired Hub hostname was absent from the repository search. No hosted Vercel build, production Supabase migration or live-domain verification was performed.
+- The Chennai road safety campaign was scheduled for 31 December 2026 from 8:40 AM to 1:20 PM. The one-time correction preserved both registrations. The migration code was retired after the database update.
+- Polls support both the warm snapshot wrapper and the array returned by a fresh Supabase read.
 
 ## File changes
 
 | File | Change |
 | --- | --- |
-| `.env.example` | Use the production portal address in the configuration example. |
 | `client/index.html` | Add root canonical, Open Graph and Twitter tags with the production logo. |
 | `client/src/App.jsx` | Keep canonical and social URLs current on route changes. Route public and admin polling. |
 | `client/src/components/CertificateManager.jsx` | Use the production host for certificate QR codes. |
@@ -77,8 +77,7 @@ Based on main at `2fc8093`. The changes and checks are local. Production service
 | `client/src/pages/VerifyMember.jsx` | Use 12-hour verification timestamps. |
 | `client/src/pages/VolunteerPortfolio.jsx` | Share the production volunteer path without query parameters. |
 | `client/src/utils/eventQrGenerator.ts` | Use the same event URL and invitation as WhatsApp. Render clean venues and AM/PM ranges on cards. |
-| `client/vite.config.js` | Allow the shared display module during development and remove the unused site URL environment prefix. |
-| `server/.env.example` | Use the production portal address in the configuration example. |
+| `client/vite.config.js` | Inject the shared origin into the HTML metadata and allow the shared display module during development. |
 | `server/lib/eventOg.js` | Canonicalize crawler metadata and image URLs. Share time, venue and coordinator formatting. |
 | `server/lib/publicDisplay.mjs` | New. Pin the production origin. Format 12-hour times, word-boundary previews, venues and all coordinator contacts. |
 | `server/lib/publicEvents.js` | Use shared time, coordinator, venue and preview formatting for public summaries. |
@@ -87,9 +86,8 @@ Based on main at `2fc8093`. The changes and checks are local. Production service
 | `server/server.js` | Route poll requests, load scoped profiles, use canonical public links, replace root metadata for event pages, format ticket times and copy stored posters to new unique events. |
 | `server/supabase/functions/_shared/email.ts` | Use the production login address in registration mail. |
 | `server/supabase/functions/approve_applicant/index.ts` | Use the production login address in approval mail. |
-| `server/supabase/migrations/20261225132100_daily_birthday_wishes.sql` | Use the production endpoint on fresh installs. |
-| `server/supabase/migrations/20261226000100_birthday_domain.sql` | New. Update the existing scheduled birthday function without scheduling a second job. |
 | `server/supabase_bridge.js` | Support filtering the admin queue by one profile ID. |
+| `server/test/snapshot_concurrency.test.js` | Check saved votes and feedback privacy after a cold Supabase read. |
 | `server/test/pollChecks.js` | New. Exercise eligibility, simultaneous votes, duplicate phones and browsers, edits, feedback, privacy and closure. |
 | `server/test/public_display.test.js` | New. Test canonical metadata, coordinator text, venue cleanup, preview trimming, midnight, noon and overnight ranges. |
 | `server/test/verify_event_management.test.js` | Check canonical mail links, independent drafts, empty rosters, scoped profiles and poll behavior. |

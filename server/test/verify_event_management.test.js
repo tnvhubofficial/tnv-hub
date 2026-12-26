@@ -948,8 +948,8 @@ async function runTests() {
     attendees: validRegRes.data.attendees,
     is_temporary: true
   });
-  if (!tpl.html.includes('https://tamilnaduvolunteers.org/')) {
-    throw new Error('Expected tamilnaduvolunteers.org links in rendered email template');
+  if (!tpl.html.includes('https://tnv-hub-official.vercel.app/')) {
+    throw new Error('Expected tnv-hub-official.vercel.app links in rendered email template');
   }
   if (/https:\/\/tnv-hub(-client)?\.vercel\.app/i.test(tpl.html)) {
     throw new Error('Found a link to an old TNV site in rendered email template');

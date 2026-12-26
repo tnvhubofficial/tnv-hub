@@ -1,5 +1,5 @@
 // Public output must be stable across preview deployments and forwarded hosts.
-export const SITE_URL = 'https://tamilnaduvolunteers.org';
+export const SITE_URL = 'https://tnv-hub-official.vercel.app';
 export const siteUrl = (path = '') => SITE_URL + (path ? '/' + path.replace(/^\/+/, '') : '');
 export const eventUrl = id => siteUrl('/events/' + encodeURIComponent(id));
 
