@@ -1665,6 +1665,7 @@ export default function Admin() {
   }, [filterDistrict]);
 
   // Call logs belong to screening: shown on Pending Approval and Call Log Operations only
+  const inEventManagement = activeNav === 'events' || activeNav.startsWith('events-');
   const showCallColumns = activeNav === 'members-pending' || activeNav === 'calls';
 
   // Filtered Queue List (the member views narrow it first)
@@ -2083,7 +2084,7 @@ export default function Admin() {
 
   return (
     <MemberDirectory members={applicants}>
-    <div className="h-screen bg-neutral-bg text-neutral-ink flex flex-col md:flex-row antialiased font-sans overflow-hidden">
+    <div className="h-screen supports-[height:100dvh]:h-[100dvh] bg-neutral-bg text-neutral-ink flex flex-col md:flex-row antialiased font-sans overflow-hidden">
       {profileError && <div role="alert" className="fixed top-4 right-4 z-50 rounded-xl bg-white p-4 text-red-800 shadow-lg">
         {profileError} <button className="font-bold" onClick={() => setProfileError('')}>Dismiss</button>
       </div>}
@@ -2342,7 +2343,7 @@ export default function Admin() {
       {/* ==================================================== */}
       {/* 2. MAIN CONTENT AREA                                 */}
       {/* ==================================================== */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto overscroll-contain">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-y-auto overscroll-contain">
         {/* Top Bar Header */}
         <header className="sticky top-0 z-30 bg-white border-b border-brand-green-tint px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 shadow-xs">
           <div className="flex items-center gap-3">
@@ -2358,19 +2359,22 @@ export default function Admin() {
 
             <div>
               <div className="flex items-center gap-2 text-xs text-neutral-500 font-medium">
-                <span>Dashboard</span>
-                <span>/</span>
+                <span className="hidden sm:inline">Dashboard</span>
+                <span className="hidden sm:inline">/</span>
                 <span className="font-semibold text-brand-green capitalize">
                   {navLabel}
                 </span>
               </div>
-              <h1 className="text-lg font-extrabold text-brand-green-dark font-display tracking-tight">
+              <h1 className="text-sm sm:text-lg font-extrabold text-brand-green-dark font-display tracking-tight">
                 Admin Command Center
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
+            {inEventManagement && (
+              <SupportInquiryBox variant="header" idPrefix="admin-event-sup" user={getCurrentUser()?.profile || getCurrentUser()} title="Queries & Internal Escalations" />
+            )}
             {/* Quick Log Call: only where screening calls happen */}
             {(activeNav === 'dashboard' || showCallColumns) && (
               <button
@@ -3268,7 +3272,7 @@ export default function Admin() {
               </span>
               <p className="mt-4 text-sm text-neutral-muted max-w-md mx-auto">{SOON_FEATURES[soonKey].text}</p>
             </section>
-          ) : (activeNav === 'events' || activeNav.startsWith('events-')) ? (
+          ) : inEventManagement ? (
             <EventManager
               canManagePolls={isMasterAdmin || adminUser?.role === 'admin'}
               initialStatusFilter={
@@ -4949,7 +4953,7 @@ export default function Admin() {
         onCancel={() => setShowSignOutModal(false)}
       />
 
-      {activeNav !== 'support' && (
+      {activeNav !== 'support' && !inEventManagement && (
         <SupportInquiryBox
           variant="launcher"
           idPrefix="admin-launcher-sup"

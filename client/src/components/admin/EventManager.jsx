@@ -1029,7 +1029,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   )}
 
                   <div className="overflow-x-auto border border-neutral-200 rounded-xl max-h-72 overflow-y-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="w-full min-w-[48rem] text-left text-xs">
                       <thead className="bg-neutral-50 text-neutral-600 font-semibold border-b border-neutral-200 sticky top-0">
                         <tr>
                           <th className="py-2 px-3">Row</th>
@@ -1116,7 +1116,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                 </span>
               </div>
 
-              <div className="overflow-x-auto border border-neutral-200 rounded-xl">
+              <div className="event-roster border border-neutral-200 rounded-xl">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-neutral-50 text-neutral-600 font-semibold border-b border-neutral-200">
                     <tr>
@@ -1144,7 +1144,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       return (
                         <Fragment key={regKey}>
                           <tr className="hover:bg-neutral-50/60">
-                            <td className="py-3 px-4 font-semibold text-neutral-ink">
+                            <td data-label="Registrant" className="py-3 px-4 font-semibold text-neutral-ink">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span><MemberName person={p} lookup guest>{p.volunteer_name}</MemberName></span>
                                 {(p.participant_category || primaryAtt?.participant_category) && (
@@ -1168,14 +1168,14 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                 )}
                               </div>
                             </td>
-                            <td className="py-3 px-4 text-neutral-600">
+                            <td data-label="Contact & Emergency" className="py-3 px-4 text-neutral-600">
                               <div>{p.volunteer_phone || '—'}</div>
                               <div className="text-[0.6875rem] text-neutral-400">{p.volunteer_email || '—'}</div>
                               {p.emergency_phone && (
                                 <div className="text-[0.625rem] text-amber-800 font-medium">SOS: {p.emergency_phone}</div>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-neutral-600">
+                            <td data-label="District & Address" className="py-3 px-4 text-neutral-600">
                               <div>{p.district || '—'}</div>
                               {p.address && (
                                 <div className="text-[0.625rem] text-neutral-400 max-w-[220px]" title={p.address}>
@@ -1183,10 +1183,10 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                 </div>
                               )}
                             </td>
-                            <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
+                            <td data-label="Registered At" className="py-3 px-4 text-neutral-500">
                               {p.registered_at ? new Date(p.registered_at).toLocaleString('en-IN', { dateStyle: 'short', hour12: true, timeStyle: 'short' }) : '—'}
                             </td>
-                            <td className="py-3 px-4">
+                            <td data-label="Gate Check-In" className="py-3 px-4">
                               {anyCheckedIn ? (
                                 <div className="space-y-0.5">
                                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -1204,7 +1204,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-4">
+                            <td data-label="Self Attendance" className="py-3 px-4">
                               {rosterAttendance[p.user_id] ? (
                                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold ${rosterAttendance[p.user_id] === 'present' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
                                   {rosterAttendance[p.user_id] === 'present' ? 'Present' : 'Absent'}
@@ -2137,7 +2137,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
   }
 
   return (
-    <div className="event-workbench min-w-0 space-y-6">
+    <div className="event-workbench min-w-0 space-y-6 pb-[calc(2rem+env(safe-area-inset-bottom))]">
       {/* Toast Alert */}
       {successMsg && (
         <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900 shadow-sm flex items-center justify-between">
@@ -2564,9 +2564,8 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       {detailEvent.guests.filter(g => g.name).map((g, i) => (
                         <div key={i} className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs">
                           <div className="font-bold text-emerald-950">{g.name}</div>
-                          <div className="text-emerald-800 mt-0.5">
-                            {g.designation || 'Honored Guest'}{g.organization ? `, ${g.organization}` : ''}
-                          </div>
+                          {g.designation && <div className="text-emerald-800 mt-0.5">{g.designation}</div>}
+                          {g.organization && <div className="text-emerald-800 mt-0.5">{g.organization}</div>}
                         </div>
                       ))}
                     </div>
@@ -2753,10 +2752,10 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       setDetailEventId(evt.id);
                     }
                   }}
-                  className="bg-white rounded-2xl border border-brand-green-tint p-5 shadow-xs hover:shadow-md hover:border-brand-green/50 transition-all cursor-pointer flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between group"
+                  className="bg-white rounded-2xl border border-brand-green-tint p-5 shadow-xs hover:shadow-md hover:border-brand-green/50 transition-all cursor-pointer flex flex-wrap gap-4 items-center justify-between group"
                 >
                   {/* Clean Event Card Summary */}
-                  <div className="space-y-2 flex-1 min-w-0">
+                  <div className="space-y-2 flex-[1_1_26rem] min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${badge.bg} ${badge.text} ${badge.border}`}>
                         <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
@@ -2848,7 +2847,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                     </div>
                   </div>
 
-                  <div className="space-y-2 sm:w-36">
+                  <div className="space-y-2 w-36">
                     <p className="text-xs font-semibold text-neutral-600">Visibility / Publish Status</p>
                     <span className={'inline-block rounded-full px-3 py-1 text-xs font-bold ' + (evt.isPublished === false ? 'bg-slate-100 text-slate-800' : 'bg-emerald-50 text-emerald-900')}>
                       {evt.isPublished === false ? 'Unpublished' : 'Published'}

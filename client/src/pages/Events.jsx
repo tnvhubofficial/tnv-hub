@@ -1145,12 +1145,14 @@ export default function Events() {
                       </div>
 
                       {/* Guest Highlights */}
-                      {Array.isArray(evt.guests) && evt.guests.length > 0 && (
+                      {Array.isArray(evt.guests) && evt.guests.some(g => g?.name) && (
                         <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-2.5 text-xs">
                           <span className="font-bold text-amber-900 block mb-0.5">Special Guest(s):</span>
-                          {evt.guests.slice(0, 2).map((g, gi) => (
-                            <span key={gi} className="text-amber-800 font-medium mr-2">
-                              ⭐ <strong>{g.name}</strong> ({g.designation})
+                          {evt.guests.filter(g => g?.name).map((g, gi) => (
+                            <span key={gi} className="block text-amber-800 font-medium [overflow-wrap:anywhere] mt-1.5">
+                              ⭐ <strong>{g.name}</strong>
+                              {g.designation && <span className="block">{g.designation}</span>}
+                              {g.organization && <span className="block">{g.organization}</span>}
                             </span>
                           ))}
                         </div>
@@ -2282,16 +2284,17 @@ export default function Events() {
                     </div>
 
                     {/* Distinguished Guests Section */}
-                    {Array.isArray(selectedEvent.guests) && selectedEvent.guests.length > 0 && (
+                    {Array.isArray(selectedEvent.guests) && selectedEvent.guests.some(g => g?.name) && (
                       <div className="space-y-2.5">
                         <h4 className="font-bold text-xs uppercase tracking-wider text-amber-900">
                           Distinguished Guests
                         </h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          {selectedEvent.guests.map((g, i) => (
-                            <div key={i} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 text-xs">
+                          {selectedEvent.guests.filter(g => g?.name).map((g, i) => (
+                            <div key={i} className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/70 text-xs [overflow-wrap:anywhere]">
                               <p className="font-bold text-amber-950 text-sm">⭐ {g.name}</p>
-                              <p className="text-amber-800 font-medium mt-0.5">{g.designation}</p>
+                              {g.designation && <p className="text-amber-800 font-medium mt-0.5 break-words">{g.designation}</p>}
+                              {g.organization && <p className="text-amber-800 mt-0.5 break-words">{g.organization}</p>}
                             </div>
                           ))}
                         </div>

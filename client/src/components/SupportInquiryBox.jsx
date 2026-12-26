@@ -475,18 +475,19 @@ export default function SupportInquiryBox({
         />
       )}
 
-      {(variant === 'launcher' || variant === 'both') && (
+      {(variant === 'launcher' || variant === 'header' || variant === 'both') && (
         <>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="fixed bottom-5 right-5 z-40 inline-flex min-h-tap items-center gap-2 rounded-full bg-brand-green-dark px-4 py-2.5 text-xs font-bold text-white shadow-lg ring-2 ring-white/80 hover:bg-brand-green transition-colors"
+            title="Queries &amp; Support"
+            className={variant === 'header' ? "inline-flex h-10 w-10 items-center justify-center rounded-full bg-brand-green-tint text-brand-green-dark" : "fixed bottom-5 right-5 z-40 inline-flex min-h-tap items-center gap-2 rounded-full bg-brand-green-dark px-4 py-2.5 text-xs font-bold text-white shadow-lg ring-2 ring-white/80 hover:bg-brand-green transition-colors"}
             aria-label="Open Queries and Support"
           >
             <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
             </svg>
-            <span>Queries &amp; Support</span>
+            {variant !== 'header' && <span>Queries &amp; Support</span>}
           </button>
 
           {drawerOpen && (

@@ -216,3 +216,31 @@ form[aria-busy="true"] button[type="submit"]:not(:has(.animate-spin))::before {
 body:has([data-event-form]) button[aria-label="Open Queries and Support"] {
   display: none;
 }
+
+/* The admin sidebar can leave a tablet with less room than a phone. */
+.event-roster { container-type: inline-size; }
+@container (width < 62rem) {
+  .event-roster table, .event-roster tbody, .event-roster tr { display: block; }
+  .event-roster thead { @apply sr-only; }
+  .event-roster tr { padding: .75rem 1rem; }
+  .event-roster td {
+    display: block;
+    padding: .35rem 0;
+    font-size: .875rem;
+    line-height: 1.4;
+  }
+  .event-roster td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: .75rem;
+    font-weight: 600;
+    color: #52645b;
+    margin-bottom: .125rem;
+  }
+  .event-roster td[data-label] > div { max-width: 100%; }
+  .event-roster td[data-label] > div.text-neutral-400 { color: #52645b; font-size: .8125rem; }
+}
+@container (30rem <= width < 62rem) {
+  .event-roster tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
+  .event-roster td[colspan] { grid-column: 1 / -1; }
+}
