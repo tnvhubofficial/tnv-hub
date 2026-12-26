@@ -18,26 +18,27 @@ function pollFields(input) {
   return { title, description, options, feedback, access: input.access === 'open' ? 'open' : 'registered' };
 }
 
-function handle(polls, { admin, method, id, action, body, user, secret }) {
+function handle(polls, { eventId, admin, method, id, action, body, user, secret }) {
   const registered = Boolean(user?.id && !user.blocked && !['ngo', 'master_admin', 'admin'].includes(user.role) && (user.tnv_id || user.status === 'approved'));
   const profile = registered ? user.id : null;
   if (method === 'GET' && !id) {
-    if (!admin) return success({ registered, polls: polls.map(({ votes, ...poll }) => ({
+    const eventPolls = polls.filter(p => p.event_id === eventId);
+    if (!admin) return success({ registered, polls: eventPolls.map(({ votes, ...poll }) => ({
       ...poll, voted: !!profile && votes.some(v => v.user_id === profile),
       commented: !!profile && votes.some(v => v.user_id === profile && v.comment)
     })) });
-    return success({ polls: polls.map(({ votes, ...poll }) => ({
+    return success({ polls: eventPolls.map(({ votes, ...poll }) => ({
       ...poll, responses: votes.map(({ name, user_id, option, comment, at }) => ({ name, user_id, option, comment, at }))
     })) });
   }
   if (admin && method === 'POST' && !id) {
     const fields = pollFields(body);
     if (!fields) return fail(400, 'Enter a title and 2–20 distinct options. Reserve “Others” for custom feedback.');
-    const poll = { ...fields, id: crypto.randomUUID(), open: body.open === true, votes: [], revision: 1 };
+    const poll = { ...fields, event_id: eventId, id: crypto.randomUUID(), open: body.open === true, votes: [], revision: 1 };
     polls.unshift(poll);
     return success({ id: poll.id }, 201);
   }
-  const poll = polls.find(p => p.id === id);
+  const poll = polls.find(p => p.event_id === eventId && p.id === id);
   if (!poll) return fail(404, 'Poll not found.');
   if (admin && method === 'PATCH' && !action) {
     if (poll.revision !== body.revision) return fail(409, 'Poll changed. Refresh and try again.');
@@ -83,10 +84,10 @@ function handle(polls, { admin, method, id, action, body, user, secret }) {
   return success({ receipt }, 201);
 }
 
-module.exports = async function pollsRoute({ req, res, pathname, getAuthUser, sendJson, readBody, storage, secret }) {
-  const match = /^\/api\/(admin\/)?polls(?:\/([\w-]+)(?:\/(vote|feedback))?)?$/.exec(pathname);
+module.exports = async function pollsRoute({ req, res, pathname, getEvent, getAuthUser, sendJson, readBody, storage, secret }) {
+  const match = /^\/api\/(admin\/)?events\/([\w-]+)\/polls(?:\/([\w-]+)(?:\/(vote|feedback))?)?$/.exec(pathname);
   if (!match) return sendJson(res, 404, { error: 'Poll not found.' });
-  const [, admin, id, action] = match;
+  const [, admin, eventId, id, action] = match;
   const method = req.method;
   const raw = method === 'GET' ? '' : await readBody(req);
   if (raw.length > 16000) return sendJson(res, 413, { error: 'Poll submission too large.' });
@@ -98,6 +99,8 @@ module.exports = async function pollsRoute({ req, res, pathname, getAuthUser, se
   const user = await getAuthUser(req);
   if (admin && !['master_admin', 'admin'].includes(user?.role)) return sendJson(res, 403, { error: 'Admin access required.' });
   if (!admin && method !== 'GET' && req.headers.authorization && !user) return sendJson(res, 401, { error: 'Session expired.' });
+  const event = await getEvent(eventId);
+  if (!event || (!admin && !event.visible)) return sendJson(res, 404, { error: 'Event not found.' });
   // Compare-and-swap serializes votes with each other and with closing/editing.
   // Recheck duplicates and the latest poll state on every write conflict.
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -107,7 +110,7 @@ module.exports = async function pollsRoute({ req, res, pathname, getAuthUser, se
     // still return the wrapper. Never replace an unexpected snapshot with [].
     const polls = snapshot == null ? [] : Array.isArray(snapshot) ? snapshot : snapshot.items;
     if (!Array.isArray(polls)) return sendJson(res, 503, { error: 'Poll data unavailable.' });
-    const result = handle(polls, { admin, method, id, action, body, user, secret });
+    const result = handle(polls, { eventId, admin, method, id, action, body, user, secret });
     if (method === 'GET' || !result.data.ok || await storage.saveSupabaseSnapshot(KEY, { items: polls }, versions)) {
       return sendJson(res, result.status, result.data);
     }

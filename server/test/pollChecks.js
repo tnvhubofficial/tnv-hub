@@ -1,25 +1,43 @@
 const assert = require('node:assert/strict');
 
-module.exports = async function pollChecks(request, admin, volunteer, id) {
-  const path = '/api/admin/polls';
+module.exports = async function pollChecks(request, admin, volunteer, id, eventId, otherId, draftId) {
+  const path = '/api/admin/events/' + eventId + '/polls';
+  const ballot = '/api/events/' + eventId + '/polls';
+  const otherPath = '/api/admin/events/' + otherId + '/polls';
+  const otherBallot = '/api/events/' + otherId + '/polls';
   const fields = { title: 'Coming?', feedback: true, options: ['Yes', 'No'], open: true };
   const create = data => request('POST', path, data, admin);
   assert.equal((await request('GET', path, null, volunteer)).status, 403);
   assert.equal((await request('POST', path, fields)).status, 403);
   assert.equal((await create({ ...fields, options: ['Yes', ' yes '] })).status, 400);
-  const poll = (await create(fields)).data.id;
-  const url = '/api/polls/' + poll;
+  assert.equal((await request('POST', '/api/admin/events/missing/polls', fields, admin)).status, 404);
+  const created = await create({ ...fields, event_id: otherId });
+  assert.equal(created.status, 201);
+  const poll = created.data.id;
+  const url = ballot + '/' + poll;
   const vote = { option: 'Yes', revision: 1, user_id: 'fake' };
+  assert.deepEqual((await request('GET', otherPath, null, admin)).data.polls, []);
+  assert.deepEqual((await request('GET', otherBallot)).data.polls, []);
+  assert.equal((await request('PATCH', otherPath + '/' + poll, { revision: 1, open: false }, admin)).status, 404);
+  assert.equal((await request('POST', otherBallot + '/' + poll + '/vote', vote, volunteer)).status, 404);
+  assert.equal((await request('GET', '/api/events/' + draftId + '/polls')).status, 404);
+  const draftPath = '/api/admin/events/' + draftId + '/polls';
+  assert.deepEqual((await request('GET', draftPath, null, admin)).data.polls, []);
+  assert.equal((await request('POST', draftPath, fields, admin)).status, 201);
+  assert.equal((await request('GET', '/api/events/' + draftId + '/polls')).status, 404);
   const submit = () => request('POST', url + '/vote', vote, volunteer);
   assert.equal((await request('POST', url + '/vote', vote)).status, 403);
   const attempts = await Promise.all([submit(), submit()]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await request('POST', otherBallot + '/' + poll + '/feedback', { comment: 'Wrong event' }, volunteer)).status, 404);
   assert.equal((await request('POST', url + '/feedback', { comment: 'Morning' }, volunteer)).status, 200);
   const results = (await request('GET', path, null, admin)).data.polls.find(p => p.id === poll);
   assert.equal(results.responses.length, 1);
   assert.equal(results.responses[0].user_id, id);
   assert.equal(results.responses[0].comment, 'Morning');
-  const list = (await request('GET', '/api/polls', null, volunteer)).data.polls;
+  const list = (await request('GET', ballot, null, volunteer)).data.polls;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].event_id, eventId);
   assert.equal(list.find(p => p.id === poll).voted, true);
   assert.ok(!JSON.stringify(list).includes('Morning'));
   assert.ok(list.every(p => !p.votes && !p.responses));
@@ -31,11 +49,14 @@ module.exports = async function pollChecks(request, admin, volunteer, id) {
 
   const open = (await create({ ...fields, access: 'open' })).data.id;
   const guest = { name: 'Guest', phone: '9840000012', browser: 'one', option: 'Others', revision: 1 };
-  const send = extra => request('POST', '/api/polls/' + open + '/vote', { ...guest, ...extra });
+  const send = extra => request('POST', ballot + '/' + open + '/vote', { ...guest, ...extra });
   assert.equal((await send({})).status, 400);
   guest.comment = 'Evening';
   assert.equal((await send({})).status, 201);
   assert.equal((await send({ browser: 'two', phone: '+91 9840000012' })).status, 409);
   assert.equal((await send({ phone: '9840000013' })).status, 409);
+  const otherPoll = await request('POST', otherPath, fields, admin);
+  assert.equal((await request('POST', otherBallot + '/' + otherPoll.data.id + '/vote', vote, volunteer)).status, 201);
+  assert.equal((await request('GET', otherPath, null, admin)).data.polls.length, 1);
   console.log('Poll access, concurrency, private feedback, edits and duplicate prevention passed.');
 };

@@ -22,12 +22,13 @@ async function run() {
   assert.equal(requests, 3);
   // A cold read from audit_log unwraps the items array. Check through the
   // route itself that it can still see an existing vote and its owner.
-  const poll = { id: 'sample', title: 'Survey', votes: [{ user_id: 'member', comment: 'Private' }] };
+  const poll = { id: 'sample', event_id: 'drive', title: 'Survey', votes: [{ user_id: 'member', comment: 'Private' }] };
   global.fetch = async url => Response.json(url.includes('select=detail')
     ? [{ detail: { items: [poll] } }] : [{ id: 'poll-version' }]);
   let reply;
   await require('../routes/polls')({
-    req: { method: 'GET' }, pathname: '/api/polls', storage: bridge,
+    req: { method: 'GET' }, pathname: '/api/events/drive/polls', storage: bridge,
+    getEvent: async id => ({ visible: id === 'drive' }),
     getAuthUser: async () => ({ id: 'member', status: 'approved' }),
     sendJson: (_, status, data) => { reply = { status, ...data }; }
   });

@@ -1,11 +1,13 @@
 import EventDistrict from '../components/EventDistrict.jsx';
+import EventPolls from '../components/EventPolls.jsx';
+import { eventPollLink } from '../lib/polls.js';
 import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
 import {EventQRButton} from '../components/EventQRModal.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { getDistrictBySlug } from '../data/districts';
 import { eventTabs, WhatsAppShare } from '../components/EventShare';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   getEvents,
   registerForEvent,
@@ -87,6 +89,8 @@ function getEventMapsUrl(event) {
 
 export default function Events() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const showPolls = location.hash === '#polls';
   const [searchParams, setSearchParams] = useSearchParams();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1161,6 +1165,10 @@ export default function Events() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <Link to={eventPollLink(evt.id)} onClick={e => e.stopPropagation()}
+                          className="inline-flex min-h-11 items-center rounded-xl bg-brand-green-tint px-3 py-2 text-xs font-bold text-brand-green-dark hover:underline">
+                          Event polls
+                        </Link>
                         <WhatsAppShare event={evt} />
                         {evt.status === 'Completed' ? (
                           <>
@@ -2139,6 +2147,14 @@ export default function Events() {
               </button>
               <div className="flex flex-wrap items-center gap-2">
                 <EventQRButton event={selectedEvent} />
+                <button type="button" aria-expanded={showPolls} aria-controls={showPolls ? 'polls' : undefined}
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand-green-dark px-3 py-2 text-xs font-bold text-white hover:bg-brand-green"
+                  onClick={() => navigate({ pathname: location.pathname, search: location.search, hash: showPolls ? '' : '#polls' }, { replace: true })}>
+                  <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 20h16M6 17V9m6 8V4m6 13v-6" />
+                  </svg>
+                  {showPolls ? 'Hide polls' : 'Event polls'}
+                </button>
                 {selectedEvent.status !== 'Completed' && (
                   selectedEvent.is_checkout_open ? (
                     <button
@@ -2163,6 +2179,8 @@ export default function Events() {
                 </span>
               </div>
             </div>
+
+            {showPolls && <EventPolls key={selectedEvent.id} event={selectedEvent} />}
 
             <div className="bg-white rounded-2xl border border-brand-green-tint shadow-sm overflow-hidden">
               {/* Hero Banner: shows full uploaded image uncropped, resizes smoothly and scrolls up on scroll */}

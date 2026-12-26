@@ -51,6 +51,7 @@ import {
 import OrganiserSearchInput from '../OrganiserSearchInput.jsx';
 import Spinner from '../Spinner.jsx';
 import usePolling from '../../lib/usePolling.js';
+import PollManager from './PollManager.jsx';
 
 const INITIAL_FORM = {
   title: '',
@@ -122,7 +123,7 @@ async function downscaleImageFile(file, maxWidth = 1280, maxHeight = 1280, quali
 }
 
 
-export default function EventManager({ initialStatusFilter = 'all' }) {
+export default function EventManager({ initialStatusFilter = 'all', canManagePolls = false }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -2372,6 +2373,8 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   </dialog>
                 </div>
               </div>
+
+              {canManagePolls && <PollManager key={detailEvent.id} event={detailEvent} />}
 
               {/* Member Proposal Review Banner */}
               {detailEvent.status === 'Pending Approval' && (

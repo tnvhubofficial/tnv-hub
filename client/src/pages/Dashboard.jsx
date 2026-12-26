@@ -1,4 +1,5 @@
 import EventDistrict from '../components/EventDistrict.jsx';
+import { eventPollLink } from '../lib/polls.js';
 import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
 import ReceiptButton from '../components/ReceiptButton.jsx';
 import { api } from '../lib/api.js';
@@ -950,7 +951,10 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                     )}
 
                     <div className="pt-3 mt-3 border-t border-neutral-100 flex items-center justify-between">
-                      <span className="text-[0.6875rem] text-neutral-muted">Dept: {evt.department || evt.wing}</span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className="text-[0.6875rem] text-neutral-muted">Dept: {evt.department || evt.wing}</span>
+                        <Link to={eventPollLink(evt.id)} className="text-xs font-bold text-brand-green-dark underline">Event polls</Link>
+                      </div>
                       <button
                         disabled={evt.status === 'Completed' || isRegistered || registeringId === evt.id || (evt.is_full && !isRegistered)}
                         onClick={() => handleJoin(evt.id, evt.title)}
@@ -1261,6 +1265,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       📅 {evt.start_date} · {formatEventTimeRange(evt)} • {evt.venue}
                     </p>
                   </div>
+
+                  <Link to={eventPollLink(evt.id)} className="inline-block text-xs font-bold text-brand-green-dark underline">Event polls</Link>
 
                   {/* QR Scanner Credentials Box */}
                   {evt.scanner_username && (
@@ -3741,12 +3747,6 @@ export default function Dashboard() {
                 <span className="text-xs text-emerald-300/60">&rarr;</span>
               </button>
 
-              <Link to="/polls" className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-emerald-100/80 hover:bg-white/10 hover:text-white">
-                <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 20h16M6 17V9m6 8V4m6 13v-6" />
-                </svg>
-                Polling
-              </Link>
               {/* My Tasks Tab */}
               <button
                 type="button"

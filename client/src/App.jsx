@@ -14,7 +14,6 @@ const Login = lazy(() => import('./pages/Login.jsx'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
 const Donate = lazy(() => import('./pages/Donate.jsx'));
-const Polls = lazy(() => import('./pages/Polls.jsx'));
 const Events = lazy(() => import('./pages/Events.jsx'));
 const District = lazy(() => import('./pages/District.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
@@ -81,7 +80,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/donate" element={<Donate />} />
-        <Route path="/polls" element={<Polls />} />
+        <Route path="/polls" element={<Navigate replace to="/events" />} />
         <Route path="/campaigns" element={<Campaigns />} />
         <Route path="/crowdfunding" element={<Campaigns />} />
         {!memberEvents && <Route path="/events" element={<Events />} />}
@@ -110,7 +109,7 @@ export default function App() {
       <Route path="/admin/queue" element={<Admin />} />
       <Route path="/admin/applicants/:id" element={<AdminReview />} />
       <Route path="/admin/questions" element={<ManageQuestions />} />
-      <Route path="/admin/polls" element={<Admin />} />
+      <Route path="/admin/polls" element={<Navigate replace to="/admin/events" />} />
       <Route path="/admin/events" element={<Admin />} />
       <Route path="/admin/tasks" element={<Admin />} />
       <Route path="/scanner" element={<ScannerDesk />} />

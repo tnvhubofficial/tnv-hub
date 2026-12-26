@@ -50,7 +50,6 @@ import { getDonationsList } from '../lib/donationService.js';
 import AdminCollabOps from '../components/admin/AdminCollabOps.jsx';
 const EmailManagement = lazy(() => import('../components/admin/EmailManagement.jsx'));
 const AdminVerificationQueues = lazy(() => import('../components/admin/AdminVerificationQueues.jsx'));
-const PollManager = lazy(() => import('../components/admin/PollManager.jsx'));
 const EventManager = lazy(() => import('../components/admin/EventManager.jsx'));
 const TaskManager = lazy(() => import('../components/admin/TaskManager.jsx'));
 const ProjectManager = lazy(() => import('../components/admin/ProjectManager.jsx'));
@@ -162,7 +161,6 @@ const NAV_LABELS = {
   'messages-notices': 'Previous Notices',
   access: 'Admin Access',
   questions: 'Question Bank',
-  polls: 'Polling',
   events: 'Event Management',
   'events-all': 'Event Management: All Events',
   'events-published': 'Events: Published',
@@ -355,7 +353,7 @@ export default function Admin() {
   const navigate = useNavigate();
   const location = useLocation();
   const [adminUser, setAdminUser] = useState(() => getCurrentUser());
-  const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/polls': 'polls', '/admin/tasks': 'tasks' }[location.pathname];
+  const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
   const [activeNav, setActiveNav] = useState(() => {
     const params = new URLSearchParams(location.search);
     return params.get('nav') || params.get('tab') || location.state?.nav || routeNav || 'dashboard';
@@ -2049,8 +2047,6 @@ export default function Admin() {
       title: 'Operations',
       menus: [
         { id: 'calls', module: 'calls', label: 'Call Log Operations', icon: 'phone', nav: 'calls', badge: metrics.totalCalls },
-        ...(isMasterAdmin || adminUser?.role === 'admin'
-          ? [{ id: 'polls', module: 'events', label: 'Polling', icon: 'clipboard', nav: 'polls' }] : []),
         { id: 'events', module: 'events', label: 'Event Management', icon: 'calendar', nav: 'events' },
         { id: 'tasks', module: 'tasks', label: 'Task Coordination', icon: 'clipboard', nav: 'tasks' },
         { id: 'support', module: 'support', label: 'Queries & Complaints', icon: 'chat', nav: 'support' },
@@ -3272,10 +3268,9 @@ export default function Admin() {
               </span>
               <p className="mt-4 text-sm text-neutral-muted max-w-md mx-auto">{SOON_FEATURES[soonKey].text}</p>
             </section>
-          ) : activeNav === 'polls' ? (
-            <PollManager />
           ) : (activeNav === 'events' || activeNav.startsWith('events-')) ? (
             <EventManager
+              canManagePolls={isMasterAdmin || adminUser?.role === 'admin'}
               initialStatusFilter={
                 activeNav === 'events' || activeNav === 'events-all'
                   ? 'all'

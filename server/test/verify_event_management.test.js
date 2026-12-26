@@ -1098,7 +1098,7 @@ async function runTests() {
   assert.equal(profile.length, 1);
   assert.equal(profile[0].id, reg1.data.user.id);
   assert.equal(profile[0].phone, '9840111111');
-  await require('./pollChecks')(mockRequest, adminHeaders, vol1Headers, reg1.data.user.id);
+  await require('./pollChecks')(mockRequest, adminHeaders, vol1Headers, reg1.data.user.id, shareEvtId, bulkEvtId, copy.data.event.id);
   const { isEventOrganiser, plainText } = require('../lib/publicEvents');
   const owner = { id: 'owner', organisers: [{ user_id: 'a', email: 'b@test.org', phone: '9840111222' }] };
   for (const role of ['master_admin', 'MASTER_ADMIN', 'Master Admin', 'Master Administrator']) {
@@ -1122,6 +1122,9 @@ async function runTests() {
     assert.ok(!(await mockRequest('GET', path)).data.events.some(e => e.id === shareEvtId));
   }
   assert.equal((await mockRequest('GET', shareApi)).status, 404);
+  assert.equal((await mockRequest('GET', shareApi + '/polls')).status, 404);
+  assert.equal((await mockRequest('POST', shareApi + '/polls/test/vote', {})).status, 404);
+  assert.equal((await mockRequest('GET', '/api/admin/events/' + shareEvtId + '/polls', null, adminHeaders)).data.polls.length, 2);
   assert.equal((await mockRequest('GET', shareApi + '/banner')).status, 404);
   assert.ok(!(await mockRequest('GET', '/events?event=' + shareEvtId)).data.includes(shareEvtId));
   assert.equal((await mockRequest('GET', shareApi, null, adminHeaders)).data.event.isPublished, false);

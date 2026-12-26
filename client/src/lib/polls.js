@@ -5,6 +5,9 @@ import { getToken } from './session.js';
 export const choices = poll => poll.feedback ? [...poll.options, 'Others'] : poll.options;
 export const accessLabel = poll => poll.access === 'open' ? 'Open to All' : 'Registered Volunteers Only';
 export const pollRequest = (path, method, body) => api(path, { method, body, token: getToken() });
+export const pollEndpoint = (eventId, admin = false) =>
+  (admin ? '/api/admin/events/' : '/api/events/') + encodeURIComponent(eventId) + '/polls';
+export const eventPollLink = eventId => '/events/' + encodeURIComponent(eventId) + '#polls';
 
 export function usePolls(path) {
   const [data, setData] = useState(null);

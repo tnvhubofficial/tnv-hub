@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { accessLabel, choices, pollRequest, usePolls } from '../../lib/polls.js';
+import { accessLabel, choices, eventPollLink, pollEndpoint, pollRequest, usePolls } from '../../lib/polls.js';
 import MemberName from './MemberName.jsx';
 
-const endpoint = '/api/admin/polls';
 const field = 'block mt-1 w-full rounded-xl border border-neutral-300 p-3 text-sm font-normal focus:border-brand-green';
 const button = 'rounded-xl bg-brand-green-tint px-4 py-2 text-sm font-bold text-brand-green-dark hover:underline disabled:opacity-50';
 const initial = { title: '', description: '', options: ['Yes', 'No'], feedback: false, access: 'registered', open: false };
@@ -84,7 +83,9 @@ function Results({ poll }) {
   );
 }
 
-export default function PollManager() {
+export default function PollManager({ event }) {
+  const endpoint = pollEndpoint(event.id, true);
+  const visible = event.isPublished !== false && ['Published', 'Upcoming', 'Ongoing', 'Completed', 'Concluded'].includes(event.status);
   const { data, error, load } = usePolls(endpoint);
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -103,20 +104,21 @@ export default function PollManager() {
   }
 
   return (
-    <section className="mx-auto max-w-4xl space-y-5">
+    <section aria-label="Event polls" className="space-y-4 rounded-2xl border border-brand-green-tint bg-white p-5 shadow-sm sm:p-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-extrabold text-neutral-ink">Polling</h2>
+        <h2 className="font-display text-xl font-extrabold text-neutral-ink">Event polls</h2>
         <div className="flex flex-wrap items-center gap-3">
-          <Link to="/polls" target="_blank" className="text-sm font-bold text-brand-green-dark underline">Public view</Link>
+          {visible && <Link to={eventPollLink(event.id)} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-brand-green-dark underline">Public view</Link>}
           {!editing && <>
             <button className={button} disabled={busy} onClick={load}>Refresh</button>
             <button className="btn-primary px-4 py-2 text-sm" onClick={() => edit(initial)}>New poll</button>
           </>}
         </div>
       </header>
+      {!visible && <p className="text-sm text-neutral-muted">Voting is unavailable while this event is hidden from the public.</p>}
       {editing && <Editor poll={editing} save={save} cancel={() => edit(null)} busy={busy} />}
       {(problem || error) && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800">{problem || error}</p>}
-      {!editing && !error && (!data ? <p>Loading polls…</p> : !data.polls.length ? <p>Create a poll to start collecting opinions.</p> :
+      {!editing && !error && (!data ? <p>Loading polls…</p> : !data.polls.length ? <p className="text-sm text-neutral-muted">Create a poll for this event to collect votes and feedback.</p> :
         data.polls.map(poll => (
           <article key={poll.id} className="rounded-2xl border border-brand-green-tint bg-white p-5 text-sm shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">

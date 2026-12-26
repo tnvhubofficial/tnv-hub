@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { accessLabel, choices, pollRequest, usePolls } from '../lib/polls.js';
+import { accessLabel, choices, eventPollLink, pollEndpoint, pollRequest, usePolls } from '../lib/polls.js';
 
 const input = 'block mt-1 w-full rounded-xl border border-neutral-300 bg-white p-3 text-sm focus:border-brand-green';
 let browser;
@@ -43,7 +43,7 @@ function Ballot({ poll, registered }) {
     };
     setBusy(true);
     setError('');
-    const result = await pollRequest('/api/polls/' + poll.id + (voted ? '/feedback' : '/vote'), 'POST', body);
+    const result = await pollRequest(pollEndpoint(poll.event_id) + '/' + poll.id + (voted ? '/feedback' : '/vote'), 'POST', body);
     setBusy(false);
     if (!result.ok) return setError(result.data?.error || 'Could not submit. Please retry.');
     if (!voted) {
@@ -63,13 +63,13 @@ function Ballot({ poll, registered }) {
         <span className="rounded-full bg-brand-green-dark px-3 py-1 text-white">{poll.open ? 'Open' : 'Closed'}</span>
         <span className="text-brand-green-dark">{accessLabel(poll)}</span>
       </div>
-      <h2 className="mt-4 break-words font-display text-xl font-bold text-neutral-ink">{poll.title}</h2>
+      <h3 className="mt-4 break-words font-display text-xl font-bold text-neutral-ink">{poll.title}</h3>
       <p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-muted">{poll.description}</p>
       {voted && <p role="status" className="mt-4 rounded-xl bg-emerald-50 p-4 font-semibold text-brand-green-dark">
         Thank you. Your vote has been recorded.{sent && ' Feedback received.'}
       </p>}
       {poll.open && !eligible && <p className="mt-5 text-sm">
-        <Link className="font-bold text-brand-green-dark underline" to="/login">Sign in</Link> with an approved TNV volunteer account to vote.
+        <Link className="font-bold text-brand-green-dark underline" to="/login" state={{ from: eventPollLink(poll.event_id) }}>Sign in</Link> with an approved TNV volunteer account to vote.
       </p>}
       {poll.open && eligible && (!voted || (poll.feedback && !sent)) && (
         <form onSubmit={submit} className="mt-5 space-y-4 text-sm">
@@ -106,22 +106,20 @@ function Ballot({ poll, registered }) {
   );
 }
 
-export default function Polls() {
-  const { data, error, load } = usePolls('/api/polls');
+export default function EventPolls({ event }) {
+  const { data, error, load } = usePolls(pollEndpoint(event.id));
   return (
-    <main className="min-h-[60vh] bg-neutral-bg px-4 py-10 sm:py-14">
-      <div className="mx-auto max-w-2xl space-y-5">
-        <header>
-          <h1 className="font-display text-3xl font-extrabold text-brand-green-dark">Polling</h1>
-          <p className="mt-2 text-neutral-muted">Share your views with Tamil Nadu Volunteers.</p>
-        </header>
-        {error ? <p role="alert">{error} <button className="underline" onClick={load}>Retry</button></p>
-          : !data ? <p role="status">Loading polls…</p>
-          : !data.polls.length ? <p className="rounded-xl bg-white p-5">No polls yet.</p>
-          : [...data.polls].sort((a, b) => Number(b.open) - Number(a.open)).map(poll => (
-            <Ballot key={poll.id} poll={poll} registered={data.registered} />
-          ))}
-      </div>
-    </main>
+    <section id="polls" aria-labelledby="event-polls-title" className="space-y-4 rounded-2xl border border-brand-green-tint bg-brand-green-tint/40 p-4 sm:p-6">
+      <header>
+        <p className="text-xs font-bold uppercase tracking-wide text-brand-green-dark">{event.district} · Event polls</p>
+        <h2 id="event-polls-title" className="mt-1 font-display text-xl font-bold text-neutral-ink">{event.title}</h2>
+      </header>
+      {error ? <p role="alert">{error} <button className="underline" onClick={load}>Retry</button></p>
+        : !data ? <p role="status">Loading polls…</p>
+        : !data.polls.length ? <p className="text-sm text-neutral-muted">No polls have been added to this event yet.</p>
+        : [...data.polls].sort((a, b) => Number(b.open) - Number(a.open)).map(poll => (
+          <Ballot key={poll.id} poll={poll} registered={data.registered} />
+        ))}
+    </section>
   );
 }

@@ -1516,9 +1516,14 @@ async function routeRequest(req, res) {
 
   req.phase1 = phase1;
 
-  if (/^\/api\/(admin\/)?polls(?:\/|$)/.test(pathname)) {
+  if (/^\/api\/(admin\/)?events\/[^/]+\/polls(?:\/|$)/.test(pathname)) {
     return require('./routes/polls')({
       req, res, pathname, getAuthUser, sendJson, readBody: getTaskReqRawBody,
+      async getEvent(eventId) {
+        await syncEventsFromStorage({ bypassCache: true });
+        const event = inMemoryEvents.find(row => row.id === eventId);
+        return event && { visible: isEventPubliclyVisible(event, resolveEventStatus) };
+      },
       storage: supabaseBridge, secret: SECRET_KEY
     });
   }
