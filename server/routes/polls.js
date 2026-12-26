@@ -103,7 +103,10 @@ module.exports = async function pollsRoute({ req, res, pathname, getAuthUser, se
   for (let attempt = 0; attempt < 4; attempt++) {
     const versions = new Map();
     const snapshot = await storage.getSupabaseSnapshot(KEY, { strict: true, bypassCache: true, versions });
-    const polls = snapshot?.items || [];
+    // Cold Supabase reads unwrap { items }, while a local or warm cache can
+    // still return the wrapper. Never replace an unexpected snapshot with [].
+    const polls = snapshot == null ? [] : Array.isArray(snapshot) ? snapshot : snapshot.items;
+    if (!Array.isArray(polls)) return sendJson(res, 503, { error: 'Poll data unavailable.' });
     const result = handle(polls, { admin, method, id, action, body, user, secret });
     if (method === 'GET' || !result.data.ok || await storage.saveSupabaseSnapshot(KEY, { items: polls }, versions)) {
       return sendJson(res, result.status, result.data);
