@@ -1,3 +1,4 @@
+import { PORTAL_URL } from '../_shared/portal.ts';
 /**
 -- =====================================================================
 -- TNV Hub Portal - Edge Function: approve_applicant
@@ -42,8 +43,7 @@ async function sendApprovalEmail(
   tnvId: string,
   role: string
 ): Promise<boolean> {
-  const portalUrl = 'https://tnv-hub-official.vercel.app';
-  const loginUrl = `${portalUrl}/login`;
+  const loginUrl = `${PORTAL_URL}/login`;
 
   const subject = `Congratulations ${fullName}! Your TNV Application is Verified & Approved`;
   const html = `

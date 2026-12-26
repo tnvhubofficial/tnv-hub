@@ -19,5 +19,5 @@ assert.ok(eventInvite(event).includes('*Date:* 31/12/2026\n*Time:* 8:40 PM - 1:2
 const meta = buildEventOgMeta(event, { baseUrl: 'https://preview.invalid', preferQueryUrl: true });
 assert.ok(meta.ogDescription.includes('8:40 PM – 1:20 AM'));
 assert.equal(meta.url, eventUrl(event.id));
-assert.equal(meta.url, 'https://tnv-hub-official.vercel.app/events/evt-1798262880981-615');
-assert.equal(new URL(meta.imageUrl).origin, 'https://tnv-hub-official.vercel.app');
+assert.equal(meta.url, 'https://volunteer.tamilnaduvolunteers.org/events/evt-1798262880981-615');
+assert.equal(new URL(meta.imageUrl).origin, 'https://volunteer.tamilnaduvolunteers.org');

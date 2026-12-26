@@ -1,3 +1,4 @@
+import { PORTAL_URL } from '../_shared/portal.ts';
 // Keep legacy clients on the same proof, verification and receipt workflow as the portal.
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -17,14 +18,10 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  const portal = Deno.env.get('PORTAL_URL');
-  if (!portal || !portal.startsWith('https://')) {
-    return new Response(JSON.stringify({ error: 'Configure PORTAL_URL for payments.' }), { status: 503, headers: corsHeaders });
-  }
   const authorization = req.headers.get('Authorization');
   if (!authorization) return new Response('{}', { status: 401, headers: corsHeaders });
   try {
-    const response = await fetch(new URL('/api/record-payment', portal), {
+    const response = await fetch(new URL('/api/record-payment', PORTAL_URL), {
       method: 'POST', redirect: 'error',
       headers: { Authorization: authorization, 'Content-Type': 'application/json' },
       body: req.body

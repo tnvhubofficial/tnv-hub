@@ -1,12 +1,12 @@
 # TNV Hub release notes
 
-The Hub temporarily uses [the Vercel production address](https://tnv-hub-official.vercel.app). The separate WordPress website and DNS are unchanged.
+The Hub uses [the volunteer portal](https://volunteer.tamilnaduvolunteers.org). The separate WordPress website and DNS are unchanged.
 
 ## Deployment
 
 - The shared origin in `server/lib/publicDisplay.mjs` supplies the event buttons, email links, QR generators, browser metadata and server previews. Vite inserts the same value into the root HTML. Keep both services in the same repository.
-- No new environment variables or scheduler migration are needed. Keep `PORTAL_URL` pointed at the Hub. The original Supabase birthday scheduler already targets Vercel. Supabase Edge functions are deployed separately from Vercel.
-- Before switching to a custom domain, verify the Hub routes, APIs, static assets and crawler previews on that domain. Update the shared origin, Edge email templates, portal settings, scheduler and URL tests together.
+- Apply 20261226090000_portal_birthday_domain to update the existing birthday job. Supabase Edge functions deploy separately from Vercel.
+- Check the portal routes, API, assets and event previews after deployment.
 - Polls use the existing Supabase snapshot store and [conditional write function](server/supabase/migrations/20261218000001_review_membership_payment.sql) under `sync_polls`. There are no new poll tables. The formatter preserves stored times. The display for `20:40 - 01:20` is `8:40 PM - 1:20 AM`. Native time inputs remain locale-dependent.
 - Choose **Event polls** on any public event or follow `/events/<id>#polls`. Master admins and legacy admins manage polls and results inside **Event Management → Open & Manage → Event polls**. The former standalone pages redirect to Events. Each poll belongs to one saved event. Hidden events cannot accept votes. Copies start with no polls or votes. New polls default to registered volunteers only and stay closed unless opened. After the first vote, the options, feedback toggle and access mode are fixed to preserve results. The title, description and open state remain editable.
 - Registered voting uses the authenticated TNV profile. Open polls ask guests for their name and Indian mobile number. The server checks a per-poll mobile digest and guest browser identifier. Guests who change both can vote again. There is no SMS verification. Each write saves the complete poll snapshot, so monitor storage and contention for high-volume campaigns.
