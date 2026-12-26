@@ -29,7 +29,7 @@ function unitChecks() {
   // The client's qrcode package is the reference when it is installed
   let ref = null;
   try { ref = require('../../client/node_modules/qrcode'); } catch (_e) {}
-  const samples = ['https://tnv-hub.vercel.app/verify/member/TNV-CHE-0001-1A2B3C4D', 'x'.repeat(120), 'தமிழ் 2026'];
+  const samples = ['https://tamilnaduvolunteers.org/verify/member/TNV-CHE-0001-1A2B3C4D', 'x'.repeat(120), 'தமிழ் 2026'];
   if (ref) {
     let same = true;
     for (const text of samples) {
@@ -48,7 +48,7 @@ function unitChecks() {
   } else {
     console.log('  (client/node_modules/qrcode not installed: skipping the reference comparison)');
   }
-  ok(encodeQr(samples[0]).size === 33, 'A verification link fits a version 4 code (33 x 33)');
+  ok(encodeQr(samples[0]).size === 37, 'The production verification link fits a version 5 code (37 x 37)');
   assert.throws(() => encodeQr('y'.repeat(300)));
   passed += 1; console.log('  ✓ Text too long for version 10 is refused');
 

@@ -1,3 +1,4 @@
+import MemberName from './admin/MemberName.jsx';
 import { useState, useEffect, useRef } from 'react';
 import { searchVolunteers } from '../lib/taskService.js';
 import Spinner from './Spinner.jsx';
@@ -93,7 +94,7 @@ export default function MemberSearchPicker({
                 {(member.name || member.full_name || 'V').charAt(0).toUpperCase()}
               </span>
               <span className="truncate max-w-[140px] sm:max-w-[200px]">
-                {member.name || member.full_name}
+                <MemberName person={member} memberId={member.id} picker />
               </span>
               {member.department && (
                 <span className="text-[0.625rem] text-neutral-400 font-normal hidden sm:inline">
@@ -159,7 +160,7 @@ export default function MemberSearchPicker({
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-neutral-900 truncate">
-                      {volunteer.name}
+                      <MemberName person={volunteer} memberId={volunteer.id} picker />
                       {volunteer.tnv_id && (
                         <span className="ml-1.5 text-[0.625rem] font-mono font-medium text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded">
                           {volunteer.tnv_id}

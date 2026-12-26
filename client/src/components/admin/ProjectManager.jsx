@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -184,7 +185,7 @@ function ProjectForm({ initial, config, onCancel, onSaved }) {
             <p className="mb-1.5 block text-sm font-semibold text-neutral-ink">Project lead *</p>
             {form.lead ? (
               <div id="project-lead" tabIndex={-1} className="flex min-h-tap items-center justify-between gap-2 rounded-lg border border-neutral-muted/40 bg-white px-3 py-2">
-                <span className="truncate text-sm font-semibold text-neutral-ink">{form.lead.name}</span>
+                <span className="truncate text-sm font-semibold text-neutral-ink"><MemberName person={form.lead} memberId={form.lead.id} /></span>
                 <button type="button" onClick={() => set('lead', null)} className="shrink-0 text-xs font-semibold text-rose-700 hover:underline">Change</button>
               </div>
             ) : (
@@ -395,7 +396,7 @@ function ProjectDetail({ projectId, config, onBack, onEdit, onChanged }) {
             <h3 className={sectionTitle}>Overview</h3>
             <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-neutral-700">{p.description || 'No description yet.'}</p>
             <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-3">
-              <div><dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Lead</dt><dd className="mt-1 font-semibold text-neutral-ink">{p.lead?.name}</dd></div>
+              <div><dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Lead</dt><dd className="mt-1 font-semibold text-neutral-ink"><>{p.lead && <MemberName person={p.lead} memberId={p.lead.id} />}</></dd></div>
               <div><dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Dates</dt><dd className="mt-1 text-neutral-ink">{fmtDate(p.start_date)} – {fmtDate(p.end_date)}</dd></div>
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Time left</dt>
@@ -417,7 +418,7 @@ function ProjectDetail({ projectId, config, onBack, onEdit, onChanged }) {
                     <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-green-tint text-sm font-bold text-brand-green-dark" aria-hidden="true">
                       {String(m.name || '?').trim().charAt(0).toUpperCase()}
                     </span>
-                    <span className="truncate text-sm font-semibold text-neutral-ink">{m.name}</span>
+                    <span className="truncate text-sm font-semibold text-neutral-ink"><MemberName person={m} memberId={m.id} /></span>
                   </span>
                   <span className="text-xs font-semibold text-neutral-500">{m.role === 'lead' ? 'Lead' : 'Member'}{m.tnv_id ? ` · ${m.tnv_id}` : ''}</span>
                 </li>
@@ -482,7 +483,7 @@ function ProjectDetail({ projectId, config, onBack, onEdit, onChanged }) {
               {[...(p.history || [])].reverse().slice(0, 10).map((h, i) => (
                 <li key={i} className="border-l-2 border-brand-green-tint pl-3">
                   <p className="font-semibold text-neutral-ink">{h.from ? `${STATUS_LABEL[h.from]} → ${STATUS_LABEL[h.status]}` : h.note || STATUS_LABEL[h.status]}</p>
-                  <p className="text-xs text-neutral-500">{h.by} · {new Date(h.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                  <p className="text-xs text-neutral-500">{h.by} · {new Date(h.at).toLocaleString('en-IN', { dateStyle: 'medium', hour12: true, timeStyle: 'short' })}</p>
                   {h.from && h.note && <p className="mt-0.5 text-xs text-neutral-700">{h.note}</p>}
                 </li>
               ))}
@@ -630,7 +631,7 @@ export default function ProjectManager() {
                         className="block max-w-full truncate text-left font-bold text-neutral-ink hover:text-brand-green">{p.name}</button>
                       <div className="mt-1"><DeptChip department={p.department} /></div>
                     </td>
-                    <td className="px-4 py-3 text-neutral-700">{p.lead?.name}</td>
+                    <td className="px-4 py-3 text-neutral-700"><>{p.lead && <MemberName person={p.lead} memberId={p.lead.id} />}</></td>
                     <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
                     <td className={`whitespace-nowrap px-4 py-3 ${isOverdue(p) ? 'font-semibold text-rose-700' : 'text-neutral-700'}`}>
                       {fmtDate(p.start_date)} – {fmtDate(p.end_date)}
@@ -658,7 +659,7 @@ export default function ProjectManager() {
                     <StatusBadge status={p.status} />
                   </div>
                   <div className="mt-2"><DeptChip department={p.department} /></div>
-                  <p className="mt-2 text-xs text-neutral-600">Lead: {p.lead?.name} · {p.member_count} on team</p>
+                  <p className="mt-2 text-xs text-neutral-600">Lead: <>{p.lead && <MemberName person={p.lead} memberId={p.lead.id} />}</> · {p.member_count} on team</p>
                   <p className={`mt-1 text-xs ${isOverdue(p) ? 'font-semibold text-rose-700' : 'text-neutral-500'}`}>{fmtDate(p.start_date)} – {fmtDate(p.end_date)}</p>
                 </button>
               </li>

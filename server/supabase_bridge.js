@@ -827,11 +827,11 @@ async function searchMemberProfiles(searchQ = '', limit = 30) {
  */
 const compactQueueFields = 'id,full_name,username,email,phone,district_id,district_name,aadhaar_last4,application_status,status,role,wing_id,wing_name,membership_paid,created_at,affiliation,category,assembly_constituency,panchayat,occupation,preferred_designation,wing_to_join,department,mode_of_work,company_area,call_status,latest_call_at,latest_call_note,latest_caller_id,total_call_attempts,latest_callback_at,blood_group,pincode,work_study_status,organization_name,employer_name,past_field_work,previous_experience,previous_works,dob,tnv_id,approved_at,membership_paid_at,blocked,blocked_at';
 
-async function getAdminQueue(jwt, { compact = false, directory = false, photos, proof } = {}) {
+async function getAdminQueue(jwt, { compact = false, directory = false, photos, proof, member } = {}) {
   const media = photos || proof;
   const fields = media ? 'id,district_name,assembly_constituency' + (photos ? ',photo_path' : '')
     : compact ? compactQueueFields : '*';
-  const filter = media ? '&id=in.(' + media + ')' : '&order=created_at.desc';
+  const filter = member ? '&id=eq.' + encodeURIComponent(member) : media ? '&id=in.(' + media + ')' : '&order=created_at.desc';
   const url = SUPABASE_URL + '/rest/v1/admin_queue?select=' + fields + filter;
   const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
   let queue = [];

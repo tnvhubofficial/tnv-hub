@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { eventQrGenerator } from '../utils/eventQrGenerator';
 
@@ -46,11 +46,6 @@ export default function EventQRModal({ event, close }) {
   const ref = useRef(null);
   const [files, setFiles] = useState(null);
   const [notice, setNotice] = useState('');
-  const { id, title, start_date, start_time, district, venue } = event;
-  const details = useMemo(
-    () => ({ id, title, start_date, start_time, district, venue }),
-    [id, title, start_date, start_time, district, venue],
-  );
   const blocked =
     event.isPublished === false ||
     ['Draft', 'Pending Approval', 'Rejected', 'Cancelled'].includes(event.status);
@@ -64,7 +59,7 @@ export default function EventQRModal({ event, close }) {
       preview;
     setFiles(null);
     if (!blocked)
-      eventQrGenerator(details)
+      eventQrGenerator(event)
         .then((data) => {
           if (active) {
             preview = URL.createObjectURL(data.card);
@@ -76,7 +71,7 @@ export default function EventQRModal({ event, close }) {
       active = false;
       if (preview) URL.revokeObjectURL(preview);
     };
-  }, [details, blocked]);
+  }, [event, blocked]);
   const filename = 'TNV-' + event.id;
   async function share() {
     const file = new File([files.card], filename + '-Card.png', { type: 'image/png' });

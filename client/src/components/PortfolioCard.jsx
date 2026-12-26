@@ -1,3 +1,4 @@
+import { SITE_URL } from '../lib/publicDisplay.js';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getMyPortfolio, portfolioPath, setMyPortfolioPublic } from '../lib/portfolio.js';
@@ -51,7 +52,7 @@ export default function PortfolioCard({ workspace }) {
   }
 
   const path = portfolioPath(info.full_name, info.tnv_id);
-  const url = `${window.location.origin}${path}`;
+  const url = `${SITE_URL}${path}`;
 
   const toggle = async () => {
     setSaving(true);

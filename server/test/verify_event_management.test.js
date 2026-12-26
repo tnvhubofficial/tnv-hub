@@ -126,6 +126,11 @@ async function runTests() {
   if ((reg1.status !== 200 && reg1.status !== 201) || !reg1.data?.user?.id) {
     throw new Error(`Volunteer 1 registration failed: ${JSON.stringify(reg1)}`);
   }
+  const questionsForVote = (await mockRequest('GET', '/api/admin/questions?active_only=true', null, adminHeaders)).data;
+  const activeQuestions = (questionsForVote.questions || questionsForVote).filter(q => q.active !== false);
+  await mockRequest('POST', '/api/admin/save-scores', {
+    profile_id: reg1.data.user.id, scores: activeQuestions.map(q => ({ question_id: q.id, score: 1 }))
+  }, adminHeaders);
   await mockRequest('POST', '/api/admin/approve', {
     profile_id: reg1.data.user.id,
     role: 'volunteer',
@@ -943,8 +948,8 @@ async function runTests() {
     attendees: validRegRes.data.attendees,
     is_temporary: true
   });
-  if (!tpl.html.includes('https://tnv-hub-official.vercel.app/')) {
-    throw new Error('Expected tnv-hub-official.vercel.app links in rendered email template');
+  if (!tpl.html.includes('https://tamilnaduvolunteers.org/')) {
+    throw new Error('Expected tamilnaduvolunteers.org links in rendered email template');
   }
   if (/https:\/\/tnv-hub(-client)?\.vercel\.app/i.test(tpl.html)) {
     throw new Error('Found a link to an old TNV site in rendered email template');
@@ -1074,6 +1079,26 @@ async function runTests() {
   console.log('✓ Participant Category validation/persistence, mandatory checkout feedback + 1-star default, event banner endpoint, and OG share meta verified.');
 
   const assert = require('node:assert/strict');
+  const copy = await mockRequest('POST', '/api/events', {
+    ...baseValidEvt, status: 'Draft', image_url: '/api/events/' + shareEvtId + '/banner?v=1',
+    title: 'Another district', district: 'Salem', guests: [{ name: 'Guest of honour' }]
+  }, adminHeaders);
+  assert.equal(copy.status, 201);
+  assert.notEqual(copy.data.event.id, shareEvtId);
+  assert.equal(copy.data.event.image_url, bannerSample);
+  assert.equal(copy.data.event.status, 'Draft');
+  assert.equal(copy.data.event.guests[0].name, 'Guest of honour');
+  assert.equal(copy.data.event.registered_count, 0);
+  assert.equal(copy.data.event.scanner_password, null);
+  assert.equal((await mockRequest('GET', '/api/events/' + copy.data.event.id + '/participants', null, adminHeaders)).data.total, 0);
+
+  const profilePath = '/api/admin/queue?member=' + reg1.data.user.id;
+  assert.equal((await mockRequest('GET', profilePath, null, vol1Headers)).status, 403);
+  const profile = (await mockRequest('GET', profilePath, null, adminHeaders)).data.queue;
+  assert.equal(profile.length, 1);
+  assert.equal(profile[0].id, reg1.data.user.id);
+  assert.equal(profile[0].phone, '9840111111');
+  await require('./pollChecks')(mockRequest, adminHeaders, vol1Headers, reg1.data.user.id);
   const { isEventOrganiser, plainText } = require('../lib/publicEvents');
   const owner = { id: 'owner', organisers: [{ user_id: 'a', email: 'b@test.org', phone: '9840111222' }] };
   for (const role of ['master_admin', 'MASTER_ADMIN', 'Master Admin', 'Master Administrator']) {

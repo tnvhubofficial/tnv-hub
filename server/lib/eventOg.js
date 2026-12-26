@@ -108,35 +108,9 @@ function formatEventDateDMY(value) {
   return `${dd}/${mm}/${yyyy}`;
 }
 
-function formatTime12h(value) {
-  if (!value) return '';
-  const str = String(value).trim();
-  const m = str.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (!m) return str;
-  let hours = parseInt(m[1], 10);
-  const mins = m[2];
-  if (!Number.isFinite(hours) || hours < 0 || hours > 23) return str;
-  const ampm = hours >= 12 ? 'PM' : 'AM';
-  hours = hours % 12 || 12;
-  return `${hours}:${mins} ${ampm}`;
-}
-
-function formatEventTimeRange(evt) {
-  const start = formatTime12h(evt && evt.start_time);
-  const end = formatTime12h(evt && evt.end_time);
-  if (start && end) return `${start} – ${end}`;
-  return start || end || '';
-}
-
-function formatEventVenue(evt) {
-  const venue = stripMarkdownToPlainText((evt && (evt.venue || evt.location)) || '');
-  const district = stripMarkdownToPlainText((evt && evt.district) || '');
-  if (venue && district) {
-    if (venue.toLowerCase().includes(district.toLowerCase())) return venue;
-    return `${venue}, ${district}`;
-  }
-  return venue || district || 'Tamil Nadu';
-}
+const { siteUrl, eventUrl, formatEventTimeRange: timeRangeFor, formatVenue, coordinators, preview } = require('./publicDisplay.mjs');
+const formatEventTimeRange = evt => timeRangeFor(evt, ' – ');
+const formatEventVenue = evt => formatVenue(evt) || 'Tamil Nadu';
 
 function getLeadOrganiser(evt) {
   const list = Array.isArray(evt && evt.organisers) ? evt.organisers : [];
@@ -215,22 +189,10 @@ function pickNextFeaturedEvent(events, resolveStatus) {
   return null;
 }
 
-function normalizeBaseUrl(baseUrl) {
-  const cleaned = String(baseUrl || '').trim().replace(/\/+$/, '');
-  if (!cleaned) return 'https://tnv-hub-official.vercel.app';
-  return cleaned;
-}
-
-function displayHost(baseUrl) {
-  try {
-    return new URL(normalizeBaseUrl(baseUrl)).host;
-  } catch (_e) {
-    return 'tnv-hub-official.vercel.app';
-  }
-}
+const displayHost = () => new URL(siteUrl()).host;
 
 function buildGenericEventsMeta(baseUrl, featuredEvent, resolveStatus) {
-  const origin = normalizeBaseUrl(baseUrl);
+  const origin = siteUrl();
   const url = `${origin}/events`;
   const title = 'Upcoming Volunteer Drives & Events | Tamil Nadu Volunteers';
 
@@ -280,8 +242,8 @@ function buildGenericEventsMeta(baseUrl, featuredEvent, resolveStatus) {
   };
 }
 
-function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, allEvents = [], preferQueryUrl = false } = {}) {
-  const origin = normalizeBaseUrl(baseUrl);
+function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, allEvents = [] } = {}) {
+  const origin = siteUrl();
   if (isDirectory) {
     const featured = pickNextFeaturedEvent(allEvents, resolveStatus);
     return buildGenericEventsMeta(origin, featured, resolveStatus);
@@ -308,22 +270,21 @@ function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, al
   }
 
   const cleanTitle = stripMarkdownToPlainText(evt.title || 'TNV Event');
-  const fullTitle = `${cleanTitle} | Tamil Nadu Volunteers`;
+  const fullTitle = [evt.district, cleanTitle].filter(Boolean).join(' · ') + ` | Tamil Nadu Volunteers`;
   const dateDMY = formatEventDateDMY(evt.start_date);
   const timeRange = formatEventTimeRange(evt);
   const venue = formatEventVenue(evt);
-  const org = getLeadOrganiser(evt);
   const plainSummary = stripMarkdownToPlainText(evt.description || '');
   const ver = eventVersionToken(evt, resolveStatus);
 
   const metaParts = [];
   if (dateDMY) metaParts.push(`📅 ${dateDMY}${timeRange ? ` (${timeRange})` : ''}`);
   if (venue) metaParts.push(`📍 ${venue}`);
-  if (org.name) metaParts.push(`👤 ${org.name}${org.phone ? ` ${org.phone}` : ''}`);
+  for (const contact of coordinators(evt)) metaParts.push('👤 ' + contact);
 
   const prefix = metaParts.join(' · ');
   const remaining = Math.max(0, 220 - prefix.length - (prefix && plainSummary ? 3 : 0));
-  const summaryPart = plainSummary && remaining >= 24 ? clampText(plainSummary, remaining) : '';
+  const summaryPart = plainSummary && remaining >= 24 ? preview(plainSummary, remaining) : '';
   const ogDescription = [prefix, summaryPart].filter(Boolean).join(' — ') ||
     'Join this Tamil Nadu Volunteers drive. View details & register.';
 
@@ -332,9 +293,7 @@ function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, al
     180
   ) || ogDescription;
 
-  const canonicalUrl = preferQueryUrl
-    ? `${origin}/events?event=${encodeURIComponent(evt.id)}`
-    : `${origin}/events/${encodeURIComponent(evt.id)}`;
+  const canonicalUrl = eventUrl(evt.id);
   const imageUrl = `${origin}/api/og/event/${encodeURIComponent(evt.id)}.jpg?v=${encodeURIComponent(ver)}`;
 
   return {
@@ -355,6 +314,7 @@ function buildEventOgMeta(evt, { baseUrl, resolveStatus, isDirectory = false, al
 function renderOgMetaTags(meta) {
   const esc = escapeHtmlAttr;
   return [
+    `<link rel="canonical" href="${esc(meta.url)}" />`,
     `<title>${esc(meta.title)}</title>`,
     `<meta name="description" content="${esc(meta.description)}" />`,
     `<meta property="og:type" content="website" />`,
@@ -383,7 +343,6 @@ function buildMinimalCrawlerHtml(meta) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="canonical" href="${esc(meta.url)}" />
     ${metaTags}
   </head>
   <body>

@@ -1,3 +1,4 @@
+import { siteUrl } from '../lib/publicDisplay.js';
 // Shared preset templates and merge-tag interpolation for Operations > Email Management.
 
 export const TEMPLATE_PRESETS = {
@@ -10,7 +11,7 @@ export const TEMPLATE_PRESETS = {
     defaultBody:
       'Dear {{name}},\n\nWe are pleased to share an important announcement regarding our upcoming initiatives and community welfare programs.\n\nThank you for your continuous support and dedication to our shared mission.',
     defaultCtaText: 'Visit TNV Portal',
-    defaultCtaUrl: 'https://tnv-hub-official.vercel.app'
+    defaultCtaUrl: siteUrl('')
   },
   urgent_notice: {
     key: 'urgent_notice',
@@ -21,7 +22,7 @@ export const TEMPLATE_PRESETS = {
     defaultBody:
       'Dear {{name}},\n\nPlease be advised of an urgent matter requiring immediate attention across our organization.\n\nAll members in {{district}} are requested to review these details carefully and follow the instructions provided.',
     defaultCtaText: 'Open Dashboard',
-    defaultCtaUrl: 'https://tnv-hub-official.vercel.app/login'
+    defaultCtaUrl: siteUrl('/login')
   },
   event_invitation: {
     key: 'event_invitation',
@@ -32,7 +33,7 @@ export const TEMPLATE_PRESETS = {
     defaultBody:
       'Dear {{name}},\n\nYou are cordially invited to participate in our upcoming community drive and volunteer gathering.\n\nDate: Coming Sunday\nVenue: Regional Office / Ground\nFocus: Community action planning for {{district}}.\n\nWe look forward to seeing you there!',
     defaultCtaText: 'View Events',
-    defaultCtaUrl: 'https://tnv-hub-official.vercel.app/events'
+    defaultCtaUrl: siteUrl('/events')
   },
   member_update: {
     key: 'member_update',
@@ -43,7 +44,7 @@ export const TEMPLATE_PRESETS = {
     defaultBody:
       'Dear {{name}},\n\nWe would like to remind you to sign in to your Volunteer Dashboard to view your verified membership status, official ID card, and upcoming tasks.\n\nKeep your profile updated so you receive all regional alerts for {{district}}.',
     defaultCtaText: 'Open Member Dashboard',
-    defaultCtaUrl: 'https://tnv-hub-official.vercel.app/login'
+    defaultCtaUrl: siteUrl('/login')
   },
   general: {
     key: 'general',

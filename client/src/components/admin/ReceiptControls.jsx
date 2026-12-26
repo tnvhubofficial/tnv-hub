@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { useState, useEffect } from 'react';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
@@ -44,7 +45,7 @@ export function MembershipFiling() {
     <summary className="cursor-pointer font-semibold">Tax Details Provided</summary>
     {error ? 'Could not load receipts.' : !rows ? 'Loading…' : !rows.length ? 'No matching payments.' : <>
       <button type="button" className="my-2 rounded-lg border px-3 py-2" onClick={() => exportReceipts(rows)}>Export CSV ({rows.length})</button>
-      <ul className="max-h-48 overflow-auto">{rows.map(r => <li key={r.receipt_no}>{r.receipt_no} · {r.donor_name} · ₹{r.amount}</li>)}</ul>
+      <ul className="max-h-48 overflow-auto">{rows.map(r => <li key={r.receipt_no}>{r.receipt_no} · <MemberName person={r} lookup>{r.donor_name}</MemberName> · ₹{r.amount}</li>)}</ul>
     </>}
   </details>;
 }

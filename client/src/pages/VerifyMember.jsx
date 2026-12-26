@@ -15,7 +15,7 @@ const formatDate = iso => {
 };
 
 const formatChecked = iso => new Date(iso).toLocaleString('en-IN', {
-  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata'
+  day: 'numeric', month: 'short', year: 'numeric', hour12: true, hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata'
 });
 
 function CheckIcon(props) {

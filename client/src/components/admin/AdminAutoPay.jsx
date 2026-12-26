@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
@@ -116,7 +117,7 @@ export default function AdminAutoPay() {
                   return (
                     <tr key={p.id} className={TABLE.row}>
                       <td className={TABLE.td}>
-                        <p className="font-semibold text-neutral-900">{p.donor_name}</p>
+                        <p className="font-semibold text-neutral-900"><MemberName person={p} lookup guest>{p.donor_name}</MemberName></p>
                         <p className="text-xs text-neutral-muted">{[p.donor_phone, p.donor_email].filter(Boolean).join(' · ')}</p>
                       </td>
                       <td className={`${TABLE.td} text-xs`}>
@@ -158,7 +159,7 @@ export default function AdminAutoPay() {
       {modal?.kind === 'pay' && <PaymentForm pledge={modal.item} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'status' && <StatusChange pledge={modal.item} to={modal.to} onClose={() => setModal(null)} onDone={done} />}
       {modal?.kind === 'history' && (
-        <Modal title={`${modal.item.donor_name}: payments`} description={`${inr(modal.item.amount)} per ${FREQ[modal.item.frequency]?.per} · since ${formatDate(modal.item.started_at)}`} onClose={() => setModal(null)} footer={<button type="button" className={btn.primary} onClick={() => setModal(null)}>Close</button>}>
+        <Modal title={<><MemberName person={modal.item} lookup guest>{modal.item.donor_name}</MemberName> · Payments</>} description={`${inr(modal.item.amount)} per ${FREQ[modal.item.frequency]?.per} · since ${formatDate(modal.item.started_at)}`} onClose={() => setModal(null)} footer={<button type="button" className={btn.primary} onClick={() => setModal(null)}>Close</button>}>
           {!(modal.item.payments || []).length ? <p className="text-sm text-neutral-muted">No payments recorded yet.</p> : (
             <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200">
               {modal.item.payments.map(pay => (
@@ -231,7 +232,7 @@ function PaymentForm({ pledge, onClose, onDone }) {
   };
   const err = f => (error.field === f ? error.text : '');
   return (
-    <Modal title="Record payment" description={`${pledge.donor_name} · due ${formatDate(pledge.next_due_date)}`} size="sm" onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="pay-form" busy={busy}>Record payment</SubmitButton></>}>
+    <Modal title="Record payment" description={<><MemberName person={pledge} lookup guest>{pledge.donor_name}</MemberName> · due {formatDate(pledge.next_due_date)}</>} size="sm" onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="pay-form" busy={busy}>Record payment</SubmitButton></>}>
       <FeedbackForm id="pay-form" onSubmit={submit} className="space-y-4" noValidate>
         {error.text && !error.field && <Notice notice={{ tone: 'error', text: error.text }} />}
         <Field label="Amount received (₹)" error={err('amount')}>{id => <input id={id} className={inputCls} inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
@@ -260,7 +261,7 @@ function StatusChange({ pledge, to, onClose, onDone }) {
   };
   return (
     <ConfirmDialog title={copy[0]} confirmLabel={copy[2]} tone={to === 'CANCELLED' ? 'danger' : 'primary'} busy={busy} onClose={onClose} onConfirm={run}>
-      <p className="font-semibold text-neutral-900">{pledge.donor_name} · {inr(pledge.amount)} per {FREQ[pledge.frequency]?.per}</p>
+      <p className="font-semibold text-neutral-900"><MemberName person={pledge} lookup guest>{pledge.donor_name}</MemberName> · {inr(pledge.amount)} per {FREQ[pledge.frequency]?.per}</p>
       <p className="mt-1">{copy[1]}</p>
       {error && <div className="mt-3"><Notice notice={{ tone: 'error', text: error }} /></div>}
     </ConfirmDialog>

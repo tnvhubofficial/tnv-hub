@@ -1,3 +1,4 @@
+import MemberName from './admin/MemberName.jsx';
 import { useState, useEffect, useRef } from 'react';
 import { searchEventOrganisers } from '../lib/eventService.js';
 import Spinner from './Spinner.jsx';
@@ -102,7 +103,7 @@ export default function OrganiserSearchInput({
             >
               <div className="min-w-0">
                 <div className="text-xs font-bold text-neutral-900 truncate flex items-center gap-1.5">
-                  <span className="truncate">{m.name}</span>
+                  <span className="truncate"><MemberName person={m} memberId={m.id} picker /></span>
                   {m.tnv_id && (
                     <span className="text-[0.625rem] font-mono text-neutral-500 bg-neutral-100 px-1.5 py-0.5 rounded shrink-0">
                       {m.tnv_id}

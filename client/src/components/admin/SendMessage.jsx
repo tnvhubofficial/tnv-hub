@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { getSentMessages, logSentMessage, broadcastEmail } from '../../lib/adminService.js';
 import Spinner from '../Spinner.jsx';
@@ -18,7 +19,7 @@ const personalise = (text, m) => text.replaceAll('{name}', (m.full_name || 'Volu
 
 const formatWhen = value => {
   const d = new Date(value);
-  return isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour12: true, hour: '2-digit', minute: '2-digit' });
 };
 
 export default function SendMessage({ members, initialTab = 'compose' }) {
@@ -217,7 +218,7 @@ export default function SendMessage({ members, initialTab = 'compose' }) {
               return (
                 <li key={m.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-neutral-900">{m.full_name}</p>
+                    <p className="truncate text-sm font-semibold text-neutral-900"><MemberName person={m} memberId={m.id} picker /></p>
                     <p className="truncate text-[0.6875rem] text-neutral-500">{channel === 'email' ? m.email : m.phone} · {m.district_name}</p>
                   </div>
                   <a
@@ -273,7 +274,7 @@ export default function SendMessage({ members, initialTab = 'compose' }) {
                           <label className={`flex items-center gap-3 px-3 py-2 text-sm ${full ? 'opacity-50' : 'cursor-pointer hover:bg-neutral-50'}`}>
                             <input type="checkbox" checked={on} disabled={full} onChange={() => togglePick(m.id)} className="h-4 w-4 accent-brand-green" />
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold text-neutral-900">{m.full_name}</span>
+                              <span className="block truncate font-semibold text-neutral-900"><MemberName person={m} memberId={m.id} picker /></span>
                               <span className="block truncate text-[0.6875rem] text-neutral-500">{m.phone} · {m.district_name}</span>
                             </span>
                           </label>
@@ -287,7 +288,7 @@ export default function SendMessage({ members, initialTab = 'compose' }) {
                   <div className="flex flex-wrap gap-1.5">
                     {recipients.map(m => (
                       <button key={m.id} type="button" onClick={() => togglePick(m.id)} className="inline-flex items-center gap-1 rounded-full bg-brand-green-tint px-2.5 py-1 text-xs font-semibold text-brand-green-dark hover:bg-rose-50 hover:text-rose-700" title="Remove">
-                        {m.full_name} <span aria-hidden="true">×</span>
+                        <MemberName person={m} memberId={m.id} picker /> <span aria-hidden="true">×</span>
                       </button>
                     ))}
                   </div>

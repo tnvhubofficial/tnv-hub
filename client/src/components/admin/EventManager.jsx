@@ -1,3 +1,6 @@
+import { formatEventTimeRange } from '../../lib/publicDisplay.js';
+import MemberName from './MemberName.jsx';
+import EventDistrict from '../EventDistrict.jsx';
 import {EventQRButton} from '../../components/EventQRModal.jsx';
 import FeedbackForm, { notify, revealInvalid } from '../form/Feedback';
 import { useRef } from 'react';
@@ -507,9 +510,11 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
   };
 
   // Open Edit Page
-  const handleOpenEdit = (evt) => {
-    setEditingId(evt.id);
-    setEditingMinRegistered(evt.registered_count || 0);
+  const handleOpenEdit = (evt, duplicate = false) => {
+    // Only editable fields enter the form. A copy always takes the POST path.
+    if (duplicate) setDetailEventId(null);
+    setEditingId(duplicate ? null : evt.id);
+    setEditingMinRegistered(duplicate ? 0 : evt.registered_count || 0);
     setFormData({
       title: evt.title || '',
       category: evt.category || 'Palm seed plantation',
@@ -524,10 +529,10 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
       end_time: evt.end_time || '17:00',
       capacity: evt.capacity === null || evt.capacity === undefined || evt.capacity === '' ? 0 : evt.capacity,
       points: evt.points !== undefined ? evt.points : 50,
-      status: evt.status || 'Published',
+      status: duplicate ? 'Draft' : evt.status || 'Published',
       show_average_rating: Boolean(evt.show_average_rating),
-      scanner_username: evt.scanner_username || '',
-      scanner_password: evt.scanner_password || '',
+      scanner_username: duplicate ? '' : evt.scanner_username || '',
+      scanner_password: duplicate ? '' : evt.scanner_password || '',
       organizer_name: evt.organizer_name || '',
       image_url: evt.image_url || evt.banner_url || '',
       tags: Array.isArray(evt.tags) ? evt.tags.join(', ') : (evt.tags || ''),
@@ -538,7 +543,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
             { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }
           ],
       guests: Array.isArray(evt.guests) && evt.guests.length > 0
-        ? evt.guests
+        ? evt.guests.map(guest => ({ ...guest }))
         : [{ name: '', designation: '', organization: '' }],
       location_url: evt.location_url || ''
     });
@@ -1038,14 +1043,16 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                         {importPreview.rows.map((r, i) => (
                           <tr key={i} className={r.status === 'invalid' ? 'bg-red-50/40' : r.status === 'duplicate' ? 'bg-amber-50/40' : ''}>
                             <td className="py-2 px-3 font-mono text-neutral-500">#{r.rowNumber}</td>
-                            <td className="py-2 px-3 font-semibold text-neutral-ink">{r.name || '—'}</td>
+                            <td className="py-2 px-3 font-semibold text-neutral-ink"><MemberName person={r} lookup guest>{r.name || '—'}</MemberName></td>
                             <td className="py-2 px-3 text-neutral-600">
                               <div>{r.phone || '—'}</div>
                               <div className="text-[0.6875rem] text-neutral-500">{r.email || '—'}</div>
                             </td>
                             <td className="py-2 px-3 text-neutral-600">{r.district || '—'}</td>
                             <td className="py-2 px-3 text-neutral-600">
-                              {r.extra_members.length > 0 ? `+${r.extra_members.length} (${r.extra_members.map(m => m.name).join(', ')})` : '0'}
+                              {r.extra_members.length ? r.extra_members.map((m, j) => (
+                                <div key={j}><MemberName person={m} lookup guest /></div>
+                              )) : '0'}
                             </td>
                             <td className="py-2 px-3">
                               {r.status === 'ready' ? (
@@ -1138,7 +1145,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                           <tr className="hover:bg-neutral-50/60">
                             <td className="py-3 px-4 font-semibold text-neutral-ink">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span>{p.volunteer_name}</span>
+                                <span><MemberName person={p} lookup guest>{p.volunteer_name}</MemberName></span>
                                 {(p.participant_category || primaryAtt?.participant_category) && (
                                   <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
                                     {p.participant_category || primaryAtt?.participant_category}
@@ -1176,7 +1183,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                               )}
                             </td>
                             <td className="py-3 px-4 text-neutral-500 whitespace-nowrap">
-                              {p.registered_at ? new Date(p.registered_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
+                              {p.registered_at ? new Date(p.registered_at).toLocaleString('en-IN', { dateStyle: 'short', hour12: true, timeStyle: 'short' }) : '—'}
                             </td>
                             <td className="py-3 px-4">
                               {anyCheckedIn ? (
@@ -1186,7 +1193,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                                   </span>
                                   {primaryAtt?.checked_in_at && (
                                     <div className="text-[0.625rem] text-neutral-500">
-                                      {new Date(primaryAtt.checked_in_at).toLocaleTimeString('en-IN')}
+                                      {new Date(primaryAtt.checked_in_at).toLocaleTimeString('en-IN', { hour12: true })}
                                     </div>
                                   )}
                                 </div>
@@ -1210,14 +1217,14 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                             <tr key={`${regKey}-companions`} className="bg-indigo-50/40">
                               <td colSpan={6} className="px-4 py-3">
                                 <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-indigo-900 mb-2">
-                                  Accompanying Persons with {p.volunteer_name} ({accompanying.length})
+                                  Accompanying Persons with <MemberName person={p} lookup guest>{p.volunteer_name}</MemberName> ({accompanying.length})
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                   {accompanying.map((att, ai) => (
                                     <div key={att.ticket_id || ai} className="p-3 rounded-xl bg-white border border-indigo-200 flex items-center justify-between gap-2 text-xs">
                                       <div className="space-y-0.5 min-w-0">
                                         <div className="font-bold text-neutral-ink truncate">
-                                          {att.name}
+                                          <MemberName person={att} lookup guest />
                                           {att.participant_category && (
                                             <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[0.5625rem] font-semibold border border-emerald-200">
                                               {att.participant_category}
@@ -1570,6 +1577,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <div>
                           <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Full Name *</label>
+                          {person.name && <MemberName person={person} lookup guest />}
                           <OrganiserSearchInput
                             required
                             invalid={Boolean(fieldErrors[`organisers.${index}.name`])} value={person.name}
@@ -1577,7 +1585,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                               clearFieldError(`organisers.${index}.name`);
                               clearFieldError('organisers');
                               const updated = [...formData.organisers];
-                              updated[index] = { ...updated[index], name: val };
+                              updated[index] = { ...updated[index], name: val, user_id: '' };
                               setFormData({ ...formData, organisers: updated });
                             }}
                             onSelectMember={member => {
@@ -1803,6 +1811,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       className={`w-full rounded-lg border px-2.5 py-2 text-xs focus:outline-none ${errCls('end_time')}`}
                     />
                     {errText('end_time')}
+                    <p className="mt-2 text-xs font-semibold text-brand-green-dark">{formatEventTimeRange(formData)}</p>
                   </div>
                 </div>
               </div>
@@ -1857,6 +1866,11 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   </div>
                 </div>
 
+                <label className="block text-xs font-bold text-neutral-ink">
+                  Tags (comma-separated)
+                  <input value={formData.tags} onChange={e => setFormData({ ...formData, tags: e.target.value })}
+                    className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal" />
+                </label>
                 <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
                     Lifecycle Status
@@ -2174,9 +2188,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       </span>
                     )}
 
-                    <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-medium bg-neutral-100 text-neutral-700">
-                      📍 {detailEvent.district}
-                    </span>
+                    <EventDistrict district={detailEvent.district} />
 
                     <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-medium bg-brand-green-tint text-brand-green-dark">
                       🏛️ {detailEvent.department || detailEvent.wing}
@@ -2184,7 +2196,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                   </div>
 
                   <h2 className={`text-xl sm:text-2xl font-bold font-display leading-snug ${
-                    detailEvent.status === 'Completed' ? 'line-through text-neutral-500' : 'text-neutral-ink'
+                    detailEvent.status === 'Completed' ? 'text-neutral-700' : 'text-neutral-ink'
                   }`}>
                     {detailEvent.title}
                   </h2>
@@ -2211,6 +2223,10 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                     📄 Report {detailEvent.completion_report ? '✓' : ''}
                   </button>
 
+                  <button type="button" onClick={() => handleOpenEdit(detailEvent, true)}
+                    className="rounded-xl bg-brand-green-tint px-3.5 py-2 text-xs font-bold text-brand-green-dark">
+                    Duplicate
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(detailEvent)}
@@ -2362,7 +2378,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                 <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="text-xs text-amber-900">
                     <span className="font-bold">Event Proposal submitted by: </span>
-                    <span className="font-semibold">{detailEvent.created_by_name || 'Registered Member'}</span>
+                    <span className="font-semibold"><MemberName memberId={detailEvent.created_by_user_id}>{detailEvent.created_by_name || 'Registered Member'}</MemberName></span>
                     {detailEvent.created_by_email && <span className="text-amber-800"> ({detailEvent.created_by_email})</span>}
                     <p className="text-[0.6875rem] text-amber-700 mt-0.5">
                       Approving publishes the event to the public landing page and generates scanner credentials for organizers.
@@ -2473,7 +2489,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                         <span className="font-semibold text-neutral-ink">
                           {detailEvent.start_date}
                           {detailEvent.end_date && detailEvent.end_date !== detailEvent.start_date ? ` to ${detailEvent.end_date}` : ''}{' '}
-                          ({detailEvent.start_time} - {detailEvent.end_time})
+                          ({formatEventTimeRange(detailEvent)})
                         </span>
                       </div>
                       <div>
@@ -2520,7 +2536,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       {detailEvent.organisers.map((org, i) => (
                         <div key={i} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/70 text-xs space-y-1">
                           <div className="font-bold text-neutral-ink">
-                            {org.name}{' '}
+                            <MemberName person={org} lookup guest />{' '}
                             {org.designation && (
                               <span className="font-normal text-neutral-500">({org.designation})</span>
                             )}
@@ -2751,9 +2767,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                         </span>
                       )}
 
-                      <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-medium bg-neutral-100 text-neutral-700">
-                        📍 {evt.district}
-                      </span>
+                      <EventDistrict district={evt.district} />
 
                       <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-medium bg-brand-green-tint text-brand-green-dark">
                         🏛️ {evt.department || evt.wing}
@@ -2783,7 +2797,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                             setDetailEventId(evt.id);
                           }}
                           className={`text-left text-base sm:text-lg font-bold font-display leading-snug group-hover:text-brand-green-dark group-hover:underline transition-colors ${
-                            evt.status === 'Completed' ? 'line-through text-neutral-500' : 'text-neutral-ink'
+                            evt.status === 'Completed' ? 'text-neutral-700' : 'text-neutral-ink'
                           }`}
                         >
                           {evt.title}
@@ -2804,7 +2818,7 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       </span>
 
                       <span className="inline-flex items-center gap-1">
-                        🕒 {evt.start_time} - {evt.end_time}
+                        🕒 {formatEventTimeRange(evt)}
                       </span>
 
                       <span className="inline-flex items-center gap-1">
@@ -2837,7 +2851,14 @@ export default function EventManager({ initialStatusFilter = 'all' }) {
                       {evt.isPublished === false ? 'Unpublished' : 'Published'}
                     </span>
                   </div>
-                  <EventQRButton event={evt}/>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="rounded-xl bg-brand-green-tint px-3 py-2 text-xs font-bold text-brand-green-dark hover:underline"
+                      onKeyDown={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); handleOpenEdit(evt, true); }}>
+                      Duplicate
+                    </button>
+                    <EventQRButton event={evt}/>
+                  </div>
                   <span className="text-xs font-bold text-brand-green-dark shrink-0 inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                     Open &amp; Manage &rarr;
                   </span>

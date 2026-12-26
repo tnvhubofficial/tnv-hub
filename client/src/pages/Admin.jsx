@@ -1,3 +1,4 @@
+import MemberName, { MemberDirectory } from '../components/admin/MemberName.jsx';
 import ReceiptButton from '../components/ReceiptButton.jsx';
 import { ReceiptSettings, MembershipFiling } from '../components/admin/ReceiptControls.jsx';
 import CollaborationReview from '../components/admin/CollaborationReview.jsx';
@@ -49,6 +50,7 @@ import { getDonationsList } from '../lib/donationService.js';
 import AdminCollabOps from '../components/admin/AdminCollabOps.jsx';
 const EmailManagement = lazy(() => import('../components/admin/EmailManagement.jsx'));
 const AdminVerificationQueues = lazy(() => import('../components/admin/AdminVerificationQueues.jsx'));
+const PollManager = lazy(() => import('../components/admin/PollManager.jsx'));
 const EventManager = lazy(() => import('../components/admin/EventManager.jsx'));
 const TaskManager = lazy(() => import('../components/admin/TaskManager.jsx'));
 const ProjectManager = lazy(() => import('../components/admin/ProjectManager.jsx'));
@@ -85,7 +87,7 @@ const formatSafeTime = (dtStr) => {
   if (!dtStr) return 'Recently';
   try {
     const d = new Date(dtStr);
-    return isNaN(d.getTime()) ? 'Recently' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return isNaN(d.getTime()) ? 'Recently' : d.toLocaleTimeString([], { hour12: true, hour: '2-digit', minute: '2-digit' });
   } catch (_e) {
     return 'Recently';
   }
@@ -95,7 +97,7 @@ const formatSafeDateTime = (dtStr) => {
   if (!dtStr) return '';
   try {
     const d = new Date(dtStr);
-    return isNaN(d.getTime()) ? '' : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    return isNaN(d.getTime()) ? '' : d.toLocaleString([], { dateStyle: 'short', hour12: true, timeStyle: 'short' });
   } catch (_e) {
     return '';
   }
@@ -130,7 +132,7 @@ const MEMBERSHIP_FEE = 365;
 const approvalLine = a => {
   if (!a || a.status !== 'approved') return '';
   const when = a.approved_at
-    ? new Date(a.approved_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+    ? new Date(a.approved_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour12: true, hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })
     : '';
   if (a.approved_by_name) return `Approved by ${a.approved_by_name}${when ? ` on ${when}` : ''}`;
   return when ? `Approved on ${when}` : 'Approved';
@@ -160,6 +162,7 @@ const NAV_LABELS = {
   'messages-notices': 'Previous Notices',
   access: 'Admin Access',
   questions: 'Question Bank',
+  polls: 'Polling',
   events: 'Event Management',
   'events-all': 'Event Management: All Events',
   'events-published': 'Events: Published',
@@ -352,7 +355,7 @@ export default function Admin() {
   const navigate = useNavigate();
   const location = useLocation();
   const [adminUser, setAdminUser] = useState(() => getCurrentUser());
-  const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
+  const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/polls': 'polls', '/admin/tasks': 'tasks' }[location.pathname];
   const [activeNav, setActiveNav] = useState(() => {
     const params = new URLSearchParams(location.search);
     return params.get('nav') || params.get('tab') || location.state?.nav || routeNav || 'dashboard';
@@ -849,16 +852,19 @@ export default function Admin() {
     } finally { if(request === scoreRequest.current) setScoreLoading(false); }
   };
 
-  const openedMember = useRef(null);
+  const [profileError, setProfileError] = useState('');
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('member');
-    if (!id || loading || !roles.length || openedMember.current === id) return;
-    const member = applicants.find(a => a.id === id);
-    if (member) {
-      openedMember.current = id;
-      handleOpenEvaluation(member);
-    }
-  }, [location.search, loading, roles, applicants]);
+    if (!id) return;
+    let active = true;
+    getQueue({ member: id }).then(result => {
+      if (!active) return;
+      const member = result.data?.queue?.find(row => row.id === id);
+      if (member) handleOpenEvaluation(member);
+      else setProfileError('This profile is unavailable or outside your admin access.');
+    });
+    return () => { active = false; };
+  }, [location.search]);
 
   const handleCloseEvaluation = () => {
     setSelectedApplicant(null);
@@ -1514,12 +1520,11 @@ export default function Admin() {
     const events = [];
     list.forEach(a => {
       if (!a) return;
-      const name = a.full_name || a.username || 'A volunteer';
-      if (a.created_at) events.push({ at: a.created_at, kind: 'registered', text: `${name} registered`, sub: a.district_name });
-      if (a.membership_paid_at) events.push({ at: a.membership_paid_at, kind: 'paid', text: `${name} paid the ₹${MEMBERSHIP_FEE} membership fee` });
-      if (a.latest_call_at) events.push({ at: a.latest_call_at, kind: 'call', text: `Call with ${name}: ${a.call_status || 'logged'}` });
-      if (a.approved_at) events.push({ at: a.approved_at, kind: 'approved', text: `${name} was approved`, sub: a.tnv_id });
-      if (a.blocked && a.blocked_at) events.push({ at: a.blocked_at, kind: 'blocked', text: `${name} was blocked` });
+      if (a.created_at) events.push({ member: a, at: a.created_at, kind: 'registered', text: `registered`, sub: a.district_name });
+      if (a.membership_paid_at) events.push({ member: a, at: a.membership_paid_at, kind: 'paid', text: `paid the ₹${MEMBERSHIP_FEE} membership fee` });
+      if (a.latest_call_at) events.push({ member: a, at: a.latest_call_at, kind: 'call', text: `was called · ${a.call_status || 'logged'}` });
+      if (a.approved_at) events.push({ member: a, at: a.approved_at, kind: 'approved', text: `was approved`, sub: a.tnv_id });
+      if (a.blocked && a.blocked_at) events.push({ member: a, at: a.blocked_at, kind: 'blocked', text: `was blocked` });
     });
     return events
       .filter(e => !isNaN(new Date(e.at).getTime()))
@@ -2044,6 +2049,8 @@ export default function Admin() {
       title: 'Operations',
       menus: [
         { id: 'calls', module: 'calls', label: 'Call Log Operations', icon: 'phone', nav: 'calls', badge: metrics.totalCalls },
+        ...(isMasterAdmin || adminUser?.role === 'admin'
+          ? [{ id: 'polls', module: 'events', label: 'Polling', icon: 'clipboard', nav: 'polls' }] : []),
         { id: 'events', module: 'events', label: 'Event Management', icon: 'calendar', nav: 'events' },
         { id: 'tasks', module: 'tasks', label: 'Task Coordination', icon: 'clipboard', nav: 'tasks' },
         { id: 'support', module: 'support', label: 'Queries & Complaints', icon: 'chat', nav: 'support' },
@@ -2079,7 +2086,11 @@ export default function Admin() {
   };
 
   return (
+    <MemberDirectory members={applicants}>
     <div className="h-screen bg-neutral-bg text-neutral-ink flex flex-col md:flex-row antialiased font-sans overflow-hidden">
+      {profileError && <div role="alert" className="fixed top-4 right-4 z-50 rounded-xl bg-white p-4 text-red-800 shadow-lg">
+        {profileError} <button className="font-bold" onClick={() => setProfileError('')}>Dismiss</button>
+      </div>}
       {sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/60 z-40 md:hidden transition-opacity"
@@ -2599,7 +2610,7 @@ export default function Admin() {
                               {(m.full_name || m.username || 'V').charAt(0).toUpperCase()}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold text-neutral-900 truncate">{m.full_name || m.username}</p>
+                              <p className="text-xs font-bold text-neutral-900 truncate"><MemberName person={m} memberId={m.id} picker /></p>
                               <p className="text-[0.6875rem] text-neutral-500 truncate">
                                 {m.district_name || 'Tamil Nadu'} · {timeAgo(m.created_at)}
                               </p>
@@ -2635,7 +2646,7 @@ export default function Admin() {
                         <li key={idx} className="flex gap-3 text-xs">
                           <span className={`mt-1 w-2 h-2 rounded-full shrink-0 ${ACTIVITY_DOT[e.kind]}`} />
                           <div className="min-w-0">
-                            <p className="font-semibold text-neutral-800 break-words">{e.text}</p>
+                            <p className="font-semibold text-neutral-800 break-words"><MemberName person={e.member} memberId={e.member.id} /> {e.text}</p>
                             <p className="text-[0.6875rem] text-neutral-500">
                               {timeAgo(e.at)}{e.sub ? ` · ${e.sub}` : ''}
                             </p>
@@ -2691,7 +2702,7 @@ export default function Admin() {
                         return (
                           <li key={b.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
                             <div className="min-w-0">
-                              <p className="font-bold text-neutral-900 truncate">{b.full_name || b.username}</p>
+                              <p className="font-bold text-neutral-900 truncate"><MemberName person={b} memberId={b.id} /></p>
                               <p className="text-[0.6875rem] text-neutral-500">
                                 {b.daysAway === 0 ? 'Today' : b.daysAway === 1 ? 'Tomorrow' : `In ${b.daysAway} days`} · turns {b.turning}
                               </p>
@@ -2956,7 +2967,7 @@ export default function Admin() {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-neutral-ink">
-                          {applicant.full_name || applicant.username || 'Unnamed applicant'}
+                          <MemberName person={applicant} memberId={applicant.id} />
                         </p>
                         <p className="mt-1 text-xs text-neutral-muted">
                           {applicant.district_name || 'District not specified'}
@@ -3052,7 +3063,7 @@ export default function Admin() {
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-neutral-900 truncate max-w-[140px]">
-                            {log.candidate_name}
+                            <MemberName person={log}>{log.candidate_name}</MemberName>
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded text-[0.625rem] font-bold ${log.status === 'Attending'
@@ -3261,6 +3272,8 @@ export default function Admin() {
               </span>
               <p className="mt-4 text-sm text-neutral-muted max-w-md mx-auto">{SOON_FEATURES[soonKey].text}</p>
             </section>
+          ) : activeNav === 'polls' ? (
+            <PollManager />
           ) : (activeNav === 'events' || activeNav.startsWith('events-')) ? (
             <EventManager
               initialStatusFilter={
@@ -3354,7 +3367,7 @@ export default function Admin() {
                         return (
                           <tr key={a.id} className="hover:bg-neutral-50/60 transition-colors">
                             <td className="py-3 px-3">
-                              <div className="font-bold text-neutral-900">{a.full_name || a.username}</div>
+                              <div className="font-bold text-neutral-900"><MemberName person={a} memberId={a.id} /></div>
                               <div className="text-[0.6875rem] text-neutral-500">{a.phone} · {a.district_name || 'Tamil Nadu'}</div>
                             </td>
                             <td className="py-3 px-3 text-neutral-600">{formatShortDate(a.created_at)}</td>
@@ -3775,7 +3788,7 @@ export default function Admin() {
                                   )}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="font-bold text-neutral-900 text-sm truncate">{app.full_name || app.username}</div>
+                                  <div className="font-bold text-neutral-900 text-sm truncate"><MemberName person={app} memberId={app.id} /></div>
                                   <div className="text-[0.6875rem] text-neutral-500 truncate">
                                     {app.phone}{app.email ? ` · ${app.email}` : ''}
                                   </div>
@@ -3847,7 +3860,7 @@ export default function Admin() {
                                 {isApproved ? (
                                   <>
                                     <div className="font-semibold text-neutral-800 truncate" title={approvalLine(app)}>{app.approved_by_name || 'Admin'}</div>
-                                    <div className="text-[0.6875rem] text-neutral-500 truncate">{app.approved_at ? new Date(app.approved_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : 'Time not recorded'}</div>
+                                    <div className="text-[0.6875rem] text-neutral-500 truncate">{app.approved_at ? new Date(app.approved_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour12: true, hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : 'Time not recorded'}</div>
                                   </>
                                 ) : <span className="text-[0.6875rem] text-neutral-400">Not approved yet</span>}
                               </div>
@@ -3983,7 +3996,7 @@ export default function Admin() {
                     Screening call
                   </h3>
                   <p className="text-xs text-emerald-200">
-                    Candidate: {callModalApplicant.full_name || callModalApplicant.username} • {callModalApplicant.district_name}
+                    Candidate: <MemberName person={callModalApplicant} memberId={callModalApplicant.id} /> • {callModalApplicant.district_name}
                   </p>
                 </div>
               </div>
@@ -4510,6 +4523,10 @@ export default function Admin() {
                           <h5 className="font-display text-sm font-bold text-brand-green-dark">1. Personal Information</h5>
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                             {renderBox('Full Name', a.full_name)}
+                            {renderBox('TNV ID', a.tnv_id)}
+                            {renderBox('Role / Position', a.appointment_title || a.role || a.preferred_designation)}
+                            {renderBox('Registration status', a.status || a.application_status)}
+                            {renderBox('Registered on', a.created_at && new Date(a.created_at).toLocaleDateString('en-IN'))}
                             {renderBox('Mobile Number', a.phone)}
                             {renderBox('Email Address', a.email)}
                             {renderBox('Date of Birth', a.dob ? `${a.dob}${ageYears !== null ? ` (${ageYears} years)` : ''}` : null)}
@@ -4875,7 +4892,7 @@ export default function Admin() {
               <div>
                 <h3 className="font-display text-lg font-extrabold text-rose-800">Delete Member Permanently</h3>
                 <p className="mt-1 text-xs text-neutral-600">
-                  This will wipe all details for <strong>{deleteTarget.full_name || deleteTarget.username}</strong>
+                  This will wipe all details for <strong><MemberName person={deleteTarget} memberId={deleteTarget.id} /></strong>
                   {deleteTarget.tnv_id ? ` (${deleteTarget.tnv_id})` : ''} from the database (profile, login account, payments, call logs, and registrations). This cannot be undone.
                 </p>
               </div>
@@ -4948,6 +4965,7 @@ export default function Admin() {
       )}
 
     </div>
+    </MemberDirectory>
   );
 }
 

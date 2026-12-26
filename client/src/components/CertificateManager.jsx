@@ -1,3 +1,4 @@
+import { SITE_URL } from '../lib/publicDisplay.js';
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 
@@ -348,7 +349,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
           ctx.fillText(attendeeName, pixelX, pixelY);
 
           // 3. Generate QR code as Data URL
-          const qrText = `${window.location.origin}/verify/certificate/${encodeURIComponent(verificationId || 'TNV-SAMPLE')}`;
+          const qrText = `${SITE_URL}/verify/certificate/${encodeURIComponent(verificationId || 'TNV-SAMPLE')}`;
           const qrCanvas = document.createElement('canvas');
           await QRCode.toCanvas(qrCanvas, qrText, {
             margin: 1,

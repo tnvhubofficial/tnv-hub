@@ -6,6 +6,7 @@
 // - Step 4: Fixed Rs 365 payment, sequence starting from 0001, PDF generation
 // - Step 5: Applicant Dashboard (Under Review status, zero whatsapp links, guard checks, login)
 
+const { siteUrl, formatEventTimeRange } = require('./lib/publicDisplay.mjs');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -1190,7 +1191,7 @@ const mailer = createMailer({
   supabaseBridge,
   // Rebuild deferred attachments without storing private PDFs in the mail log.
   async receiptAttachments({ kind, meta, to }) {
-    const base = (process.env.PORTAL_URL || 'https://tnv-hub-official.vercel.app').replace(/\/$/, '');
+    const base = siteUrl();
     const no = meta.receipt_no;
     if (kind === 'donation') {
       const d = await donations.findDonationByReceipt(no);
@@ -1230,31 +1231,7 @@ async function latestPaidAt(profile) {
   return dates.sort((a, b) => new Date(a) - new Date(b)).pop() || null;
 }
 
-// The public address of the portal, for links printed on cards and letters.
-// PORTAL_URL wins; on Vercel the forwarded host is the real domain; in local
-// development the page that asked (the Vite dev server) is used.
-function publicBaseUrl(req) {
-  if (process.env.PORTAL_URL) return process.env.PORTAL_URL.replace(/\/$/, '');
-  const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-  if (fwdHost && !/^(localhost|127\.0\.0\.1)(:|$)/.test(fwdHost)) {
-    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
-    return `${proto}://${fwdHost}`;
-  }
-  try {
-    const ref = new URL(req.headers.referer || req.headers.origin || '');
-    if (/^(localhost|127\.0\.0\.1)$/.test(ref.hostname)) return ref.origin;
-  } catch (_e) { }
-  return `http://${req.headers.host || 'localhost:3000'}`;
-}
-
-function emailPortalBaseUrl(req) {
-  if (process.env.PORTAL_URL) return process.env.PORTAL_URL.replace(/\/$/, '');
-  const base = publicBaseUrl(req);
-  if (base && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|$)/i.test(base)) {
-    return base.replace(/\/$/, '');
-  }
-  return 'https://tnv-hub-official.vercel.app';
-}
+const publicBaseUrl = () => siteUrl();
 
 function attachVerificationFields(publicProfile) {
   if (!publicProfile || typeof publicProfile !== 'object') return publicProfile;
@@ -1539,6 +1516,13 @@ async function routeRequest(req, res) {
 
   req.phase1 = phase1;
 
+  if (/^\/api\/(admin\/)?polls(?:\/|$)/.test(pathname)) {
+    return require('./routes/polls')({
+      req, res, pathname, getAuthUser, sendJson, readBody: getTaskReqRawBody,
+      storage: supabaseBridge, secret: SECRET_KEY
+    });
+  }
+
   if (pathname === '/api/notifications' || pathname === '/api/notifications/read') {
     const user = await getAuthUser(req);
     if (!user) return sendJson(res, 401, { error: 'Please sign in.' });
@@ -1676,7 +1660,7 @@ async function routeRequest(req, res) {
         const st = resolveEventStatus(e);
         return st === 'Ongoing' || st === 'Published' || st === 'Upcoming';
       }).length;
-      const baseUrl = emailPortalBaseUrl(req);
+      const baseUrl = siteUrl();
       const jpegBuf = await renderOverviewCardJpeg({ baseUrl, upcomingCount });
       res.writeHead(200, {
         'Content-Type': 'image/jpeg',
@@ -1701,7 +1685,7 @@ async function routeRequest(req, res) {
     try {
       await syncEventsFromStorage({ bypassCache: false });
       const evt = evtId ? inMemoryEvents.find(e => e.id === evtId) : null;
-      const baseUrl = emailPortalBaseUrl(req);
+      const baseUrl = siteUrl();
       const isPublic = evt && isEventPubliclyVisible(evt, resolveEventStatus);
       let jpegBuf;
       if (isPublic) {
@@ -1728,7 +1712,7 @@ async function routeRequest(req, res) {
     } catch (err) {
       console.error('[OG EVENT ERROR]', evtId, err);
       try {
-        const baseUrl = emailPortalBaseUrl(req);
+        const baseUrl = siteUrl();
         const fallbackBuf = await renderOverviewCardJpeg({ baseUrl, upcomingCount: 0 });
         res.writeHead(200, {
           'Content-Type': 'image/jpeg',
@@ -1763,13 +1747,12 @@ async function routeRequest(req, res) {
     if (shouldServeOgHtml) {
       // Use cached snapshot for fast crawler response (<100ms on warm cache); bust only when cache is cold
       await syncEventsFromStorage({ bypassCache: false });
-      const baseUrl = emailPortalBaseUrl(req);
+      const baseUrl = siteUrl();
       const evt = targetEventId ? inMemoryEvents.find(e => e.id === targetEventId) : null;
       const meta = targetEventId
         ? buildEventOgMeta(evt, {
             baseUrl,
-            resolveStatus: resolveEventStatus,
-            preferQueryUrl: Boolean(!pathEventId && queryEventId)
+            resolveStatus: resolveEventStatus
           })
         : buildEventOgMeta(null, {
             baseUrl,
@@ -1794,7 +1777,10 @@ async function routeRequest(req, res) {
             if (!pageRes.ok) throw new Error(`client page ${pageRes.status}`);
             html = await pageRes.text();
           }
-          html = html.replace(/<title>[\s\S]*?<\/title>/i, ogBlock);
+          // Remove root metadata before inserting the event card.
+          html = html
+            .replace(/<(?:link\s+rel="canonical"|meta\s+(?:property="og:|name="twitter:))[^>]*>/gi, '')
+            .replace(/<title>[\s\S]*?<\/title>/i, () => ogBlock);
         } catch (_e) {
           const safeRedirect = isSharePageEndpoint
             ? `<script>window.location.replace(${JSON.stringify(meta.url)});</script>`
@@ -2096,16 +2082,19 @@ async function routeRequest(req, res) {
         }
 
         const rawImageUrl = (body.image_url || body.banner_url || '').trim();
-        // A copied event may carry another event's banner link: use that event's stored image
-        const copiedFrom = typeof rawImageUrl === 'string' && rawImageUrl.match(/\/api\/events\/([^/?#]+)\/banner/);
-        const sourceEvent = copiedFrom ? inMemoryEvents.find(e => e.id === decodeURIComponent(copiedFrom[1])) : null;
+        await syncEventsFromStorage({ bypassCache: true });
+        // The list substitutes a banner endpoint for large uploads. Persist the
+        // actual poster so deleting or editing the source cannot change a copy.
+        const copiedFrom = rawImageUrl.match(/^\/api\/events\/([^/?#]+)\/banner(?:\?|$)/);
+        const sourceEvent = copiedFrom && inMemoryEvents.find(e => e.id === decodeURIComponent(copiedFrom[1]));
+        if (copiedFrom && (!sourceEvent || !(listed(sourceEvent) || isEventOrganiser(authUser, sourceEvent)))) {
+          return sendJson(res, 400, { error: 'Source poster unavailable. Choose a new poster.' });
+        }
         const normalizedBanner = sourceEvent
           ? (sourceEvent.image_url || sourceEvent.banner_url || '')
           : normalizeEventImageUrl(rawImageUrl);
 
-        await syncEventsFromStorage({ bypassCache: true });
-
-        const eventId = `evt-${Date.now()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+        const eventId = 'evt-' + Date.now() + '-' + crypto.randomUUID();
 
         // Use custom scanner credentials if provided; auto-generate when published/ongoing if blank
         const customScannerUser = String(body.scanner_username || '').trim();
@@ -2180,7 +2169,7 @@ async function routeRequest(req, res) {
           ok: true,
           event: newEvent,
           message: isAdmin
-            ? 'Event created and published successfully.'
+            ? (initialStatus === 'Draft' ? 'Event draft saved.' : 'Event created successfully.')
             : 'Event proposal submitted successfully. It will be reviewed by the Master Admin.'
         });
       } catch (err) {
@@ -2368,7 +2357,7 @@ async function routeRequest(req, res) {
               currentEvent.scanner_password = 'TNV' + Math.floor(100000 + Math.random() * 900000);
             }
 
-            const portalBase = emailPortalBaseUrl(req);
+            const portalBase = siteUrl();
             // Notify Creator
             if (currentEvent.created_by_email) {
               notify({
@@ -2434,7 +2423,7 @@ async function routeRequest(req, res) {
                   full_name: currentEvent.created_by_name,
                   event_title: currentEvent.title,
                   reason,
-                  portal_base_url: emailPortalBaseUrl(req)
+                  portal_base_url: siteUrl()
                 })
               });
             }
@@ -3245,7 +3234,7 @@ async function routeRequest(req, res) {
           currentEvent.updated_at = new Date().toISOString();
           if (!await syncEventsToStorage()) return storageFailure();
 
-          const portalBase = emailPortalBaseUrl(req);
+          const portalBase = siteUrl();
           const regMailBatch = [
             {
               to: volunteerEmail,
@@ -3255,7 +3244,7 @@ async function routeRequest(req, res) {
                 primary_name: volunteerName,
                 event_title: currentEvent.title,
                 event_date: currentEvent.start_date,
-                event_time: `${currentEvent.start_time || '09:00'} - ${currentEvent.end_time || '17:00'}`,
+                event_time: formatEventTimeRange(currentEvent),
                 venue: currentEvent.venue,
                 district: currentEvent.district,
                 attendees,
@@ -3280,7 +3269,7 @@ async function routeRequest(req, res) {
                   primary_name: att.name,
                   event_title: currentEvent.title,
                   event_date: currentEvent.start_date,
-                  event_time: `${currentEvent.start_time || '09:00'} - ${currentEvent.end_time || '17:00'}`,
+                  event_time: formatEventTimeRange(currentEvent),
                   venue: currentEvent.venue,
                   district: currentEvent.district,
                   attendees: [att],
@@ -3598,7 +3587,7 @@ async function routeRequest(req, res) {
             inMemoryEventRegistrations.push(registration);
             createdRegistrations.push(registration);
 
-            const portalBaseUrl = emailPortalBaseUrl(req);
+            const portalBaseUrl = siteUrl();
             // Queue confirmation email with all passes to primary email
             mailBatch.push({
               to: item.email,
@@ -3610,7 +3599,7 @@ async function routeRequest(req, res) {
                 event_id: currentEvent.id,
                 event_title: currentEvent.title,
                 event_date: currentEvent.start_date,
-                event_time: `${currentEvent.start_time || '09:00'} - ${currentEvent.end_time || '17:00'}`,
+                event_time: formatEventTimeRange(currentEvent),
                 venue: currentEvent.venue,
                 district: currentEvent.district,
                 attendees,
@@ -3635,7 +3624,7 @@ async function routeRequest(req, res) {
                     event_id: currentEvent.id,
                     event_title: currentEvent.title,
                     event_date: currentEvent.start_date,
-                    event_time: `${currentEvent.start_time || '09:00'} - ${currentEvent.end_time || '17:00'}`,
+                    event_time: formatEventTimeRange(currentEvent),
                     venue: currentEvent.venue,
                     district: currentEvent.district,
                     attendees: [att],
@@ -6254,7 +6243,7 @@ async function routeRequest(req, res) {
           const b64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
           const sig = crypto.createHmac('sha256', SECRET_KEY).update(b64).digest('base64url');
           const resetToken = `${b64}.${sig}`;
-          const portalBase = emailPortalBaseUrl(req);
+          const portalBase = siteUrl();
           const resetUrl = `${portalBase}/reset-password?token=${encodeURIComponent(resetToken)}`;
           const msg = mailTemplates.passwordResetEmail({
             full_name: target.full_name || 'Volunteer',
@@ -6709,7 +6698,10 @@ async function routeRequest(req, res) {
 
     if (supabaseBridge.isConfigured()) {
       try {
-        const { photos, proof } = parsedUrl.query;
+        const { photos, proof, member } = parsedUrl.query;
+        if (member && (!/^[0-9a-f-]{36}$/i.test(member) || photos || proof)) {
+          return sendJson(res, 400, { error: 'Invalid member selection' });
+        }
         const media = photos || proof;
         if (media) {
           const ids = String(media).split(',');
@@ -6719,7 +6711,7 @@ async function routeRequest(req, res) {
           }
         }
         const compact = !media && parsedUrl.query.compact === 'true';
-        const rows = await supabaseBridge.getAdminQueue(token, { compact, photos, proof });
+        const rows = await supabaseBridge.getAdminQueue(token, { compact, photos, proof, member });
         const queue = await phase1.decorateQueue(rows, user, { includeActivity: !media });
         res.setHeader('Cache-Control', 'private, no-store');
         if (media) {
@@ -6734,7 +6726,8 @@ async function routeRequest(req, res) {
     }
 
     // In-Memory Fallback Queue (All volunteer applicants)
-    const queue = inMemoryProfiles.filter(p => p.role !== 'master_admin' && p.username !== 'masteradmin').map(p => {
+    const queue = inMemoryProfiles.filter(p => p.role !== 'master_admin' && p.username !== 'masteradmin'
+      && (!parsedUrl.query.member || p.id === parsedUrl.query.member)).map(p => {
       const calls = inMemoryCallLogs.filter(c => c.profile_id === p.id).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
       const latest = calls[0] || null;
       const marked = inMemoryScores.filter(x => x.profile_id === p.id);

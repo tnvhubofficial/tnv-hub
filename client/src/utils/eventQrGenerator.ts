@@ -1,21 +1,17 @@
+import { eventInvite, eventUrl, formatEventTimeRange, formatVenue } from '../lib/publicDisplay.js';
 import QRCode from 'qrcode';
 type EventData = {
   id: string;
   title: string;
   start_date?: string;
   start_time?: string;
+  end_time?: string;
   district?: string;
   venue?: string;
 };
 const green = '#134e2a';
 const qrColor = '#000000';
-export function eventUrl(id: string) {
-  const base =
-    import.meta.env.PUBLIC_SITE_URL ||
-    import.meta.env.VITE_PUBLIC_SITE_URL ||
-    'https://tnv-hub-official.vercel.app';
-  return base.replace(/\/+$/, '') + '/events/' + encodeURIComponent(id);
-}
+export { eventUrl };
 function canvas(width: number, height = width) {
   const node = document.createElement('canvas');
   node.width = width;
@@ -115,8 +111,8 @@ export async function eventQrGenerator(event: EventData) {
   }
   if (lines.length > 3) lines.splice(2, Infinity, lines.slice(2).join(' '));
   lines.forEach((line, i) => card.fillText(line, 540, 315 + (i - (lines.length - 1) / 2) * 63, 880));
-  const date = [event.start_date, event.start_time].filter(Boolean).join(' · ');
-  const place = [event.district, event.venue].filter(Boolean).join(' · ');
+  const date = [event.start_date, formatEventTimeRange(event)].filter(Boolean).join(' · ');
+  const place = formatVenue(event);
   card.font = '32px Arial';
   card.fillStyle = '#34473d';
   card.fillText(date, 540, 436, 870);
@@ -130,6 +126,6 @@ export async function eventQrGenerator(event: EventData) {
     svg,
     raw: await png(ctx),
     card: await png(card),
-    invite: [event.title, date, place, 'View details & register'].filter(Boolean).join('\n'),
+    invite: eventInvite(event),
   };
 }

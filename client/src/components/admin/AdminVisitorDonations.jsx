@@ -1,3 +1,5 @@
+import MemberName from './MemberName.jsx';
+import { SITE_URL } from '../../lib/publicDisplay.js';
 import ReceiptButton from '../ReceiptButton.jsx';
 import ReceiptFields, { receiptErrors } from '../ReceiptFields.jsx';
 import { exportReceipts } from './receiptExport.js';
@@ -192,7 +194,7 @@ export default function AdminVisitorDonations({ mode = 'donations', onCountChang
 function DonorCell({ d }) {
   return (
     <div className="min-w-0">
-      <p className="font-semibold text-neutral-900">{d.donor_name || 'Anonymous supporter'}{d.is_anonymous && <span className="ml-1.5 text-xs font-normal text-neutral-500">(anonymous)</span>}</p>
+      <p className="font-semibold text-neutral-900"><MemberName person={d} lookup guest>{d.donor_name || 'Anonymous supporter'}</MemberName>{d.is_anonymous && <span className="ml-1.5 text-xs font-normal text-neutral-500">(anonymous)</span>}</p>
       <p className="text-xs text-neutral-muted">{[d.donor_phone, d.donor_email].filter(Boolean).join(' · ') || 'No contact details'}</p>
     </div>
   );
@@ -249,7 +251,7 @@ function DonationTable({ rows, onReview }) {
 
 function ReceiptTable({ rows, onCopied }) {
   const copy = async no => {
-    const url = `${window.location.origin}/verify/donation/${encodeURIComponent(no)}`;
+    const url = `${SITE_URL}/verify/donation/${encodeURIComponent(no)}`;
     try { await navigator.clipboard.writeText(url); onCopied(`Verification link for ${no} copied.`); } catch (_e) { onCopied(url); }
   };
   return (
@@ -346,7 +348,7 @@ function ReviewModal({ donation: d, onClose, onDone }) {
   );
 
   return (
-    <Modal title={`${inr(d.amount)} from ${d.donor_name || 'Anonymous supporter'}`} description={`Reference ${d.id}`} onClose={onClose} footer={footer} size="lg">
+    <Modal title={<>{inr(d.amount)} from <MemberName person={d} lookup guest>{d.donor_name || 'Anonymous supporter'}</MemberName></>} description={`Reference ${d.id}`} onClose={onClose} footer={footer} size="lg">
       <div className="space-y-4">
         {error && <Notice notice={{ tone: 'error', text: error }} />}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">

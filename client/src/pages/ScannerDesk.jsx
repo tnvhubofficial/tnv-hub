@@ -1,3 +1,4 @@
+import { formatTime, formatEventTimeRange } from '../lib/publicDisplay.js';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import jsQR from 'jsqr';
@@ -71,7 +72,7 @@ function ScanResultCard({ result, onShowCompanions }) {
       </div>
       {result.type === 'warning' && att.checked_in_at && (
         <p className="mt-0.5 text-xs font-semibold text-amber-900">
-          First checked in at {new Date(att.checked_in_at).toLocaleTimeString('en-IN')}
+          First checked in at {new Date(att.checked_in_at).toLocaleTimeString('en-IN', { hour12: true })}
         </p>
       )}
 
@@ -336,10 +337,10 @@ export default function ScannerDesk() {
       const resultObj = {
         type: isAlready ? 'warning' : 'success',
         message: isAlready
-          ? `Attendee "${att.name}" was ALREADY checked in earlier at ${att.checked_in_at ? new Date(att.checked_in_at).toLocaleTimeString('en-IN') : 'gate'}.`
+          ? `Attendee "${att.name}" was ALREADY checked in earlier at ${att.checked_in_at ? new Date(att.checked_in_at).toLocaleTimeString('en-IN', { hour12: true }) : 'gate'}.`
           : `✓ Check-in Verified! Welcome ${att.name}!`,
         attendee: att,
-        timestamp: new Date().toLocaleTimeString('en-IN')
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: true })
       };
       setScanResult(resultObj);
       setRecentScans(prev => [resultObj, ...prev.slice(0, 9)]);
@@ -353,7 +354,7 @@ export default function ScannerDesk() {
       const errorObj = {
         type: 'error',
         message: res.data?.error || `Ticket "${code}" not found for this event. Please verify with attendee.`,
-        timestamp: new Date().toLocaleTimeString('en-IN')
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: true })
       };
       setScanResult(errorObj);
       setRecentScans(prev => [errorObj, ...prev.slice(0, 9)]);
@@ -446,13 +447,13 @@ export default function ScannerDesk() {
       setScanResult({
         type: 'success',
         message: nextVal ? '🔓 Checkout Desk Opened! Participants can now submit ratings and download certificates.' : '🔒 Checkout Desk Closed.',
-        timestamp: new Date().toLocaleTimeString('en-IN')
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: true })
       });
     } else {
       setScanResult({
         type: 'error',
         message: res.data?.error || 'Failed to toggle checkout desk status.',
-        timestamp: new Date().toLocaleTimeString('en-IN')
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour12: true })
       });
     }
   };
@@ -637,11 +638,11 @@ export default function ScannerDesk() {
                 <strong>Checkout Desk:</strong>{' '}
                 {isCheckoutOpen
                   ? 'OPEN · Attendees can now submit feedback and unlock their certificates.'
-                  : `CLOSED · Opens automatically 1 hr before end (${scannerSession.event?.end_time || '17:00'}) until event end, or via toggle above.`}
+                  : `CLOSED · Opens automatically 1 hr before end (${formatTime(scannerSession.event?.end_time || '17:00')}) until event end, or via toggle above.`}
               </span>
             </div>
             <span className="text-[0.6875rem] font-mono text-neutral-500 shrink-0">
-              Schedule: {scannerSession.event?.start_time || '09:00'} - {scannerSession.event?.end_time || '17:00'}
+              Schedule: {formatEventTimeRange(scannerSession.event)}
             </span>
           </div>
 

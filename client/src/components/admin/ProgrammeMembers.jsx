@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { useMemo, useState } from 'react';
 import { setMemberProgramme } from '../../lib/adminService.js';
 
@@ -107,7 +108,7 @@ export default function ProgrammeMembers({ members, onUpdate }) {
           {list.map(m => (
             <li key={m.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-neutral-900">{m.full_name}</p>
+                <p className="truncate text-sm font-bold text-neutral-900"><MemberName person={m} memberId={m.id} /></p>
                 <p className="truncate text-[0.6875rem] text-neutral-500">
                   {[m.phone, m.district_name, m.tnv_id, m.membership_paid_at ? `Paid ${formatDate(m.membership_paid_at)}` : ''].filter(Boolean).join(' · ')}
                 </p>

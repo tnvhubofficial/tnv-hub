@@ -28,16 +28,13 @@ function plainText(value) {
     .replace(/[*_\x60~#]/g, '').replace(/\s+/g, ' ').trim();
 }
 
+const { formatEventTimeRange, formatVenue, coordinators, preview } = require('./publicDisplay.mjs');
+
 function eventSummary(event, includeTitle) {
-  const lead = event.organisers?.[0];
   const date = String(event.start_date || '').split('-').reverse().join('/');
-  const facts = [includeTitle && plainText(event.title), date,
-    [event.start_time, event.end_time].filter(Boolean).join(' - '),
-    [event.venue, event.district].filter(Boolean).join(', ').slice(0, 60),
-    [lead?.name || event.organizer_name, lead?.phone || event.organizer_contact].filter(Boolean).join(' '),
-    plainText(event.description)
-  ];
-  return facts.filter(Boolean).join(' · ').slice(0, 220);
+  return preview([includeTitle && plainText(event.title), date, formatEventTimeRange(event),
+    formatVenue(event), ...coordinators(event), plainText(event.description)
+  ].filter(Boolean).join(' · '), 220);
 }
 
 // Read only the uploaded header, never fetch an organiser-supplied URL.

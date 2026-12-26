@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import { siteUrl, eventUrl } from './lib/publicDisplay.js';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { getToken } from './lib/session.js';
 import { getCurrentUser } from './lib/authService.js';
@@ -13,6 +14,7 @@ const Login = lazy(() => import('./pages/Login.jsx'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
 const Donate = lazy(() => import('./pages/Donate.jsx'));
+const Polls = lazy(() => import('./pages/Polls.jsx'));
 const Events = lazy(() => import('./pages/Events.jsx'));
 const District = lazy(() => import('./pages/District.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
@@ -44,6 +46,18 @@ const PageFallback = (
 
 export default function App() {
   const location = useLocation();
+  useEffect(() => {
+    const { pathname, search } = location;
+    const id = pathname === '/events' ? new URLSearchParams(search).get('event')
+      : pathname.match(/^\/events\/(?!scan$)([^/]+)\/?$/)?.[1];
+    const url = id ? eventUrl(id) : siteUrl(pathname);
+    const image = siteUrl(id ? '/api/og/event/' + encodeURIComponent(id) + '.jpg'
+      : pathname === '/events' ? '/api/og/events-overview.jpg' : '/tnv-logo.png');
+    document.querySelector('link[rel="canonical"]').href = url;
+    document.querySelector('meta[property="og:url"]').content = url;
+    document.querySelector('meta[property="og:image"]').content = image;
+    document.querySelector('meta[name="twitter:image"]').content = image;
+  }, [location.pathname, location.search]);
   const user = getCurrentUser();
   const collaborationPortal = getToken() && location.search !== '?public=1';
   const memberEvents = location.pathname === '/events' && !location.search && getToken()
@@ -67,6 +81,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/donate" element={<Donate />} />
+        <Route path="/polls" element={<Polls />} />
         <Route path="/campaigns" element={<Campaigns />} />
         <Route path="/crowdfunding" element={<Campaigns />} />
         {!memberEvents && <Route path="/events" element={<Events />} />}
@@ -95,6 +110,7 @@ export default function App() {
       <Route path="/admin/queue" element={<Admin />} />
       <Route path="/admin/applicants/:id" element={<AdminReview />} />
       <Route path="/admin/questions" element={<ManageQuestions />} />
+      <Route path="/admin/polls" element={<Admin />} />
       <Route path="/admin/events" element={<Admin />} />
       <Route path="/admin/tasks" element={<Admin />} />
       <Route path="/scanner" element={<ScannerDesk />} />

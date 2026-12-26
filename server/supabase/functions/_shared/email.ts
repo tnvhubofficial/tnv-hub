@@ -61,7 +61,7 @@ export async function sendEmail({ to, subject, html, text }: SendEmailParams): P
  * Spec rule: Username and login link only. NEVER password.
  */
 export async function sendWelcomeEmail(email: string, username: string, fullName: string): Promise<boolean> {
-  const portalUrl = Deno?.env?.get('PORTAL_URL') || process?.env?.PORTAL_URL || 'https://portal.tnv.org';
+  const portalUrl = 'https://tamilnaduvolunteers.org';
   const loginUrl = `${portalUrl}/login`;
 
   const subject = 'Welcome to TNV Hub Portal - Registration Received';

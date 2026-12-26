@@ -16,12 +16,14 @@ const EMPTY_FIELDS = {
 export const DISTRICT_PLACEHOLDERS = PLACEHOLDERS;
 
 const byId = new Map(registration.districts.map(d => [d.id, d.name]));
-export const ZONES = [
+/** @type {Array<[string, number[]]>} */
+const zoneDistrictIds = [
   ['North Zone', [3, 2, 10, 33, 37, 5, 39, 22, 36, 34, 9, 31, 40]],
   ['Central Zone', [26, 29, 16, 1, 20, 15, 35, 19, 12]],
   ['West Zone', [4, 8, 23, 17, 6, 13, 32, 18]],
   ['South Zone', [30, 28, 11, 38, 14, 7, 25, 27, 21, 24]]
-].map(([name, ids]) => ({ name, districts: ids.map(id => byId.get(id)) }));
+];
+export const ZONES = zoneDistrictIds.map(([name, ids]) => ({ name, districts: ids.map(id => byId.get(id)) }));
 
 export const DISTRICTS = ZONES.flatMap(zone =>
   zone.districts.map(name => ({ ...PLACEHOLDERS, name, zone: zone.name }))

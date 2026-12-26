@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -39,7 +40,7 @@ function formatDateTimeIst(iso) {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
-    hour: 'numeric',
+    hour12: true, hour: 'numeric',
     minute: '2-digit',
     timeZone: 'Asia/Kolkata'
   });
@@ -238,9 +239,9 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
 
   const openReasonModal = (row, nextStatus) => {
     const titles = {
-      needs_info: `Request Info — ${row.full_name}`,
-      rejected: `Reject Member — ${row.full_name}`,
-      unverified: `Revert Verified Status — ${row.full_name}`
+      needs_info: 'Request Info',
+      rejected: 'Reject Member',
+      unverified: 'Revert Verified Status'
     };
     const labels = {
       needs_info: 'Send Request Info Note',
@@ -711,7 +712,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
                       )}
                     </td>
                     <td className="px-3 py-3">
-                      <div className="font-bold text-neutral-900">{row.full_name}</div>
+                      <div className="font-bold text-neutral-900"><MemberName person={row} memberId={row.id} /></div>
                       <div className="font-mono text-[0.6875rem] text-neutral-500">{row.tnv_id || 'Pending ID'}</div>
                     </td>
                     <td className="px-3 py-3">
@@ -852,7 +853,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
       {actionModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
           <FeedbackForm onSubmit={submitReasonModal} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl space-y-4">
-            <h3 className="font-display text-base font-bold text-neutral-900">{actionModal.title}</h3>
+            <h3 className="font-display text-base font-bold text-neutral-900"><>{actionModal.title} — <MemberName person={actionModal.row} memberId={actionModal.row.id} /></></h3>
             {actionModal.nextStatus === 'rejected' && (
               <p className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-800">
                 Confirming rejection will move this member out of active verification and record a permanent audit entry.
@@ -945,7 +946,7 @@ export default function AdminVerificationQueues({ currentUser, onOpenProfile, on
                   <div key={log.id} className="rounded-xl border border-neutral-200 bg-neutral-50/70 p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-neutral-900">
-                        {log.target_name} ({log.target_tnv_id || log.target_user_id})
+                        <MemberName memberId={log.target_user_id}>{log.target_name}</MemberName> ({log.target_tnv_id || log.target_user_id})
                       </span>
                       <span className="text-[0.6875rem] text-neutral-500">{formatDateTimeIst(log.timestamp)}</span>
                     </div>

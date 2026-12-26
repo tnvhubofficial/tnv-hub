@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { getAdminAccessList, grantAdminAccess, revokeAdminAccess } from '../../lib/adminService.js';
 import Spinner from '../Spinner.jsx';
@@ -153,7 +154,7 @@ export default function AdminAccess({ members, districts, onChanged }) {
                 return (
                   <li key={m.id} className="flex items-center justify-between gap-3 px-3 py-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-neutral-900">{m.full_name}</p>
+                      <p className="truncate text-sm font-semibold text-neutral-900"><MemberName person={m} memberId={m.id} picker /></p>
                       <p className="truncate text-[0.6875rem] text-neutral-500">{[m.tnv_id, m.district_name, m.assembly_constituency, m.email].filter(Boolean).join(' · ')}</p>
                     </div>
                     {isAdminAlready ? (
@@ -182,7 +183,7 @@ export default function AdminAccess({ members, districts, onChanged }) {
       {chosen && (
         <div className="space-y-4 rounded-xl border border-brand-green/40 p-4">
           <div>
-            <p className="text-sm font-bold text-neutral-900">{chosen.isNew ? 'Give access to' : 'Change access for'} {chosen.full_name}</p>
+            <p className="text-sm font-bold text-neutral-900">{chosen.isNew ? 'Give access to' : 'Change access for'} <MemberName person={chosen} /></p>
             <p className="text-[0.6875rem] text-neutral-500">{[chosen.email, chosen.district_name].filter(Boolean).join(' · ')}</p>
           </div>
 
@@ -271,7 +272,7 @@ export default function AdminAccess({ members, districts, onChanged }) {
             {state.admins.map(a => (
               <li key={a.profile_id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3.5">
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-neutral-900">{a.full_name}</p>
+                  <p className="text-sm font-bold text-neutral-900"><MemberName person={a} /></p>
                   <p className="text-[0.6875rem] text-neutral-500">
                     {Array.isArray(a.districts) && a.districts.length ? a.districts.join(', ') : 'All districts'}
                     {Array.isArray(a.constituencies) && a.constituencies.length ? ` · ${a.constituencies.join(', ')}` : ''}

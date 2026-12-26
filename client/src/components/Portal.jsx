@@ -1,3 +1,4 @@
+import MemberName from './admin/MemberName.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -76,6 +77,7 @@ export function AnnouncementForm({ members }) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = new FormData(form);
+    if (audience === 'individual' && !data.has('targetUserIds')) return setMessage('Choose at least one volunteer.');
     setBusy(true);
     const res = await post('/api/notifications', { ...Object.fromEntries(data), targetDistrict: Number(data.get('targetDistrict')), targetUserIds: data.getAll('targetUserIds') });
     setBusy(false);
@@ -91,7 +93,17 @@ export function AnnouncementForm({ members }) {
       </select></label>
       {audience === 'zone' && <label>Zone<select className={input} name="targetZone">{ZONES.map(z => <option key={z.name}>{z.name}</option>)}</select></label>}
       {audience === 'district' && <label>District<select className={input} name="targetDistrict">{registration.districts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
-      {audience === 'individual' && <label>Volunteers<select multiple required className={input} name="targetUserIds">{members.map(m => <option key={m.id} value={m.id}>{m.full_name} · {m.email}</option>)}</select></label>}
+      {audience === 'individual' && (
+        <fieldset className="max-h-48 space-y-2 overflow-auto rounded-xl border p-3">
+          <legend>Volunteers</legend>
+          {members.map(m => (
+            <label key={m.id} className="flex items-center gap-2">
+              <input type="checkbox" name="targetUserIds" value={m.id} />
+              <span><MemberName person={m} memberId={m.id} /> · {m.email}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <label>Title<input name="title" className={input} required maxLength={160} /></label>
       <label>Portal link (optional)<input name="actionUrl" className={input} placeholder="/events" /></label>
       <label className="sm:col-span-2">Message<textarea name="body" className={input} required maxLength={4000} /></label>

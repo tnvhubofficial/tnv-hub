@@ -10,10 +10,7 @@ const BRAND = { green: '#14532D', greenMid: '#166534', yellow: '#FACC15', tint: 
 const esc = v => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-function portalUrl(path = '', baseUrl = null) {
-  const base = String(baseUrl || process.env.PORTAL_URL || 'https://tnv-hub-official.vercel.app').replace(/\/$/, '');
-  return `${base}${path}`;
-}
+const { siteUrl: portalUrl } = require('../lib/publicDisplay.mjs');
 
 // The TNV logo, served from the portal (client/public/tnv-logo.png)
 const logoUrl = (baseUrl = null) => portalUrl('/tnv-logo.png', baseUrl);
@@ -250,7 +247,7 @@ ${button(portalUrl('/feedback'), 'View on Feedback Page')}
 // ---- Event Approved Notification (to Creator) ----
 function eventApproved({ full_name, event_title, event_date, event_district, event_id, portal_base_url }) {
   const subject = `Event Approved: "${event_title}" is now Published!`;
-  const eventLink = portalUrl(event_id ? `/events?event=${encodeURIComponent(event_id)}` : '/events', portal_base_url);
+  const eventLink = portalUrl(event_id ? `/events/${encodeURIComponent(event_id)}` : '/events', portal_base_url);
   const html = layout({
     baseUrl: portal_base_url,
     preheader: `Your event proposal "${event_title}" has been approved and published on TNV Hub.`,
@@ -297,7 +294,7 @@ ${button(dashLink, 'Go to Dashboard')}`
 // ---- Event Organiser Appointed Notification ----
 function eventOrganiserAppointed({ full_name, event_title, event_date, venue, scanner_username, scanner_password, event_id, portal_base_url }) {
   const subject = `Appointed as Event Organiser: "${event_title}"`;
-  const eventLink = portalUrl(event_id ? `/events?event=${encodeURIComponent(event_id)}` : '/events', portal_base_url);
+  const eventLink = portalUrl(event_id ? `/events/${encodeURIComponent(event_id)}` : '/events', portal_base_url);
   const html = layout({
     baseUrl: portal_base_url,
     preheader: `You have been appointed as an official organiser for "${event_title}".`,

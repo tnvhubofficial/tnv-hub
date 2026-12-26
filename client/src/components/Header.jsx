@@ -12,6 +12,7 @@ const NAV = [
   { label: 'Volunteers', to: '/volunteers' },
   { label: 'Contact', href: '/#contact' },
   { label: 'Events', to: '/events' },
+  { label: 'Polling', to: '/polls' },
   { label: 'Campaigns', to: '/campaigns' },
   { label: 'Workshop', href: 'https://tnv-workshop.vercel.app', external: true },
   { label: 'Donate', to: '/donate' },

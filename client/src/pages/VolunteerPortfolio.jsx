@@ -1,3 +1,4 @@
+import { siteUrl } from '../lib/publicDisplay.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import Spinner from '../components/Spinner.jsx';
@@ -143,7 +144,7 @@ export default function VolunteerPortfolio() {
   }, [p, filter, sort]);
 
   const share = async () => {
-    const url = window.location.href;
+    const url = siteUrl(window.location.pathname);
     try {
       if (navigator.share) {
         await navigator.share({ title: `${p.full_name} – TNV Volunteer`, url });

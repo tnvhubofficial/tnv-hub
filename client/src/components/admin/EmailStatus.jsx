@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import Spinner from '../Spinner.jsx';
@@ -30,7 +31,7 @@ const STATUS_STYLE = {
 };
 
 const formatWhen = iso => (iso
-  ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+  ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour12: true, hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
   : '—');
 
 function Tile({ label, value, note, tone = 'text-neutral-900' }) {
@@ -225,7 +226,7 @@ export default function EmailStatus({ adminEmail = '' }) {
                     <tr key={e.id} className="align-top">
                       <td className="py-2.5 pr-3 whitespace-nowrap text-neutral-600">{formatWhen(e.sent_at || e.created_at)}</td>
                       <td className="py-2.5 pr-3 min-w-0">
-                        <p className="font-semibold text-neutral-900">{e.to_name || '—'}</p>
+                        <p className="font-semibold text-neutral-900"><MemberName person={{ email: e.to }} lookup>{e.to_name || e.to}</MemberName></p>
                         <p className="text-neutral-500 break-all">{e.to}</p>
                       </td>
                       <td className="py-2.5 pr-3 whitespace-nowrap text-neutral-700">{KIND_LABEL[e.kind] || e.kind}</td>
@@ -247,7 +248,7 @@ export default function EmailStatus({ adminEmail = '' }) {
                     <p className="font-bold text-neutral-900 min-w-0 break-words">{e.subject}</p>
                     <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[0.625rem] font-bold uppercase ${STATUS_STYLE[e.status] || STATUS_STYLE.skipped}`}>{e.status}</span>
                   </div>
-                  <p className="mt-1 text-neutral-600 break-all">{e.to_name ? `${e.to_name} · ` : ''}{e.to}</p>
+                  <p className="mt-1 text-neutral-600 break-all"><MemberName person={{ email: e.to }} lookup>{e.to_name || '—'}</MemberName> · {e.to}</p>
                   <p className="mt-0.5 text-neutral-500">{KIND_LABEL[e.kind] || e.kind} · {formatWhen(e.sent_at || e.created_at)}</p>
                   {e.error && <p className="mt-1 text-rose-700">{e.error}</p>}
                 </li>

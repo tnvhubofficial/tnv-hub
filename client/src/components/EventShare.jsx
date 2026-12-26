@@ -1,3 +1,4 @@
+import { eventInvite, eventUrl } from '../lib/publicDisplay.js';
 import SocialIcon from './SocialIcon';
 import { todayIST } from '../lib/eventService';
 
@@ -28,20 +29,7 @@ function warmEventOg(eventId) {
 }
 
 export function WhatsAppShare({ event }) {
-  const lead = event.organisers?.[0];
-  const date = event.start_date?.split('-').reverse().join('/');
-  const venue = [event.venue, event.district].filter(Boolean).join(', ');
-  const contact = lead?.phone || event.organizer_contact;
-  const message = [
-    '*' + event.title + '*', 'Tamil Nadu Volunteers (TNV)', '',
-    event.excerpt.slice(0, 180), '',
-    '*Date:* ' + date,
-    '*Time:* ' + [event.start_time, event.end_time].filter(Boolean).join(' - '),
-    '*Venue:* ' + venue,
-    '*Coordinator:* ' + (lead?.name || event.organizer_name || 'TNV') + (contact ? ' (' + contact + ')' : ''),
-    '', 'Register & View Details:',
-    'https://tnv-hub-official.vercel.app/events/' + encodeURIComponent(event.id)
-  ].join('\n');
+  const message = eventInvite(event) + '\n' + eventUrl(event.id);
   return (
     <a href={'https://wa.me/?text=' + encodeURIComponent(message)} target="_blank" rel="noopener noreferrer"
       onMouseEnter={() => warmEventOg(event.id)}

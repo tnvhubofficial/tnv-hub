@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import ReceiptButton from '../ReceiptButton.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -71,7 +72,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
   );
 
   return (
-    <Modal title={`Payment: ${member.full_name || member.username}`} description={`${member.phone || ''}${member.district_name ? ` · ${member.district_name}` : ''}`} onClose={onClose} footer={footer} size="lg">
+    <Modal title={<>Payment · <MemberName person={member} memberId={member.id} /></>} description={`${member.phone || ''}${member.district_name ? ` · ${member.district_name}` : ''}`} onClose={onClose} footer={footer} size="lg">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={tone}>{label}</Badge>

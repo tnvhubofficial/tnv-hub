@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
@@ -112,7 +113,7 @@ export default function AdminCoordinatorDonations() {
                   return (
                     <tr key={c.id} className={TABLE.row}>
                       <td className={TABLE.td}>
-                        <p className="font-semibold text-neutral-900">{c.coordinator_name}</p>
+                        <p className="font-semibold text-neutral-900"><MemberName person={c} lookup guest>{c.coordinator_name}</MemberName></p>
                         <p className="text-xs text-neutral-muted">{[c.district, c.wing, c.phone].filter(Boolean).join(' · ')}</p>
                       </td>
                       <td className={TABLE.td}>
@@ -212,7 +213,7 @@ function CollectionForm({ item, onClose, onDone }) {
     return run(() => recordCoordinatorCollection(item.id, { ...form, amount: Number(form.amount), donor_count: Number(form.donor_count) || 1 }), d => onDone(`${inr(form.amount)} recorded for ${item.coordinator_name}. It stays with the coordinator until settled.`, d));
   };
   return (
-    <Modal title="Record collection" description={`${item.coordinator_name} · ${item.district}`} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="collect-form" busy={busy}>Record</SubmitButton></>}>
+    <Modal title="Record collection" description={<><MemberName person={item} lookup guest>{item.coordinator_name}</MemberName> · {item.district}</>} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="collect-form" busy={busy}>Record</SubmitButton></>}>
       <FeedbackForm id="collect-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {generalError}
         <Field label="Amount collected (₹)" error={err('amount')}>{id => <input id={id} className={inputCls} inputMode="decimal" value={form.amount} onChange={e => set('amount', e.target.value.replace(/[^\d.]/g, ''))} />}</Field>
@@ -232,7 +233,7 @@ function SettleForm({ item, onClose, onDone }) {
     return run(() => remitCoordinatorCollection({ id: item.id, amount: item.pending_amount, ...form }), d => onDone(`${inr(item.pending_amount)} from ${item.coordinator_name} marked as received at the trust.`, d));
   };
   return (
-    <Modal title="Settle with the trust" description={`${item.coordinator_name} · ${item.district}`} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="settle-form" busy={busy}>Mark {inr(item.pending_amount)} received</SubmitButton></>}>
+    <Modal title="Settle with the trust" description={<><MemberName person={item} lookup guest>{item.coordinator_name}</MemberName> · {item.district}</>} onClose={onClose} footer={<><button type="button" className={btn.secondary} onClick={onClose}>Cancel</button><SubmitButton form="settle-form" busy={busy}>Mark {inr(item.pending_amount)} received</SubmitButton></>}>
       <FeedbackForm id="settle-form" onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         {generalError}
         <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3 text-sm sm:col-span-2">
@@ -256,7 +257,7 @@ function History({ item, onClose }) {
   const entries = item.entries || [];
   const settlements = item.settlements || [];
   return (
-    <Modal title={`${item.coordinator_name}: history`} description={`${item.district} · ${inr(item.collected_amount)} collected`} onClose={onClose} size="lg" footer={<button type="button" className={btn.primary} onClick={onClose}>Close</button>}>
+    <Modal title={<><MemberName person={item} lookup guest>{item.coordinator_name}</MemberName> · History</>} description={`${item.district} · ${inr(item.collected_amount)} collected`} onClose={onClose} size="lg" footer={<button type="button" className={btn.primary} onClick={onClose}>Close</button>}>
       <div className="space-y-5">
         <div>
           <h4 className="mb-2 text-sm font-semibold text-neutral-900">Collections</h4>

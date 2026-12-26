@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { AnnouncementForm } from '../Portal.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ const formatBytes = bytes => {
 };
 
 const formatWhen = iso => (iso
-  ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
+  ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour12: true, hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })
   : '—');
 
 function readFileAsBase64(file) {
@@ -579,7 +580,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
                               className="rounded border-neutral-300 text-brand-green"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="font-bold text-neutral-800 truncate">{m.full_name}</p>
+                              <p className="font-bold text-neutral-800 truncate"><MemberName person={m} memberId={m.id} /></p>
                               <p className="text-[0.6875rem] text-neutral-500 truncate">
                                 {m.email} {m.district_name ? `· ${m.district_name}` : ''}
                               </p>
@@ -634,7 +635,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
                               className="rounded border-neutral-300 text-brand-green"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="font-bold text-neutral-800 truncate">{d.name}</p>
+                              <p className="font-bold text-neutral-800 truncate"><MemberName person={d} lookup guest /></p>
                               <p className="text-[0.6875rem] text-neutral-500 truncate">{d.email}</p>
                             </div>
                           </label>
@@ -882,7 +883,7 @@ export default function EmailManagement({ members = [], adminEmail = '' }) {
           <div className="xl:col-span-5 bg-white rounded-2xl shadow-sm border border-brand-green-tint p-4 sm:p-5 space-y-3 xl:sticky xl:top-4">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-sm text-brand-green-dark font-display">Live Email Preview</h4>
-              <span className="text-[0.6875rem] text-neutral-500">Sample: {previewRecipient.name || previewRecipient.email}</span>
+              <span className="text-[0.6875rem] text-neutral-500">Sample: <MemberName person={previewRecipient} lookup>{previewRecipient.name || previewRecipient.email}</MemberName></span>
             </div>
             <div className="rounded-xl border border-neutral-200 overflow-hidden bg-neutral-100">
               <div className="bg-brand-green px-4 py-3 text-white">

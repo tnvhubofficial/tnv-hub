@@ -1,3 +1,5 @@
+import { formatEventTimeRange } from '../lib/publicDisplay.js';
+import EventDistrict from '../components/EventDistrict.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -268,11 +270,12 @@ function UpcomingEvents() {
           <ul className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {events.slice(0, 3).map(event => (
               <li key={event.id} className="flex flex-col rounded-2xl border border-brand-green-tint bg-white p-5 shadow-sm">
-                <p className="text-xs font-bold text-brand-green">{formatEventDate(event.start_date)}</p>
+                <EventDistrict district={event.district} />
+                <p className="mt-3 text-xs font-bold text-brand-green">{formatEventDate(event.start_date)} · {formatEventTimeRange(event)}</p>
                 <h3 className="mt-2 font-display text-lg font-bold text-neutral-ink">{event.title}</h3>
                 {event.description && <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.excerpt}</p>}
-                {(event.venue || event.district) && (
-                  <p className="mt-3 text-sm text-neutral-muted">{[event.venue, event.district].filter(Boolean).join(' · ')}</p>
+                {event.venue && (
+                  <p className="mt-3 text-sm text-neutral-muted">{event.venue}</p>
                 )}
                 <Link to={`/events?event=${encodeURIComponent(event.id)}`} className="mt-auto inline-flex min-h-tap items-center pt-4 text-sm font-bold text-brand-green-dark hover:underline">
                   View details &amp; participate &rarr;

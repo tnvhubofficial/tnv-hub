@@ -1,3 +1,4 @@
+import { formatEventTimeRange } from '../lib/publicDisplay.js';
 
 /**
  * Compiles a comprehensive TNV Event Completion Report into a clean, print-ready A4 PDF.
@@ -83,7 +84,7 @@ export async function generateEventReportPdf({ event, report }) {
   const metrics = report?.metrics || {};
   const row1Values = [
     `${event?.district || 'Statewide'} - ${event?.venue || 'TNV Center'}`,
-    `${event?.start_date || 'N/A'} (${event?.start_time || '09:00'} - ${event?.end_time || '17:00'})`,
+    `${event?.start_date || 'N/A'} (${formatEventTimeRange(event)})`,
     event?.department || event?.wing || 'Operations Wing'
   ];
   const row2Values = [

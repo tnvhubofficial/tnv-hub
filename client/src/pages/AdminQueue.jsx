@@ -1,3 +1,4 @@
+import MemberName from '../components/admin/MemberName.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { getQueue, getFollowups } from '../lib/adminService.js';
@@ -215,7 +216,7 @@ export default function AdminQueue() {
                     filteredApplicants.map(app => (
                       <tr key={app.id} className="hover:bg-neutral-bg/60 transition-colors">
                         <td className="px-4 py-3.5">
-                          <div className="font-semibold text-neutral-ink">{app.full_name}</div>
+                          <div className="font-semibold text-neutral-ink"><MemberName person={app} memberId={app.id} /></div>
                           <div className="text-xs text-neutral-muted font-mono">@{app.username}</div>
                         </td>
                         <td className="px-4 py-3.5">{app.district_name || 'Tamil Nadu'}</td>
@@ -260,7 +261,7 @@ export default function AdminQueue() {
                   {followups.map(f => (
                     <div key={f.id} className="flex items-center justify-between rounded-lg border border-brand-yellow/40 bg-brand-yellow-tint/30 p-4">
                       <div>
-                        <div className="font-bold text-neutral-ink">{f.full_name} (@{f.username})</div>
+                        <div className="font-bold text-neutral-ink"><MemberName person={f} memberId={f.id} /> (@{f.username})</div>
                         <div className="text-xs text-neutral-muted">
                           Callback scheduled for: <strong className="text-brand-green-dark font-mono">{f.callback_time || 'Pending'}</strong>
                         </div>

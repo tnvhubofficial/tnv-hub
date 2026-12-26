@@ -1,3 +1,5 @@
+import EventDistrict from '../components/EventDistrict.jsx';
+import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
 import ReceiptButton from '../components/ReceiptButton.jsx';
 import { api } from '../lib/api.js';
 import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
@@ -125,7 +127,7 @@ async function renderVolunteerCertificateBlob(cert) {
         // 3. Draw QR code
         const qrPos = cert.qr_position || { x: 50, y: 80, size: 120 };
         const qrCanvas = document.createElement('canvas');
-        const verifyUrl = `${window.location.origin}/verify/certificate/${encodeURIComponent(cert.registration_id || 'TNV')}`;
+        const verifyUrl = `${SITE_URL}/verify/certificate/${encodeURIComponent(cert.registration_id || 'TNV')}`;
         await QRCode.toCanvas(qrCanvas, verifyUrl, {
           margin: 1,
           width: qrPos.size || 120,
@@ -859,9 +861,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                           <span className={`h-1.5 w-1.5 rounded-full ${badge.dot}`} />
                           {phase === 'live' ? 'Live Now' : badge.label}
                         </span>
-                        <span className="text-[0.6875rem] font-bold px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
-                          📍 {evt.district}
-                        </span>
+                        <EventDistrict district={evt.district} />
                       </div>
 
                       <div className="flex items-start gap-3">
@@ -877,7 +877,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                         )}
                         <div>
                           <h4 className={`text-sm font-bold font-display leading-snug ${
-                            evt.status === 'Completed' ? 'line-through text-neutral-500' : 'text-neutral-ink'
+                            evt.status === 'Completed' ? 'text-neutral-700' : 'text-neutral-ink'
                           }`}>
                             {evt.title}
                           </h4>
@@ -888,7 +888,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       </div>
 
                       <div className="text-[0.6875rem] text-neutral-500 space-y-0.5 pt-1">
-                        <div>📅 {evt.start_date} ({evt.start_time} - {evt.end_time})</div>
+                        <div>📅 {evt.start_date} ({formatEventTimeRange(evt)})</div>
                         <div className="truncate">📍 {evt.venue}</div>
                         {evt.location_url && (
                           <a href={evt.location_url} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline font-semibold block">
@@ -1018,7 +1018,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       }`} />
                       {prop.status === 'Pending Approval' ? 'Pending Admin Approval' : prop.status === 'Rejected' ? 'Rejected' : 'Approved'}
                     </span>
-                    <span className="text-xs text-neutral-muted font-mono">{prop.district}</span>
+                    <EventDistrict district={prop.district} />
                   </div>
 
                   <h4 className="text-sm font-bold font-display text-neutral-ink leading-snug">
@@ -1030,7 +1030,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   </p>
 
                   <div className="text-[0.6875rem] text-neutral-500 space-y-0.5">
-                    <div>📅 {prop.start_date} ({prop.start_time} - {prop.end_time})</div>
+                    <div>📅 {prop.start_date} ({formatEventTimeRange(prop)})</div>
                     <div>📍 {prop.venue}</div>
                   </div>
 
@@ -1250,7 +1250,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                     <span className="inline-block px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-brand-green-tint text-brand-green-dark border border-brand-green-tint">
                       Lead Organiser Desk
                     </span>
-                    <span className="text-xs text-neutral-muted">📍 {evt.district}</span>
+                    <EventDistrict district={evt.district} />
                   </div>
 
                   <div>
@@ -1258,7 +1258,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       {evt.title}
                     </h4>
                     <p className="text-xs text-neutral-muted mt-0.5">
-                      📅 {evt.start_date} • {evt.venue}
+                      📅 {evt.start_date} · {formatEventTimeRange(evt)} • {evt.venue}
                     </p>
                   </div>
 
@@ -2654,7 +2654,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
-                hour: '2-digit',
+                hour12: true, hour: '2-digit',
                 minute: '2-digit'
               })
             : 'No deadline';
@@ -2664,7 +2664,7 @@ function VolunteerTasksFeed({ userProfile, workspace }) {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric',
-                hour: '2-digit',
+                hour12: true, hour: '2-digit',
                 minute: '2-digit'
               })
             : null;
@@ -3741,6 +3741,12 @@ export default function Dashboard() {
                 <span className="text-xs text-emerald-300/60">&rarr;</span>
               </button>
 
+              <Link to="/polls" className="flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium text-emerald-100/80 hover:bg-white/10 hover:text-white">
+                <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path d="M4 20h16M6 17V9m6 8V4m6 13v-6" />
+                </svg>
+                Polling
+              </Link>
               {/* My Tasks Tab */}
               <button
                 type="button"

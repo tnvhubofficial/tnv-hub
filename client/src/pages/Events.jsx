@@ -1,3 +1,5 @@
+import EventDistrict from '../components/EventDistrict.jsx';
+import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
 import {EventQRButton} from '../components/EventQRModal.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { getDistrictBySlug } from '../data/districts';
@@ -703,7 +705,7 @@ export default function Events() {
     const qrPixelY = ((qrPos.y || 80) / 100) * canvas.height;
     const qrPixelSize = Math.round((qrPos.size || 70) * (canvas.width / 1200));
 
-    const verificationUrl = `${window.location.origin}/verify/certificate/${encodeURIComponent(certData.attendee?.ticket_id || certData.event?.id || 'TNV')}`;
+    const verificationUrl = `${SITE_URL}/verify/certificate/${encodeURIComponent(certData.attendee?.ticket_id || certData.event?.id || 'TNV')}`;
     const qrDataUrl = await QRCode.toDataURL(verificationUrl, {
       margin: 1,
       width: qrPixelSize,
@@ -817,6 +819,13 @@ export default function Events() {
   }, [tabs, statusFilter, selectedDistrict, selectedCategory, selectedDepartment, search]);
 
   const selectedEvent = tabs.All.find(event => event.id === selectedEventId);
+  useEffect(() => {
+    if (!selectedEvent) return;
+    const title = [selectedEvent.district, selectedEvent.title, 'Tamil Nadu Volunteers'].filter(Boolean).join(' · ');
+    const tags = document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"]');
+    tags.forEach(tag => { tag.content = title; });
+    return () => tags.forEach(tag => { tag.content = 'Tamil Nadu Volunteers'; });
+  }, [selectedEvent]);
 
   return (
     <div className="bg-neutral-bg min-h-screen py-10 sm:py-16">
@@ -1063,9 +1072,7 @@ export default function Events() {
                           </button>
                         ) : null
                       )}
-                      <span className="max-w-[8rem] truncate text-xs font-bold px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-xs text-white">
-                        📍 {evt.district}
-                      </span>
+                      <EventDistrict district={evt.district} />
                     </div>
                   </div>
 
@@ -1085,7 +1092,7 @@ export default function Events() {
                       </div>
 
                       <h3 className={`text-xl font-bold font-display leading-snug ${
-                        evt.status === 'Completed' ? 'line-through text-neutral-500' : 'text-neutral-ink'
+                        evt.status === 'Completed' ? 'text-neutral-700' : 'text-neutral-ink'
                       }`}>
                         {evt.title}
                       </h3>
@@ -1101,7 +1108,7 @@ export default function Events() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                           </svg>
                           <span>
-                            <strong>Date:</strong> {formatEventDate(evt.start_date)} ({evt.start_time} - {evt.end_time})
+                            <strong>Date:</strong> {formatEventDate(evt.start_date)} ({formatEventTimeRange(evt)})
                           </span>
                         </div>
 
@@ -2154,9 +2161,6 @@ export default function Events() {
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-brand-green-tint text-brand-green-dark">
                   {getEventCategory(selectedEvent)}
                 </span>
-                <span className="px-3 py-1 rounded-full text-xs font-semibold bg-white border border-neutral-200 text-neutral-700">
-                  📍 {selectedEvent.district}
-                </span>
               </div>
             </div>
 
@@ -2202,9 +2206,6 @@ export default function Events() {
                       </div>
                     )}
                     <div className="absolute z-20 bottom-4 left-6 flex flex-wrap items-center gap-2">
-                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-white text-neutral-ink shadow-sm">
-                        📍 {selectedEvent.district}
-                      </span>
                       <span className="px-3 py-1 rounded-full text-xs font-bold bg-black/70 text-white backdrop-blur-xs">
                         👥 {selectedEvent.registered_count || 0}
                         {selectedEvent.capacity > 0 ? ` / ${selectedEvent.capacity}` : ''} registered
@@ -2221,7 +2222,8 @@ export default function Events() {
                     <span>{getEventCategory(selectedEvent)}</span>
                     <span>{selectedEvent.department || selectedEvent.wing}</span>
                   </div>
-                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-neutral-ink">
+                  <EventDistrict district={selectedEvent.district} />
+                  <h1 className="mt-2 font-display text-2xl sm:text-3xl font-extrabold text-neutral-ink">
                     {selectedEvent.title}
                   </h1>
                 </div>
@@ -2240,7 +2242,7 @@ export default function Events() {
                       <div>
                         <span className="font-bold text-neutral-muted block mb-0.5 text-xs">Date & Time</span>
                         <span className="font-semibold text-neutral-ink">
-                          {formatEventDate(selectedEvent.start_date)} ({selectedEvent.start_time} - {selectedEvent.end_time})
+                          {formatEventDate(selectedEvent.start_date)} ({formatEventTimeRange(selectedEvent)})
                         </span>
                       </div>
                       <div>

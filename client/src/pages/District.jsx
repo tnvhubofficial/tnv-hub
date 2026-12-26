@@ -1,3 +1,5 @@
+import { formatEventTimeRange } from '../lib/publicDisplay.js';
+import EventDistrict from '../components/EventDistrict.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { DISTRICT_PLACEHOLDERS, getDistrictBySlug, getDistrictPlaceholderFields, districtSlug } from '../data/districts.js';
@@ -137,7 +139,8 @@ export default function District() {
             <ul className="mt-4 grid gap-4 md:grid-cols-2">
               {events.map(event => (
                 <li key={event.id} className="rounded-2xl border border-brand-green-tint bg-white p-5 shadow-sm">
-                  <p className="text-xs font-semibold text-brand-green">{formatEventDate(event.start_date)}</p>
+                  <EventDistrict district={event.district} />
+                  <p className="mt-3 text-xs font-semibold text-brand-green">{formatEventDate(event.start_date)} · {formatEventTimeRange(event)}</p>
                   <h3 className="mt-1 font-display text-lg font-bold text-neutral-ink">{event.title}</h3>
                   {event.venue && <p className="mt-1 text-sm text-neutral-muted">{event.venue}</p>}
                   {event.description && <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-neutral-muted">{event.excerpt}</p>}

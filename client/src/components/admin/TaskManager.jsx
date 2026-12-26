@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import { TaskSummary, Tabs } from '../Portal.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useState, useEffect, useMemo } from 'react';
@@ -694,7 +695,7 @@ export default function TaskManager() {
                     day: 'numeric',
                     month: 'short',
                     year: 'numeric',
-                    hour: '2-digit',
+                    hour12: true, hour: '2-digit',
                     minute: '2-digit'
                   })
                 : 'No deadline';
@@ -704,7 +705,7 @@ export default function TaskManager() {
                     day: 'numeric',
                     month: 'short',
                     year: 'numeric',
-                    hour: '2-digit',
+                    hour12: true, hour: '2-digit',
                     minute: '2-digit'
                   })
                 : null;
@@ -799,7 +800,7 @@ export default function TaskManager() {
                         <span className="font-bold text-neutral-500 text-[0.6875rem]">Task Leads:</span>
                         {t.leads.map((lead, idx) => (
                           <span key={idx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200 text-[0.6875rem] font-bold">
-                            👑 {lead.name}
+                            👑 <MemberName person={lead} memberId={lead.id} />
                           </span>
                         ))}
                       </div>
@@ -811,7 +812,7 @@ export default function TaskManager() {
                         <span className="font-bold text-neutral-500 text-[0.6875rem]">Assigned Members ({t.assignees.length}):</span>
                         {t.assignees.slice(0, 3).map((a, idx) => (
                           <span key={idx} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-neutral-200 text-[0.6875rem] font-medium text-neutral-700">
-                            👤 {a.name}
+                            👤 <MemberName person={a} memberId={a.id} />
                           </span>
                         ))}
                         {t.assignees.length > 3 && (
@@ -939,7 +940,7 @@ export default function TaskManager() {
                                                     : 'bg-neutral-100 text-neutral-600 border-neutral-300'
                                                 }`}
                                               >
-                                                {a.name}: {a.status === 'COMPLETED' ? 'Done ✓' : a.status === 'IN_PROGRESS' ? 'Working ⟳' : 'Pending'}
+                                                <MemberName person={a} memberId={a.id} />: {a.status === 'COMPLETED' ? 'Done ✓' : a.status === 'IN_PROGRESS' ? 'Working ⟳' : 'Pending'}
                                               </span>
                                             ))}
                                           </div>

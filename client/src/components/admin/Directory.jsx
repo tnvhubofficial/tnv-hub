@@ -1,3 +1,4 @@
+import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
@@ -212,14 +213,14 @@ export function History({ calls = [], portfolio, hideLog, master, reload, parent
         <summary className="cursor-pointer font-semibold">
           Call history ({sorted.length}) ·{' '}
           {latest
-            ? (latest.status || latest.outcome) + ' · ' + new Date(latest.created_at).toLocaleString()
+            ? (latest.status || latest.outcome) + ' · ' + new Date(latest.created_at).toLocaleString('en-IN', { hour12: true })
             : 'No calls'}
         </summary>
         {sorted.map((c) => (
           <article key={c.id} className="border-b py-3 space-y-1">
-            <b>{c.status || c.outcome}</b> · {new Date(c.created_at).toLocaleString()} ·{' '}
+            <b>{c.status || c.outcome}</b> · {new Date(c.created_at).toLocaleString('en-IN', { hour12: true })} ·{' '}
             {c.caller || c.admin_id}
-            {c.callback_at && <p>Callback {new Date(c.callback_at).toLocaleString()}</p>}
+            {c.callback_at && <p>Callback {new Date(c.callback_at).toLocaleString('en-IN', { hour12: true })}</p>}
             <p className="whitespace-pre-wrap">{c.notes || c.note}</p>
             {master && (
               <Editor
@@ -282,7 +283,7 @@ export function Roster({ members, roles, open, call, master, setRoles }) {
           {list.map((a) => (
             <tr key={a.id} className="border-t">
               <td className="p-2">
-                <b>{a.full_name}</b>
+                <b><MemberName person={a} memberId={a.id} /></b>
                 <br />
                 {district(a)}
               </td>

@@ -1,3 +1,4 @@
+import { siteUrl } from '../lib/publicDisplay.js';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getInstitutionPortfolio, portfolioPath } from '../lib/portfolio.js';
@@ -33,7 +34,7 @@ export default function InstitutionPortfolio() {
   }, [slug]);
 
   const handleShare = async () => {
-    const url = window.location.href;
+    const url = siteUrl(window.location.pathname);
     try {
       if (navigator.share) await navigator.share({ title: state.data?.organisation_name, url });
       else {

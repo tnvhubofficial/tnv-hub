@@ -1,3 +1,4 @@
+import { SITE_URL } from '../lib/publicDisplay.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
@@ -120,7 +121,7 @@ export default function NgoPortal() {
   const members = state.members;
   const orgCode = org?.org_code || state.referral?.org_code || '';
   const joinUrl = typeof window !== 'undefined' && orgCode
-    ? `${window.location.origin}/register?type=individual&org=${encodeURIComponent(orgCode)}`
+    ? `${SITE_URL}/register?type=individual&org=${encodeURIComponent(orgCode)}`
     : '';
 
   const copyValue = async (key, value) => {

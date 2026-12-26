@@ -42,7 +42,7 @@ async function sendApprovalEmail(
   tnvId: string,
   role: string
 ): Promise<boolean> {
-  const portalUrl = Deno?.env?.get('PORTAL_URL') || process?.env?.PORTAL_URL || 'https://portal.tnv.org';
+  const portalUrl = 'https://tamilnaduvolunteers.org';
   const loginUrl = `${portalUrl}/login`;
 
   const subject = `Congratulations ${fullName}! Your TNV Application is Verified & Approved`;

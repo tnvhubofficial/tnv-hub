@@ -1,3 +1,5 @@
+import MemberName from './MemberName.jsx';
+import { SITE_URL } from '../../lib/publicDisplay.js';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import BirthdayCard from '../BirthdayCard.jsx';
@@ -87,7 +89,7 @@ export default function BirthdayWishes({ members, openMember, initialRange = 'to
   const [toDate, setToDate] = useState(ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30)));
   const [district, setDistrict] = useState('');
   const [templateId, setTemplateId] = useState(TEMPLATES[0].id);
-  const [link, setLink] = useState(() => (typeof window !== 'undefined' ? window.location.origin : ''));
+  const [link, setLink] = useState(SITE_URL);
   const [includeLink, setIncludeLink] = useState(true);
   const [copied, setCopied] = useState('');
   const [mailState, setMailState] = useState({}); // member id -> 'sending' | 'sent' | message
@@ -338,7 +340,7 @@ export default function BirthdayWishes({ members, openMember, initialRange = 'to
           <p className="text-[0.6875rem] text-neutral-500">{'{name}'} and {'{district}'} are filled in for each member.</p>
         </div>
         <div className="min-w-0 rounded-xl bg-neutral-bg p-4">
-          <p className="text-[0.625rem] font-bold uppercase tracking-wider text-neutral-500">Preview{list[0] ? ` for ${list[0].full_name}` : ''}</p>
+          <p className="text-[0.625rem] font-bold uppercase tracking-wider text-neutral-500">Preview{list[0] && <> for <MemberName person={list[0]} memberId={list[0].id} /></>}</p>
           <p className="mt-2 text-xs font-bold text-neutral-900">{preview.subject}</p>
           <p className="mt-1 whitespace-pre-line break-words text-xs text-neutral-700">{preview.body}</p>
         </div>

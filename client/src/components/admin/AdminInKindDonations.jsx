@@ -1,3 +1,5 @@
+import MemberName from './MemberName.jsx';
+import { SITE_URL } from '../../lib/publicDisplay.js';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Spinner from '../Spinner.jsx';
@@ -107,7 +109,7 @@ export default function AdminInKindDonations() {
                         ? <p className="font-mono text-[0.6875rem] text-neutral-500">{d.certificate_no} · {formatDate(d.received_on)}</p>
                         : <p className="text-[0.6875rem] text-neutral-500">Collect from: {d.handover_location}</p>}
                     </td>
-                    <td className={`${TABLE.td} text-xs`}><p className="font-semibold text-neutral-900">{d.donor_name}</p><p className="text-neutral-muted">{d.donor_phone || '—'}</p></td>
+                    <td className={`${TABLE.td} text-xs`}><p className="font-semibold text-neutral-900"><MemberName person={d} lookup guest>{d.donor_name}</MemberName></p><p className="text-neutral-muted">{d.donor_phone || '—'}</p></td>
                     <td className={`${TABLE.td} whitespace-nowrap text-right tabular-nums`}>{d.estimated_valuation ? inr(d.estimated_valuation) : '—'}</td>
                     <td className={`${TABLE.td} max-w-[14rem]`}>
                       <Badge tone={STATUS[d.status]?.tone}>{STATUS[d.status]?.label || d.status}</Badge>
@@ -252,7 +254,7 @@ function printAcknowledgement(d) {
   .sign div { border-top: 1px solid #9ca3af; padding-top: 6px; width: 200px; }
   @media print { .wrap { border: 0; margin: 0; } }
 </style></head><body><div class="wrap">
-<header><img src="${window.location.origin}/tnv-logo.png" alt="" onerror="this.remove()"><div><h1>${esc(TRUST.name)}</h1><div class="sub">PAN ${esc(TRUST.pan)} · ${esc(TRUST.bank)}</div></div></header>
+<header><img src="${SITE_URL}/tnv-logo.png" alt="" onerror="this.remove()"><div><h1>${esc(TRUST.name)}</h1><div class="sub">PAN ${esc(TRUST.pan)} · ${esc(TRUST.bank)}</div></div></header>
 <h2>Acknowledgement of gift in kind</h2>
 <div class="no">No. ${esc(d.certificate_no)} · ${esc(formatDate(d.received_on))}</div>
 <p>We gratefully acknowledge the following gift received from <strong>${esc(d.donor_name)}</strong> for the charitable work of Tamil Nadu Volunteers.</p>
