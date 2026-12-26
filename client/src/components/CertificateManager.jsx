@@ -1,5 +1,6 @@
 import { SITE_URL } from '../lib/publicDisplay.js';
 import React, { useState, useEffect, useRef } from 'react';
+import { compressImage } from '../lib/image.js';
 import QRCode from 'qrcode';
 
 export default function CertificateManager({ initialTab = 'issue' }) {
@@ -10,6 +11,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
   const [activeTemplates, setActiveTemplates] = useState([]);
 
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generateProgress, setGenerateProgress] = useState('');
@@ -53,8 +55,13 @@ export default function CertificateManager({ initialTab = 'issue' }) {
   // When selected event changes, load its template
   useEffect(() => {
     if (selectedEventId) {
-      fetchEventTemplateDetails(selectedEventId);
+      setImageFile(null);
+      setTemplateImage(null);
+      const controller = new AbortController();
+      fetchEventTemplateDetails(selectedEventId, controller.signal);
+      return () => controller.abort();
     } else {
+      setLoading(false);
       setTemplateImage(null);
       setImageFile(null);
       setRegisteredParticipants([]);
@@ -100,12 +107,13 @@ export default function CertificateManager({ initialTab = 'issue' }) {
     }
   };
 
-  const fetchEventTemplateDetails = async (eventId) => {
+  const fetchEventTemplateDetails = async (eventId, signal) => {
     try {
       setLoading(true);
       setError('');
       const token = getAuthToken();
       const res = await fetch(`/api/certificates/templates/${encodeURIComponent(eventId)}`, {
+        signal,
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -141,9 +149,9 @@ export default function CertificateManager({ initialTab = 'issue' }) {
         setPublishedAt(null);
       }
     } catch (err) {
-      console.error('Template detail error:', err);
+      if (!signal.aborted) setError('Could not load the certificate template. Please retry.');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -163,7 +171,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
   };
 
   // Image Upload Handler (Custom Template PNG/JPG only)
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -172,19 +180,32 @@ export default function CertificateManager({ initialTab = 'issue' }) {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const base64 = reader.result;
+    setUploading(true);
+    setError('');
+    try {
+      // Leave room for base64 expansion and JSON within Vercel's request limit.
+      const large = file.size > 3_000_000;
+      const base64 = large
+        ? await compressImage(file, { maxWidth: 2560, maxHeight: 2560, quality: 0.92 })
+        : await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Could not read the image.'));
+            reader.readAsDataURL(file);
+          });
+      if (base64.length > 4_000_100) throw new Error('Please choose a smaller image (under 3 MB).');
       setTemplateImage(base64);
-      setImageFile({ base64, name: file.name });
+      setImageFile({ base64, name: large ? 'template.jpg' : file.name });
       setSuccess('Template design loaded. Adjust placement sliders and save.');
       setTimeout(() => setSuccess(''), 4000);
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(false);
+    }
   };
 
-  // Save Template Configuration
-  const handleSaveTemplate = async () => {
+  const handleSaveTemplate = async (publish) => {
     if (!selectedEventId) {
       setError('Please select an event first.');
       return;
@@ -195,6 +216,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
     }
 
     setSaving(true);
+    setPublishing(publish);
     setError('');
     setSuccess('');
 
@@ -202,8 +224,9 @@ export default function CertificateManager({ initialTab = 'issue' }) {
       const token = getAuthToken();
       const payload = {
         eventId: selectedEventId,
-        imageBase64: imageFile?.base64 || templateImage,
-        imageName: imageFile?.name || 'template.png',
+        publish,
+        imageBase64: imageFile?.base64,
+        imageName: imageFile?.name,
         namePosition: {
           x: Math.round(nameX),
           y: Math.round(nameY),
@@ -225,18 +248,28 @@ export default function CertificateManager({ initialTab = 'issue' }) {
         },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to save certificate template.');
+      if (res.status === 413) throw new Error('Please choose a smaller image (under 3 MB).');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data.template) {
+        throw new Error(data?.error || `Could not save the certificate template (HTTP ${res.status}).`);
       }
 
-      setSuccess('Certificate template layout saved successfully!');
+      setCurrentTemplateStatus(data.template.status);
+      setPublishedAt(data.template.published_at);
+      setImageFile(null);
       fetchActiveTemplates();
-      setTimeout(() => setSuccess(''), 3500);
+      if (publish && data.template.status !== 'PUBLISHED') {
+        throw new Error('Layout saved as a draft. Please retry publishing.');
+      }
+      setSuccess(publish
+        ? 'Certificates published. Registered volunteers can download them from their dashboards.'
+        : 'Certificate template layout saved successfully!');
+      setTimeout(() => setSuccess(''), 6000);
     } catch (err) {
       setError(err.message || 'Error saving template configuration.');
     } finally {
       setSaving(false);
+      setPublishing(false);
     }
   };
 
@@ -272,50 +305,6 @@ export default function CertificateManager({ initialTab = 'issue' }) {
       setError(err.message || 'Error deleting certificate template.');
     } finally {
       setDeletingId(null);
-    }
-  };
-
-  // Publish Certificates
-  const handlePublishCertificates = async () => {
-    if (!selectedEventId) {
-      setError('Please select an event first.');
-      return;
-    }
-    if (!templateImage) {
-      setError('Please upload a template and save configuration before publishing.');
-      return;
-    }
-
-    setPublishing(true);
-    setError('');
-    setSuccess('');
-
-    try {
-      // First save configuration to ensure coordinates are up to date
-      await handleSaveTemplate();
-
-      const token = getAuthToken();
-      const res = await fetch(`/api/certificates/templates/${encodeURIComponent(selectedEventId)}/publish`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        }
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to publish certificates.');
-      }
-
-      setCurrentTemplateStatus('PUBLISHED');
-      setPublishedAt(new Date().toISOString());
-      setSuccess('🎉 Certificates successfully PUBLISHED! Registered volunteers can now immediately view and download their certificates from their dashboards.');
-      fetchActiveTemplates();
-      setTimeout(() => setSuccess(''), 6000);
-    } catch (err) {
-      setError(err.message || 'Error publishing certificates.');
-    } finally {
-      setPublishing(false);
     }
   };
 
@@ -513,6 +502,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
           </button>
           <button
             type="button"
+            disabled={saving || uploading}
             onClick={() => { setActiveTab('active'); fetchActiveTemplates(); }}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
               activeTab === 'active'
@@ -563,6 +553,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
               </label>
               <select
                 className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-200 bg-neutral-50/50 text-xs font-semibold text-neutral-800 focus:outline-none focus:border-brand-yellow focus:ring-1 focus:ring-brand-yellow"
+                disabled={saving || uploading}
                 value={selectedEventId}
                 onChange={(e) => setSelectedEventId(e.target.value)}
               >
@@ -593,6 +584,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                   </label>
                   <div className="relative border-2 border-dashed border-neutral-300 rounded-xl p-5 text-center hover:bg-neutral-50 transition-all cursor-pointer group">
                     <input
+                      disabled={saving || loading || uploading}
                       type="file"
                       accept="image/png,image/jpeg,image/jpg"
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -604,7 +596,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                       </svg>
                     </div>
                     <span className="text-xs font-bold text-brand-green-dark block">
-                      {imageFile ? imageFile.name : 'Click to Upload Template Image'}
+                      {uploading ? 'Preparing image...' : imageFile?.name || (templateImage ? 'Replace saved image' : 'Click to Upload Template Image')}
                     </span>
                     <span className="text-[0.625rem] text-neutral-400 block mt-0.5">
                       PNG or JPG certificate template
@@ -757,8 +749,8 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                     <div className="pt-4 border-t border-neutral-100 space-y-2.5">
                       <button
                         type="button"
-                        onClick={handleSaveTemplate}
-                        disabled={saving}
+                        onClick={() => handleSaveTemplate(false)}
+                        disabled={saving || loading || uploading}
                         className="w-full py-2.5 bg-neutral-900 hover:bg-neutral-800 text-white font-bold rounded-xl text-xs transition-colors shadow-sm disabled:opacity-50"
                       >
                         {saving ? 'Saving Layout...' : 'Save Configuration'}
@@ -791,8 +783,8 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                       {/* Publish Action Button */}
                       <button
                         type="button"
-                        onClick={handlePublishCertificates}
-                        disabled={publishing}
+                        onClick={() => handleSaveTemplate(true)}
+                        disabled={saving || loading || uploading}
                         className="w-full py-3 bg-brand-green hover:bg-brand-green-dark text-white font-extrabold rounded-xl text-xs transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
                       >
                         <svg className="w-4 h-4 text-brand-yellow" fill="none" stroke="currentColor" viewBox="0 0 24 24">

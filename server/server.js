@@ -5192,7 +5192,10 @@ async function routeRequest(req, res) {
 
         let finalImageUrl = '';
 
-        if (imageBase64 && typeof imageBase64 === 'string') {
+        if (IS_HOSTED && typeof imageBase64 === 'string' && imageBase64) {
+          // Function-local files are not shared between Vercel requests.
+          finalImageUrl = imageBase64;
+        } else if (imageBase64 && typeof imageBase64 === 'string') {
           try {
             const ext = imageName ? path.extname(imageName) : '.png';
             const filename = `template-${eventId}-${Date.now()}${ext}`;
@@ -5233,6 +5236,12 @@ async function routeRequest(req, res) {
           created_at: existingIdx !== -1 ? inMemoryCertificateTemplates[existingIdx].created_at : new Date().toISOString(),
           updated_at: new Date().toISOString()
         };
+
+        // Persist the layout and publication in the same versioned write.
+        if (body.publish === true) {
+          templateRecord.status = 'PUBLISHED';
+          templateRecord.published_at = templateRecord.updated_at;
+        }
 
         if (existingIdx !== -1) {
           inMemoryCertificateTemplates[existingIdx] = templateRecord;

@@ -185,6 +185,32 @@ async function runTests() {
   assert.strictEqual(verifyAfterDel.status, 404, 'Deleted certificate should no longer verify publicly');
   console.log('✓ Active certificate deletion & post-deletion revocation verified.');
 
+  // The admin UI can publish directly, without a separate draft or publish request.
+  const layout = {
+    eventId, publish: true,
+    namePosition: { x: 51, y: 47, fontSize: 36, color: '#1E4620' },
+    qrPosition: { x: 50, y: 80, size: 120 }
+  };
+  const missing = await mockRequest('POST', '/api/certificates/templates', layout, adminHeaders);
+  assert.strictEqual(missing.status, 400);
+  assert.match(missing.data.error, /image file is required/i);
+
+  const direct = await mockRequest('POST', '/api/certificates/templates', {
+    ...layout, imageBase64: sampleImageBase64
+  }, adminHeaders);
+  assert.strictEqual(direct.status, 200);
+  assert.strictEqual(direct.data.template.status, 'PUBLISHED');
+  assert.ok(direct.data.template.published_at);
+  const edited = await mockRequest('POST', '/api/certificates/templates', {
+    ...layout, namePosition: { ...layout.namePosition, x: 55 }
+  }, adminHeaders);
+  assert.strictEqual(edited.status, 200);
+  const reloaded = await mockRequest('GET', `/api/certificates/templates/${eventId}`, null, adminHeaders);
+  assert.strictEqual(reloaded.data.template.image_url, direct.data.template.image_url);
+  assert.strictEqual(reloaded.data.template.name_position.x, 55);
+  assert.strictEqual(reloaded.data.template.status, 'PUBLISHED');
+  await mockRequest('DELETE', `/api/certificates/templates/${eventId}`, null, adminHeaders);
+
   // Clean up test event
   await mockRequest('DELETE', `/api/events/${eventId}`, null, adminHeaders);
 
