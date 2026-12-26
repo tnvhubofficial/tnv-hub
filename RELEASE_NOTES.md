@@ -18,7 +18,7 @@ The Hub temporarily uses [the Vercel production address](https://tnv-hub-officia
 - The original 57 offline suites passed with `npm test`. The production build passed with `npm run build:client`.
 - The repository has no TypeScript or lint script. Temporary TypeScript 5 checks covered all three client TypeScript files with JavaScript imports enabled. ESLint 9 checked 217 source and test files for JavaScript, JSX and hook errors. No errors were reported. Supabase Edge functions were not executed in Deno.
 - Headless Chrome checked matching QR copy and WhatsApp links, canonical and social metadata, an overnight range, copying and saving a completed event with an independent poster, a coordinator profile, and creating, voting, reviewing and closing an open poll at mobile width. No external messages were sent.
-- The Chennai road safety campaign was scheduled for 31 December 2026 from 8:40 AM to 1:20 PM. The one-time correction preserved both registrations. The migration code was retired after the database update.
+- The Chennai road safety campaign starts at 8:40 PM on 31 December 2026 and ends at 1:20 AM on 1 January 2027 (IST).
 - Polls support both the warm snapshot wrapper and the array returned by a fresh Supabase read.
 
 ## File changes

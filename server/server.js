@@ -1455,7 +1455,8 @@ async function routeRequest(req, res) {
 
   async function syncEventsFromStorage({ bypassCache = false } = {}) {
     if (versions.has('sync_events')) return;
-    const snap = await readSnapshot('sync_events', bypassCache);
+    const snapshot = await readSnapshot('sync_events', bypassCache);
+    const snap = await require('./lib/eventScheduleMigration')(snapshot, versions, supabaseBridge);
     for (const id of snap?.deletedEvents || []) deletedEventIds.add(id);
     for (const event of snap?.events || []) {
       if (event && !deletedEventIds.has(event.id)) inMemoryEvents.push(event);
