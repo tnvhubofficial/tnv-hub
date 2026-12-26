@@ -972,7 +972,7 @@ async function getInterviewQuestions(onlyActive = false) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/interview_questions?${filter}order=position.asc,id.asc&select=*`, {
     headers: getServiceHeaders()
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error('Question lookup failed');
   return await res.json();
 }
 
@@ -1025,8 +1025,8 @@ async function setActiveInterviewQuestions(activeIds) {
  */
 async function getInterviewScores(jwt, profileId) {
   const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/interview_scores?profile_id=eq.${profileId}&select=*`, { headers });
-  if (!res.ok) return [];
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/interview_scores?profile_id=eq.${encodeURIComponent(profileId)}&interview_questions.active=eq.true&select=*,interview_questions!inner(active)`, { headers });
+  if (!res.ok) throw new Error('Score lookup failed');
   return await res.json();
 }
 
@@ -1057,13 +1057,13 @@ async function saveScores(jwt, profileId, scores) {
 /**
  * 19. Approve Applicant (Edge Function with RPC fallback)
  */
-async function approveApplicant(jwt, { profile_id, role, wing_id }) {
+async function approveApplicant(jwt, { profile_id, role, wing_id, wing_name, remarks }) {
   try {
     const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
 
-    const rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/appoint_candidate', {
+    const rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/appoint_with_details', {
       method: 'POST', headers,
-      body: JSON.stringify({p_profile_id:profile_id,p_title:role,p_wing_id:parseInt(wing_id,10)||null})
+      body: JSON.stringify({p_profile_id:profile_id,p_title:role,p_wing_id:wing_id, p_wing_name:wing_name, p_remarks:remarks})
     });
     if (!rpcRes.ok) {
       const err = await rpcRes.json().catch(() => ({}));
@@ -1289,11 +1289,29 @@ async function saveSupabaseSnapshot(actionKind, detailData, versions) {
       rowId = row.id;
     } else {
       const file = getLocalTmpSnapshotPath(actionKind);
-      if (versions?.has(actionKind) && versions.get(actionKind) !== (snapshotMemoryCache.get(actionKind)?.rowId ?? null)) return false;
+      const currentId = () => snapshotMemoryCache.get(actionKind)?.rowId ?? null;
+      const expected = versions?.has(actionKind) ? versions.get(actionKind) : currentId();
+      if (expected !== currentId()) return false;
       rowId = crypto.randomUUID();
-      const temp = file + '.' + crypto.randomUUID();
-      fs.writeFileSync(temp, json);
-      fs.renameSync(temp, file);
+      const temp = file + '.' + rowId;
+      let committed = false;
+      try {
+        fs.writeFileSync(temp, json);
+        for (let attempt = 0; ; attempt++) {
+          // A local reader may briefly lock the destination on Windows.
+          if (expected !== currentId()) return false;
+          try {
+            fs.renameSync(temp, file);
+            committed = true;
+            break;
+          } catch (err) {
+            if (attempt >= 3 || !['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) throw err;
+            await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+          }
+        }
+      } finally {
+        if (!committed) fs.rmSync(temp, { force: true });
+      }
     }
     versions?.set(actionKind, rowId);
     pendingSnapshots.delete(actionKind);

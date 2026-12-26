@@ -7611,16 +7611,15 @@ async function routeRequest(req, res) {
 
   // --- GET /api/admin/questions (Bilingual questions & active set) ---
   if (req.method === 'GET' && pathname === '/api/admin/questions') {
+    const user = await getAuthUser(req);
+    if (!['master_admin', 'dept_admin'].includes(user?.role)) return sendJson(res, 403, { error: 'Admin role required' });
     const onlyActive = parsedUrl.query.active_only === 'true';
     if (supabaseBridge.isConfigured()) {
       try {
-        const liveQuestions = await supabaseBridge.getInterviewQuestions(onlyActive);
-        if (liveQuestions && liveQuestions.length > 0) {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ questions: liveQuestions }));
-        }
-      } catch (err) {
-        console.error('getInterviewQuestions error:', err.message);
+        const questions = await supabaseBridge.getInterviewQuestions(onlyActive);
+        return sendJson(res, 200, { questions });
+      } catch {
+        return sendJson(res, 502, { error: 'Could not load the interview questions.' });
       }
     }
 
@@ -7653,13 +7652,9 @@ async function routeRequest(req, res) {
     if (supabaseBridge.isConfigured()) {
       try {
         const scores = await supabaseBridge.getInterviewScores(token, profileId);
-        if (scores && !scores.error) {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ scores }));
-        }
-      } catch (liveErr) {
-        console.warn('Supabase getInterviewScores fallback:', liveErr.message);
-        if (refuseHostedFallback(res, liveErr, 'getInterviewScores')) return;
+        return sendJson(res, 200, { scores });
+      } catch {
+        return sendJson(res, 502, { error: 'Could not load saved interview scores.' });
       }
     }
 
@@ -7686,18 +7681,16 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'profile_id and scores array are required' }));
         }
 
-        const bank = supabaseBridge.isConfigured() ? await supabaseBridge.getInterviewQuestions(true) : STANDARD_QUESTIONS;
+        const bank = supabaseBridge.isConfigured() ? await supabaseBridge.getInterviewQuestions(true).catch(() => null) : STANDARD_QUESTIONS;
+        if (!Array.isArray(bank)) return sendJson(res, 502, { error: 'Could not load the interview questions.' });
         const allowed = new Set(bank.filter(q=>q.active).map(q=>Number(q.id)));
         if (allowed.size !== 16 || !scores.length || typeof tie_breaker !== 'boolean' ||
-            scores.some(x => !x || !allowed.delete(Number(x.question_id)) || ![0,0.5,1].includes(x.score) ||
+            scores.some(x => !x || !['string','number'].includes(typeof x.question_id) ||
+              !/^\d+$/.test(x.question_id) || !allowed.delete(Number(x.question_id)) || ![0,0.5,1].includes(x.score) ||
               typeof (x.note ?? '') !== 'string' || x.note?.length > 4000) || (tie_breaker && allowed.size)) {
           return sendJson(res,400,{error:'Check the active questions, marks and remarks. Tie-break requires a complete sheet.'});
         }
         for (const item of scores) {
-          if (!item || !/^\d+$/.test(String(item.question_id)) || !['0', '0.5', '1'].includes(String(item.score))) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'Each score needs a question ID and a score of 0, 0.5, or 1.' }));
-          }
           item.tie_breaker = tie_breaker;
           item.note = sanitizeGlobalMultiLine(String(item.note || ''));
         }
@@ -7707,14 +7700,10 @@ async function routeRequest(req, res) {
         if (supabaseBridge.isConfigured()) {
           try {
             const result = await supabaseBridge.saveScores(token, profile_id, scores);
-            if (result && !result.error) {
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              return res.end(JSON.stringify(result));
-            }
-            if (refuseHostedFallback(res, new Error(result?.error || 'Score write failed'), 'saveScores')) return;
-          } catch (liveErr) {
-            console.warn('Supabase saveScores fallback:', liveErr.message);
-            if (refuseHostedFallback(res, liveErr, 'saveScores')) return;
+            if (result?.success) return sendJson(res, 200, result);
+            return sendJson(res, result?.status || 502, { error: result?.error || 'Score write failed' });
+          } catch {
+            return sendJson(res, 502, { error: 'Could not save scores.' });
           }
         }
 
@@ -7761,7 +7750,14 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { profile_id, role, wing_id } = JSON.parse(bodyStr || '{}');
+        const { profile_id, role, wing_id, notes = '' } = JSON.parse(bodyStr || '{}');
+        if (typeof notes !== 'string' || notes.length > 4000) return sendJson(res, 400, { error: 'Invalid appointment remarks.' });
+        const remarks = sanitizeGlobalMultiLine(notes.trim());
+        const wingName = typeof wing_id === 'string' && !/^\d+$/.test(wing_id) ? wing_id : null;
+        if (wing_id != null && !(wingName ? ['Youth Wing','Women Wing','Students Wing','Social Action Wing'].includes(wingName)
+          : ['string','number'].includes(typeof wing_id) && Number.isSafeInteger(Number(wing_id)) && Number(wing_id) > 0)) {
+          return sendJson(res, 400, { error: 'Select a valid wing.' });
+        }
         if (!profile_id) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: 'profile_id is required' }));
@@ -7782,9 +7778,9 @@ async function routeRequest(req, res) {
             const result = await supabaseBridge.approveApplicant(token, {
               profile_id,
               role: assignedRole,
-              wing_id: wing_id || null
+              wing_id: wingName ? null : Number(wing_id) || null, wing_name: wingName, remarks
             });
-            if (result && !result.error) {
+            if (result?.tnv_id || result?.profile?.tnv_id) {
               const status = result.status || result.profile?.status || 'approved';
               const tnvId = result.tnv_id || result.profile?.tnv_id;
               const assignedRoleRet = assignedRole;
@@ -7807,9 +7803,9 @@ async function routeRequest(req, res) {
               }));
             }
           } catch (liveErr) {
-            console.warn('Supabase approveApplicant fallback:', liveErr.message);
-            if (refuseHostedFallback(res, liveErr, 'approveApplicant')) return;
+            console.error('Could not confirm approval:', liveErr.message);
           }
+          return sendJson(res, 502, { error: 'Could not confirm approval. Refresh the queue before retrying.' });
         }
 
         // In-Memory Approval
@@ -7824,7 +7820,7 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Applicant is already approved' }));
         }
 
-        // Verify all 10 questions scored
+        // Verify all active questions are scored
         const applicantScores = inMemoryScores.filter(s => s.profile_id === profile_id);
         const scoredQuestionIds = new Set(applicantScores.map(s => s.question_id));
         const activeQuestions = STANDARD_QUESTIONS.filter(q => q.active);
@@ -7854,13 +7850,15 @@ async function routeRequest(req, res) {
         target.appointment_title = assignedRole;
         target.role = 'volunteer';
         target.tnv_id = tnvId;
-        if (wing_id) target.wing_id = wing_id;
+        if (wingName) target.wing_name = wingName;
+        else if (wing_id) target.wing_id = Number(wing_id);
         if (!target.wing_name && target.wing_to_join) {
           target.wing_name = target.wing_to_join.split('—')[0].trim();
         }
 
         inMemoryVerifications.push({
           profile_id,
+          appointment_remarks: remarks,
           total_score: totalScore,
           recommended_role: assignedRole,
           approved_by: user.id,
@@ -7899,6 +7897,7 @@ async function routeRequest(req, res) {
           success: true,
           profile_id,
           tnv_id: tnvId,
+          wing_name: target.wing_name,
           role: assignedRole,
           status: 'approved',
           total_score: totalScore,

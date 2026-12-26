@@ -231,58 +231,6 @@ try {
 }
 
 // ---------------------------------------------------------------------
-// TEST 7: Task T8 - Approval Scoring Completeness Check
-// ---------------------------------------------------------------------
-console.log('\n[SECTION 7] Testing Task T8: Approval Guard & Scoring Completeness Check...');
-function checkScoringComplete(activeQuestions, recordedScores) {
-  const scoredIds = new Set(recordedScores.map(s => s.question_id));
-  const missing = activeQuestions.filter(q => !scoredIds.has(q.id));
-  if (missing.length > 0) {
-    throw new Error(`Scoring incomplete: missing question IDs [${missing.map(q => q.id).join(', ')}]`);
-  }
-  const totalScore = recordedScores.reduce((sum, s) => sum + s.score, 0);
-  return { complete: true, totalScore };
-}
-
-try {
-  const activeQuestions = [
-    { id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 },
-    { id: 6 }, { id: 7 }, { id: 8 }, { id: 9 }, { id: 10 }
-  ];
-
-  // Incomplete: only 8 scored
-  const partialScores = [
-    { question_id: 1, score: 1 }, { question_id: 2, score: 0.5 },
-    { question_id: 3, score: 1 }, { question_id: 4, score: 0.5 },
-    { question_id: 5, score: 1 }, { question_id: 6, score: 1 },
-    { question_id: 7, score: 0.5 }, { question_id: 8, score: 1 }
-  ];
-
-  let incompleteBlocked = false;
-  try {
-    checkScoringComplete(activeQuestions, partialScores);
-  } catch (err) {
-    incompleteBlocked = true;
-    assert(err.message.includes('missing question IDs [9, 10]'), 'Must list missing question IDs');
-  }
-  assert(incompleteBlocked, 'Partial scoring must block approval');
-  pass('approve_applicant refuses approval when active questions are unscored (reports missing IDs [9, 10])');
-
-  // Complete: all 10 scored
-  const allScores = [
-    ...partialScores,
-    { question_id: 9, score: 1 },
-    { question_id: 10, score: 1 }
-  ];
-  const completion = checkScoringComplete(activeQuestions, allScores);
-  assert.strictEqual(completion.complete, true);
-  assert.strictEqual(completion.totalScore, 8.5);
-  pass('approve_applicant unlocks and correctly calculates total score (8.5 / 10)');
-} catch (e) {
-  fail('Approval scoring completeness test', e.message);
-}
-
-// ---------------------------------------------------------------------
 // TEST 8: Official TNV ID Generator
 // ---------------------------------------------------------------------
 console.log('\n[SECTION 8] Testing Official TNV Member ID Format...');

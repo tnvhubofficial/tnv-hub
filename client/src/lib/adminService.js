@@ -42,7 +42,7 @@ export async function getCallLogs(profile_id) {
 
 export async function getQuestions(active_only = false) {
   const query = active_only ? '?active_only=true' : '';
-  return await api(`/api/admin/questions${query}`);
+  return await api(`/api/admin/questions${query}`, { token: getToken() });
 }
 
 export async function getScores(profile_id) {

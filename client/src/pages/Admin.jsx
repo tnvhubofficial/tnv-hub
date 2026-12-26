@@ -1,3 +1,4 @@
+import { interviewSheet } from '../lib/interviewSheet.mjs';
 import MemberName, { MemberDirectory } from '../components/admin/MemberName.jsx';
 import ReceiptButton from '../components/ReceiptButton.jsx';
 import { ReceiptSettings, MembershipFiling } from '../components/admin/ReceiptControls.jsx';
@@ -427,10 +428,11 @@ export default function Admin() {
   const [applicants, setApplicants] = useState([]);
   const [roles,setRoles] = useState([]);
   const [tieBreaker,setTieBreaker] = useState(false);
-  const scoreRequest = useRef(0);
+  const evaluationRequest = useRef(0);
+  const [scoreLoadFailed, setScoreLoadFailed] = useState(false);
+  const [scoresDirty, setScoresDirty] = useState(false);
   const [scoreLoading,setScoreLoading] = useState(false);
   const [questions, setQuestions] = useState([]);
-  const [activeQuestionIds, setActiveQuestionIds] = useState(new Set());
   const [allRecentCallLogs, setAllRecentCallLogs] = useState([]);
   const [viewingProofApplicant, setViewingProofApplicant] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState('');
@@ -572,7 +574,6 @@ export default function Admin() {
   // Appointment & Approval
   const [assignedWing, setAssignedWing] = useState('Youth Wing');
   const [assignedRole, setAssignedRole] = useState('District Coordinator');
-  const [approvalDecision, setApprovalDecision] = useState('approved');
   const [approvalNotes, setApprovalNotes] = useState('');
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState('');
@@ -624,7 +625,7 @@ export default function Admin() {
     setLoading(true);
     loadCollab();
     loadMyAccess();
-    directory('roles').then(data=>setRoles(data.roles)).catch(err=>setApprovalError(err.message));
+    directory('roles').then(data => setRoles(data.roles || [])).catch(() => setRoles([]));
     loadPendingDonations();
     try {
       const [qRes, questRes] = await Promise.all([
@@ -680,8 +681,6 @@ export default function Admin() {
             ? questRes.data
             : [];
         setQuestions(qList);
-        const activeIds = new Set(qList.filter(q => q && (q.active || q.is_active)).map(q => q.id));
-        setActiveQuestionIds(activeIds);
       } else {
         setQuestions([]);
       }
@@ -808,46 +807,51 @@ export default function Admin() {
   // DOSSIER & INTERVIEW SCORING HANDLERS
   // ----------------------------------------------------
   const handleOpenEvaluation = async (applicant,tab='dossier') => {
-    const request = ++scoreRequest.current;
-    setScoreLoading(true);
+    const request = ++evaluationRequest.current;
+    setScoresDirty(false);
+    setApprovalNotes('');
     setApplicantScores({});
     setApplicantNotes({});
     setTieBreaker(false);
     setSelectedApplicant(applicant);
     setModalTab(tab);
-    setAssignedWing(getShortWing(applicant?.wing_to_join || applicant?.wing_name));
-    setAssignedRole(applicant.appointment_title || recommend(roles,applicant.total_score || 0));
+    const wing = [applicant.wing_name, applicant.wing_to_join].map(name => getShortWing(name, '')).find(name => WINGS.includes(name));
+    setAssignedWing(wing || '');
+    setAssignedRole(applicant.appointment_title || '');
     setRevealedAadhaar('');
     setMasterPasskey('');
     setAadhaarError('');
     setShowAadhaarUnlockModal(false);
     setScoreFeedback('');
     setApprovalError('');
-    setApprovalSuccess('');
+    setApprovalSuccess(applicant.status === 'approved' && applicant.tnv_id ? `Already approved. Member ID ${applicant.tnv_id}.` : '');
 
-    // Load existing scores
+    await loadInterviewScores(applicant, request);
+  };
+
+  const loadInterviewScores = async (applicant, request) => {
+    setScoreLoading(true);
+    setScoreLoadFailed(false);
     try {
       const sRes = await getScores(applicant.id);
-      if (request !== scoreRequest.current) return;
-      if (sRes.ok && sRes.data) {
+      if (request !== evaluationRequest.current) return;
+      if (sRes.ok && Array.isArray(sRes.data?.scores)) {
         const loaded = {};
         const loadedNotes = {};
-        const scoreArr = sRes.data.scores || [];
+        const scoreArr = sRes.data.scores;
         setTieBreaker(scoreArr.some(s=>s.tie_breaker));
         scoreArr.forEach(s => {
-          loaded[s.question_id] = Number(s.score);
+          if (s.score != null) loaded[s.question_id] = Number(s.score);
           if (s.note) loadedNotes[s.question_id] = s.note;
         });
         setApplicantScores(loaded);
         setApplicantNotes(loadedNotes);
       } else {
-        setApplicantScores({});
-        setApplicantNotes({});
+        setScoreLoadFailed(true);
       }
-    } catch (_err) {
-      setApplicantScores({});
-      setApplicantNotes({});
-    } finally { if(request === scoreRequest.current) setScoreLoading(false); }
+    } catch {
+      if (request === evaluationRequest.current) setScoreLoadFailed(true);
+    } finally { if(request === evaluationRequest.current) setScoreLoading(false); }
   };
 
   const [profileError, setProfileError] = useState('');
@@ -865,6 +869,7 @@ export default function Admin() {
   }, [location.search]);
 
   const handleCloseEvaluation = () => {
+    ++evaluationRequest.current;
     setSelectedApplicant(null);
     setRevealedAadhaar('');
     setMasterPasskey('');
@@ -932,15 +937,23 @@ export default function Admin() {
   }, [panelOpen]);
 
   // Active Questions evaluated for candidate
-  const activeQuestionsList = useMemo(() => {
-    const qList = Array.isArray(questions) ? questions : [];
-    return qList.filter(q => q && (activeQuestionIds.has(q.id) || q.active || q.is_active));
-  }, [questions, activeQuestionIds]);
-
-  const currentTotalScore = activeQuestionsList.reduce((n,q)=>n+Number(applicantScores[q.id]||0),0)+(tieBreaker?0.5:0);
+  const activeQuestionsList = useMemo(() => questions.filter(q => q && (q.active ?? q.is_active)), [questions]);
+  const { scores: activeScores, count: scoredCount, complete, total: currentTotalScore } =
+    interviewSheet(activeQuestionsList, applicantScores, tieBreaker);
+  const scoreBusy = scoreLoading || savingScores || approving;
+  const sheetUnavailable = scoreLoadFailed || activeQuestionsList.length !== 16;
+  const sheetComplete = !scoreLoadFailed && complete;
   const getRecommendedRole = score => recommend(roles,score);
 
+  const selectedRole = roles.some(r => r.label === assignedRole) ? assignedRole : getRecommendedRole(currentTotalScore);
+  const markEdited = () => {
+    setScoresDirty(true);
+    setScoreFeedback('');
+    setApprovalError('');
+  };
+
   const handleScoreChange = (qId, val) => {
+    markEdited();
     setApplicantScores(prev => ({
       ...prev,
       [qId]: Number(val)
@@ -948,34 +961,38 @@ export default function Admin() {
   };
 
   const handleSaveInterviewScores = async () => {
-    if (!selectedApplicant) return;
+    if (!selectedApplicant || !sheetComplete || scoreBusy) return false;
+    const request = evaluationRequest.current;
     setSavingScores(true);
     setScoreFeedback('');
 
     try {
       const res = await saveScores({
         profile_id: selectedApplicant.id,
-        scores: applicantScores, tie_breaker:tieBreaker,
+        scores: activeScores, tie_breaker:tieBreaker,
         notes: applicantNotes,
         total_score: currentTotalScore,
         suggested_role: getRecommendedRole(currentTotalScore)
       });
 
-      if (res.ok) {
-        setAssignedRole(getRecommendedRole(currentTotalScore));
+      if (request !== evaluationRequest.current) return false;
+      if (res.ok && res.data?.success && res.data.is_complete !== false) {
+        setScoresDirty(false);
         setScoreFeedback(`Saved! Total Score: ${currentTotalScore.toFixed(1)} / ${activeQuestionsList.length} — Recommended: ${getRecommendedRole(currentTotalScore)}`);
         // Update local applicant
         setApplicants(prev => (Array.isArray(prev) ? prev : []).map(a => {
           if (a.id === selectedApplicant.id) {
-            return { ...a, total_score: currentTotalScore, scored_count:Object.keys(applicantScores).length, interview_scored: Object.keys(applicantScores).length===16 };
+            return { ...a, total_score: currentTotalScore, scored_count: scoredCount, interview_scored: true };
           }
           return a;
         }));
       } else {
         setScoreFeedback(res.data?.error || 'Failed to save scores. Ensure valid scores.');
+        return false;
       }
+      return true;
     } catch (err) {
-      setScoreFeedback(err.message || 'Error saving interview scores.');
+      if (request === evaluationRequest.current) setScoreFeedback(err.message || 'Error saving interview scores.');
     } finally {
       setSavingScores(false);
     }
@@ -989,11 +1006,13 @@ export default function Admin() {
       document.getElementById('admin-unlock-password')?.focus();
       return;
     }
+    const request = evaluationRequest.current;
     setRevealingAadhaar(true);
     setAadhaarError('');
 
     try {
       const res = await revealAadhaar(selectedApplicant.id, masterPasskey.trim());
+      if (request !== evaluationRequest.current) return;
       if (res.ok && (res.data?.aadhaar || res.data?.aadhaar_number)) {
         setRevealedAadhaar(res.data.aadhaar || res.data.aadhaar_number);
         setMasterPasskey('');
@@ -1004,7 +1023,7 @@ export default function Admin() {
       }
       return res;
     } catch (err) {
-      setAadhaarError('Failed to verify admin password.');
+      if (request === evaluationRequest.current) setAadhaarError('Failed to verify admin password.');
     } finally {
       setRevealingAadhaar(false);
     }
@@ -1012,36 +1031,44 @@ export default function Admin() {
 
   const handleApproveApplicant = async (e) => {
     e.preventDefault();
-    if (!selectedApplicant) return;
+    if (!selectedApplicant || !sheetComplete || scoreBusy || !assignedWing || !roles.some(r => r.label === selectedRole)) return;
+    const request = evaluationRequest.current;
     setApproving(true);
     setApprovalError('');
     setApprovalSuccess('');
 
     try {
+      if (scoresDirty && !(await handleSaveInterviewScores())) {
+        if (request === evaluationRequest.current) setApprovalError('Could not save scores. Check the scoresheet and retry.');
+        return;
+      }
+      if (request !== evaluationRequest.current) return;
       const res = await approveApplicant({
         profile_id: selectedApplicant.id,
-        role: assignedRole,
+        role: selectedRole,
         wing_id: assignedWing,
-        decision: approvalDecision,
         notes: approvalNotes.trim()
       });
-
-      if (res.ok) {
-        const tnvId = res.data?.tnv_id || 'TNV-APPROVED';
+      if (request !== evaluationRequest.current) {
+        if (res.ok) loadPortalData();
+        return;
+      }
+      if (res.ok && res.data?.tnv_id) {
+        const tnvId = res.data.tnv_id;
         const approval = {
           status: 'approved',
           approved_by_name: res.data?.approved_by_name || adminUser?.full_name || adminUser?.username || 'Admin',
           approved_at: res.data?.approved_at || new Date().toISOString()
         };
         setApprovalSuccess(`${approvalLine(approval)}. Member ID ${tnvId}.`);
-        setSelectedApplicant(sel => (sel ? { ...sel, ...approval, appointment_title: assignedRole, tnv_id: tnvId } : sel));
+        setSelectedApplicant(sel => (sel ? { ...sel, ...approval, appointment_title: selectedRole, tnv_id: tnvId } : sel));
         // Update applicant in local state
         setApplicants(prev => (Array.isArray(prev) ? prev : []).map(a => {
           if (a.id === selectedApplicant.id) {
             return {
               ...a,
               ...approval,
-              appointment_title: assignedRole,
+              appointment_title: selectedRole,
               tnv_id: tnvId
             };
           }
@@ -1049,11 +1076,15 @@ export default function Admin() {
         }));
         loadPortalData();
       } else {
-        setApprovalError(res.data?.error || 'Approval failed. Verify all 16 questions are scored.');
+        if (res.data?.missing_question_ids?.length || /scoring incomplete/i.test(res.data?.error || '')) {
+          setScoresDirty(true);
+          setApprovalError('Saved scores are incomplete. Review the scoresheet and submit again.');
+        } else {
+          setApprovalError(res.data?.error || 'Approval could not be confirmed. Refresh the queue before retrying.');
+        }
       }
-      return res;
-    } catch (err) {
-      setApprovalError(err.message || 'Approval request failed.');
+    } catch {
+      if (request === evaluationRequest.current) setApprovalError('Approval could not be confirmed. Refresh the queue before retrying.');
     } finally {
       setApproving(false);
     }
@@ -2058,7 +2089,7 @@ export default function Admin() {
     },
     {
       title: 'Interview & Governance',
-      menus: [{ id: 'questions', module: 'questions', label: `Question Bank (${questions.length} Qs)`, icon: 'question', nav: 'questions', badge: `${activeQuestionIds.size} / 16` }]
+      menus: [{ id: 'questions', module: 'questions', label: `Question Bank (${questions.length} Qs)`, icon: 'question', nav: 'questions', badge: `${activeQuestionsList.length} / 16` }]
     },
     {
       title: 'System',
@@ -3104,7 +3135,7 @@ export default function Admin() {
                   <div className="flex justify-between items-center py-1 border-b border-neutral-100">
                     <span className="text-neutral-600">Active Interview Rubric</span>
                     <span className="font-bold text-neutral-800 font-mono">
-                      {activeQuestionIds.size} of {questions.length} active
+                      {activeQuestionsList.length} of {questions.length} active
                     </span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-neutral-100">
@@ -4257,15 +4288,26 @@ export default function Admin() {
 
             {/* Modal Content Body */}
             <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 w-full max-w-6xl mx-auto">
-              {/* TAB 1: 10-QUESTION INTERVIEW SCORING */}
+              {modalTab !== 'dossier' && (scoreLoading || sheetUnavailable) && (
+                <div role="status" className="p-3 rounded-xl bg-amber-50 text-amber-900 text-sm">
+                  {scoreLoading ? 'Loading scores…' : <>
+                    Could not load the full scoresheet.
+                    <button type="button" className="ml-2 font-bold underline" onClick={() => {
+                      if (activeQuestionsList.length !== 16) loadPortalData();
+                      if (scoreLoadFailed) loadInterviewScores(selectedApplicant, evaluationRequest.current);
+                    }}>Retry</button>
+                  </>}
+                </div>
+              )}
+              {/* Interview scoring */}
               {modalTab === 'evaluation' && (
-                <div className="space-y-6">
+                <fieldset disabled={scoreBusy || sheetUnavailable} className="space-y-6 min-w-0">
                   {isMasterAdmin && <Editor resource="scores" removeOnly label="Delete scoresheet" row={selectedApplicant} reload={()=>{handleCloseEvaluation();loadPortalData()}}/>}
                   <div className="p-4 rounded-xl bg-brand-green-tint/60 border border-brand-green-tint flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="text-xs font-bold text-brand-green-dark uppercase tracking-wider font-display">
-                        Current Interview Evaluation Â· {Object.keys(applicantScores).length} of 16 scored
-                        <label className="block"><input type="checkbox" checked={tieBreaker} onChange={e=>setTieBreaker(e.target.checked)}/> Tie-break (+0.5)</label>
+                        Current Interview Evaluation · {scoredCount} of 16 scored
+                        <label className="block"><input type="checkbox" checked={tieBreaker} onChange={e=>{markEdited(); setTieBreaker(e.target.checked);}}/> Tie-break (+0.5)</label>
                       </div>
                       <div className="text-2xl font-black text-brand-green-dark font-display mt-0.5">
                         {currentTotalScore.toFixed(1)} <span className="text-sm font-semibold text-brand-green">/ {activeQuestionsList.length} marks</span>
@@ -4278,7 +4320,7 @@ export default function Admin() {
                     <button
                       type="button"
                       onClick={handleSaveInterviewScores}
-                      disabled={savingScores || scoreLoading || activeQuestionsList.length!==16 || Object.keys(applicantScores).length!==16}
+                      disabled={scoreBusy || !sheetComplete}
                       className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs shadow-sm transition-all"
                     >
                       {savingScores ? 'Saving Rubric...' : 'Save Scores'}
@@ -4364,7 +4406,7 @@ export default function Admin() {
                             <textarea
                               rows="2"
                               maxLength={4000} value={applicantNotes[q.id] || ''}
-                              onChange={(e) => setApplicantNotes(prev => ({ ...prev, [q.id]: e.target.value }))}
+                              onChange={(e) => { markEdited(); setApplicantNotes(prev => ({ ...prev, [q.id]: e.target.value })); }}
                               placeholder="Candidate's answer and your remarks"
                               className="w-full p-2.5 rounded-xl border border-neutral-200 text-xs focus:ring-2 focus:ring-brand-green focus:border-brand-green"
                             />
@@ -4373,7 +4415,7 @@ export default function Admin() {
                       );
                     })}
                   </div>
-                </div>
+                </fieldset>
               )}
 
               {/* TAB 2: CANDIDATE DOSSIER DETAILS */}
@@ -4795,7 +4837,15 @@ export default function Admin() {
                       </button>
                     </div>
                   ) : (
-                    <FeedbackForm successMessage="Applicant approved." onSubmit={handleApproveApplicant} className="space-y-4">
+                    <form onSubmit={handleApproveApplicant} className="space-y-4">
+                      {!scoreLoading && !sheetUnavailable && !sheetComplete && (
+                        <div className="p-3 bg-amber-50 text-amber-900 rounded-xl text-sm" role="status">
+                          {scoredCount} of 16 questions scored. Complete the interview before approval.
+                          <button type="button" onClick={() => setModalTab('evaluation')} className="block mt-1 underline font-bold">Open scoresheet</button>
+                        </div>
+                      )}
+                      {sheetComplete && scoresDirty && <p className="text-sm">Your interview changes will be saved before approval.</p>}
+                      {!roles.length && !approvalError && <p role="status">No active designations loaded. <button type="button" className="underline" onClick={loadPortalData}>Reload</button></p>}
                       {approvalError && (
                         <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                           {approvalError}
@@ -4808,10 +4858,11 @@ export default function Admin() {
                             Assigned Wing *
                           </label>
                           <select
-                            value={assignedWing}
+                            required disabled={approving} value={assignedWing}
                             onChange={(e) => setAssignedWing(e.target.value)}
                             className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs bg-white focus:ring-2 focus:ring-brand-green font-semibold"
                           >
+                            <option value="">Select wing</option>
                             {WINGS.map(w => (
                               <option key={w} value={w}>{w}</option>
                             ))}
@@ -4823,7 +4874,7 @@ export default function Admin() {
                             Designated Leadership Role *
                           </label>
                           <select
-                            value={assignedRole}
+                            required disabled={approving} value={selectedRole}
                             onChange={(e) => setAssignedRole(e.target.value)}
                             className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs bg-white focus:ring-2 focus:ring-brand-green font-semibold"
                           >
@@ -4839,7 +4890,7 @@ export default function Admin() {
                         </label>
                         <textarea
                           rows="3"
-                          value={approvalNotes}
+                          maxLength={4000} disabled={approving} value={approvalNotes}
                           onChange={(e) => setApprovalNotes(e.target.value)}
                           className="w-full p-3 rounded-xl border border-neutral-300 text-xs focus:ring-2 focus:ring-brand-green"
                         />
@@ -4847,8 +4898,8 @@ export default function Admin() {
 
                       <button
                         type="submit"
-                        disabled={approving}
-                        className="w-full py-3 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 font-display"
+                        disabled={scoreBusy || !sheetComplete || !roles.some(r => r.label === selectedRole)}
+                        className="disabled:opacity-50 disabled:cursor-not-allowed w-full py-3 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 font-display"
                       >
                         {approving ? (
                           <span>Issuing TNV Member ID...</span>
@@ -4861,7 +4912,7 @@ export default function Admin() {
                           </>
                         )}
                       </button>
-                    </FeedbackForm>
+                    </form>
                   )}
                 </div>
               )}

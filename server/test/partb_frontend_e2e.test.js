@@ -295,6 +295,7 @@ const validPayload = (overrides = {}) => ({
 
   // 7. Leadership Interview Scoring (Task T7 / Step 10)
   console.log('\n[STEP 7] Testing Leadership Interview Scoring (Task T7)...');
+  assert.equal((await get('/api/admin/questions', {})).statusCode, 403);
   const questionsRes = await get('/api/admin/questions?active_only=true', adminHeaders);
   assert.strictEqual(questionsRes.statusCode, 200, 'Questions fetch must succeed');
   const questions = questionsRes.data.questions;
@@ -308,6 +309,14 @@ const validPayload = (overrides = {}) => ({
   }, adminHeaders);
   assert.strictEqual(badScoreRes.statusCode, 400, 'Non-standard score 0.75 must be rejected');
   pass('Business Rule Enforced: save_scores strictly rejects scores other than 0, 0.5, 1');
+
+  for (const scores of [
+    [{question_id: [questions[0].id], score: 1}],
+    Array(16).fill({question_id: questions[0].id, score: 1})
+  ]) {
+    const response = await post('/api/admin/save-scores', {profile_id: applicantId, scores}, adminHeaders);
+    assert.equal(response.statusCode, 400);
+  }
 
   // 7b. Save partial scores (Questions 1 to 8 only)
   const partialScores = questions.slice(0, 8).map(q => ({
@@ -329,7 +338,7 @@ const validPayload = (overrides = {}) => ({
     role: 'District Coordinator / Additional District Coordinator'
   }, adminHeaders);
   assert.strictEqual(prematureApproval.statusCode, 400, 'Premature approval must return HTTP 400');
-  assert(prematureApproval.data.missing_question_ids && prematureApproval.data.missing_question_ids.length > 0, 'Must report missing question IDs');
+  assert.deepEqual(prematureApproval.data.missing_question_ids, questions.slice(8).map(q => q.id));
   pass(`Approval Guard Enforced: Approval refused when active questions remain unscored (Missing: [${prematureApproval.data.missing_question_ids}])`);
 
   // 8a. Complete remaining questions (Questions 9 to 16)
@@ -347,10 +356,12 @@ const validPayload = (overrides = {}) => ({
   // 9. Final Approval & Verification (Task T8 / Step 11)
   console.log('\n[STEP 9] Executing Mark Verified & Approval (Task T8)...');
   const approveRes = await post('/api/admin/approve', {
+    wing_id: 'Social Action Wing', notes: 'Approved after interview',
     profile_id: applicantId,
     role: 'District Coordinator / Additional District Coordinator'
   }, adminHeaders);
   assert.strictEqual(approveRes.statusCode, 200, 'Approval must succeed when all questions scored');
+  assert.equal(approveRes.data.total_score, 12);
   assert.strictEqual(approveRes.data.status, 'approved', 'Status must transition to approved');
   assert(approveRes.data.tnv_id && approveRes.data.tnv_id.startsWith('TNV-'), 'Official TNV ID generated');
   assert.strictEqual(approveRes.data.role, 'District Coordinator / Additional District Coordinator', 'Assigned role must match');
@@ -359,6 +370,7 @@ const validPayload = (overrides = {}) => ({
   // 10. Verify Queue Updates Immediately
   const postApproveQueue = await get('/api/admin/queue', adminHeaders);
   const updatedQueuedApp = postApproveQueue.data.queue.find(p => p.id === applicantId);
+  assert.equal(updatedQueuedApp.wing_name, 'Social Action Wing');
   assert.strictEqual(updatedQueuedApp.status, 'approved', 'Queue status must reflect approved');
   pass('Admin Queue immediately reflects Approved status');
 
