@@ -1,4 +1,5 @@
 import EventDistrict from '../components/EventDistrict.jsx';
+import EventGuide from '../components/EventGuide.jsx';
 import EventPolls from '../components/EventPolls.jsx';
 import { eventPollLink } from '../lib/polls.js';
 import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
@@ -878,6 +879,7 @@ export default function Events() {
           </p>
         </div>
 
+        <div className="mb-6 text-center"><EventGuide /></div>
         {/* Status Tabs Bar */}
         <div className="bg-white rounded-2xl border border-brand-green-tint p-4 shadow-sm mb-6 flex flex-col lg:flex-row flex-wrap gap-4 items-stretch md:items-center justify-between">
           <div className="grid grid-cols-2 sm:flex items-center gap-1 rounded-xl bg-neutral-100 p-1" role="group" aria-label="Event dates">
@@ -2149,6 +2151,7 @@ export default function Events() {
               </button>
               <div className="flex flex-wrap items-center gap-2">
                 <EventQRButton event={selectedEvent} />
+                <EventGuide />
                 <button type="button" aria-expanded={showPolls} aria-controls={showPolls ? 'polls' : undefined}
                   className="inline-flex items-center gap-2 rounded-xl bg-brand-green-dark px-3 py-2 text-xs font-bold text-white hover:bg-brand-green"
                   onClick={() => navigate({ pathname: location.pathname, search: location.search, hash: showPolls ? '' : '#polls' }, { replace: true })}>

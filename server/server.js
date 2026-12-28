@@ -1403,6 +1403,21 @@ async function routeRequest(req, res) {
     return;
   }
 
+  const guide = /^\/api\/admin\/guides\/admin\.(mp4|vtt|pptx)$/.exec(pathname);
+  if (guide && req.method === 'GET') {
+    const user = await getAuthUser(req);
+    if (!['master_admin', 'dept_admin', 'admin'].includes(user?.role)) {
+      return sendJson(res, 403, { error: 'Admin access required.' });
+    }
+    const types = {
+      mp4: 'video/mp4', vtt: 'text/vtt; charset=utf-8',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    };
+    const file = await fs.promises.readFile(path.join(__dirname, 'data', 'guides', 'admin.' + guide[1]));
+    res.writeHead(200, { 'Content-Type': types[guide[1]], 'Content-Length': file.length, 'Cache-Control': 'private, no-store' });
+    return res.end(file);
+  }
+
   // Each request reads one version. A concurrent write must be retried against fresh data.
   const versions = new Map();
   const writing = !['GET', 'HEAD'].includes(req.method);

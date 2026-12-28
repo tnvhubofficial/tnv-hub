@@ -1079,6 +1079,20 @@ async function runTests() {
   console.log('✓ Participant Category validation/persistence, mandatory checkout feedback + 1-star default, event banner endpoint, and OG share meta verified.');
 
   const assert = require('node:assert/strict');
+  for (const [ext, type] of Object.entries({
+    mp4: 'video/mp4', vtt: 'text/vtt; charset=utf-8',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  })) {
+    const url = '/api/admin/guides/admin.' + ext;
+    assert.equal((await mockRequest('GET', url)).status, 403);
+    assert.equal((await mockRequest('GET', url, null, vol1Headers)).status, 403);
+    const guide = await mockRequest('GET', url, null, adminHeaders);
+    assert.equal(guide.status, 200);
+    assert.equal(guide.headers['content-type'], type);
+    assert.equal(guide.headers['cache-control'], 'private, no-store');
+    assert.ok(guide.raw.length > 0);
+    assert.equal(Number(guide.headers['content-length']), guide.raw.length);
+  }
   const copy = await mockRequest('POST', '/api/events', {
     ...baseValidEvt, status: 'Draft', image_url: '/api/events/' + shareEvtId + '/banner?v=1',
     title: 'Another district', district: 'Salem', guests: [{ name: 'Guest of honour' }]

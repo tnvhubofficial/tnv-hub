@@ -52,6 +52,7 @@ import OrganiserSearchInput from '../OrganiserSearchInput.jsx';
 import Spinner from '../Spinner.jsx';
 import usePolling from '../../lib/usePolling.js';
 import PollManager from './PollManager.jsx';
+import EventGuide from '../EventGuide.jsx';
 
 const INITIAL_FORM = {
   title: '',
@@ -2206,6 +2207,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                 {/* Management Action Buttons */}
                 <div className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-[60%]">
                   <EventQRButton event={detailEvent}/>
+                  <EventGuide audience="admin" />
                   <button
                     type="button"
                     onClick={() => handleOpenRoster(detailEvent)}
@@ -2586,9 +2588,12 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
             </span>
             <span className="text-xs text-neutral-muted">• 40 Districts and Regions & State Secretariat</span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold font-display text-neutral-ink mt-1">
-            TNV Event Management Workbench
-          </h2>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <h2 className="text-xl sm:text-2xl font-bold font-display text-neutral-ink">
+              TNV Event Management Workbench
+            </h2>
+            <EventGuide audience="admin" />
+          </div>
           <p className="text-xs sm:text-sm text-neutral-muted mt-0.5">
             Coordinate public drives, volunteer rallies, workshops, and monitor lifecycle transitions from Draft to Completion.
           </p>

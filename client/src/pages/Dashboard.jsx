@@ -1,3 +1,4 @@
+import EventGuide from '../components/EventGuide.jsx';
 import EventDistrict from '../components/EventDistrict.jsx';
 import { eventPollLink } from '../lib/polls.js';
 import { SITE_URL, formatEventTimeRange } from '../lib/publicDisplay.js';
@@ -4930,6 +4931,7 @@ export default function Dashboard() {
                     View Public Calendar &rarr;
                   </Link>
                 </div>
+                <div className="mb-4"><EventGuide /></div>
                 <VolunteerEventsFeed userDistrict={profile?.district_name} userProfile={profile} />
               </div>
             </div>
