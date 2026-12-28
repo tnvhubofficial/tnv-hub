@@ -47,7 +47,7 @@ async function runTests() {
     category: 'Individual',
     work_study_status: 'Employed',
     company_area: 'Guindy',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     occupation: 'Software Engineer',
     address: '10 Anna Salai',
     wing_to_join: 'Management Wing — Governance, Systems & Organizational Support',

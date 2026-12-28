@@ -85,7 +85,7 @@ async function runTests() {
     wing_to_join: 'Operations Wing — Programs, Public Service & Social Impact',
     preferred_designation: 'Active Member',
     dob: '1997-04-12',
-    blood_group: 'B+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'B+',
     gender: 'Female',
     marital_status: 'Single',
     occupation: 'Teacher',

@@ -240,6 +240,19 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
   // Checks the Chennai zone / ward and the linked NGO before a volunteer is created.
   // Returns { field, error } or null.
   async function validateRegistrationExtras(body, districtId) {
+    if (body.registration_type !== 'club') {
+      const relationship = typeof body.emergency_relationship === 'string' ? body.emergency_relationship.trim() : '';
+      const number = typeof body.emergency_phone === 'string' ? body.emergency_phone.trim() : '';
+      if (!/^[\p{L}\p{M} .’'()-]{1,60}$/u.test(relationship) || !/\p{L}/u.test(relationship)) {
+        return { field: 'emergency_relationship', error: 'Enter your relationship to the emergency contact.' };
+      }
+      if (!PHONE_RE.test(number)) {
+        return { field: 'emergency_phone', error: 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.' };
+      }
+      if (number === body.phone.replace(/[\s()-]/g, '').replace(/^\+91/, '')) {
+        return { field: 'emergency_phone', error: 'Enter a number different from your own mobile number.' };
+      }
+    }
     // The form requires zone and ward for Chennai. Here they are checked when sent,
     // so older clients and scripts that don't know about them keep working.
     if (Number(districtId) === CHENNAI_DISTRICT_ID && (body.zone || body.ward)) {
@@ -255,9 +268,15 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     return null;
   }
 
-  async function saveRegistrationExtras(profileId, body, districtId) {
+  async function saveRegistrationExtras(profileId, body, districtId, volunteer = false) {
     if (!profileId) return;
     const record = {};
+    if (volunteer && body.registration_type !== 'club') {
+      record.emergency_contact = {
+        relationship: body.emergency_relationship.trim(),
+        phone: body.emergency_phone.trim()
+      };
+    }
     const clean = (v, n = 80) => String(v || '').replace(/<[^>]*>/g, '').replace(/[<>]/g, '').trim().slice(0, n) || null;
     // Where they live (Tamil Nadu, another state, abroad) and which ID they gave
     const residency = ['tamil_nadu', 'india', 'abroad'].includes(body.residency) ? body.residency : 'tamil_nadu';
@@ -352,6 +371,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
       map[profileId] = { ...(map[profileId] || {}), ...record, updated_at: new Date().toISOString() };
       await saveMap(KEYS.extras, map);
     } catch (err) {
+      if (record.emergency_contact) throw err;
       console.error('Saving member extras failed:', err.message);
     }
   }
@@ -412,7 +432,12 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     } catch (err) {
       if (!includeActivity) throw err;
     }
-    let list = queue.map(row => (row && extras[row.id] ? { ...row, ...extras[row.id], updated_at: row.updated_at } : row));
+    // Emergency details are only returned by the individual private lookup.
+    let list = queue.map(row => {
+      if (!row || !extras[row.id]) return row;
+      const { emergency_contact, ...summary } = extras[row.id];
+      return { ...row, ...summary, updated_at: row.updated_at };
+    });
     if (includeActivity) try {
       const [attendance] = await Promise.all([loadList(KEYS.attendance), events.sync(), tasks?.sync()]);
       const byId = new Map(events.list().map(e => [e.id, e]));
@@ -995,6 +1020,26 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
             volunteers
           }
         }), true;
+      }
+
+      // Never attach private contact details to the shareable portfolio response.
+      if (method === 'GET' && pathname === '/api/emergency-contact') {
+        const viewer = await getAuthUser(req);
+        if (!viewer || viewer.role === 'ngo') return fail(403, 'Access denied.'), true;
+        const member = query.tnv_id ? await findApprovedByTnvId(query.tnv_id)
+          : query.id && query.id !== viewer.id && isAdmin(viewer) ? await findMember(query.id) : viewer;
+        if (!member || (query.id && query.id !== member.id)) return fail(403, 'Access denied.'), true;
+        if (member.id !== viewer.id) {
+          if (!isAdmin(viewer)) return fail(403, 'Access denied.'), true;
+          if (viewer.role === 'dept_admin') {
+            const scope = (await loadMap(KEYS.access))[viewer.id];
+            if (scope?.modules?.length && !scope.modules.includes('members')) return fail(403, 'Access denied.'), true;
+            const visible = await decorateQueue([{ ...member, district_name: districtName(member) }], viewer, { includeActivity: false });
+            if (!visible.length) return fail(403, 'Access denied.'), true;
+          }
+        }
+        const extra = (await loadMap(KEYS.extras))[member.id];
+        return sendJson(res, 200, { contact: extra?.emergency_contact || null }), true;
       }
 
       // ---- Public: a volunteer's portfolio ----

@@ -224,7 +224,7 @@ async function runHttpChecks() {
       id_consent: true,
       district_id: 4,
       pincode: '641001',
-      blood_group: 'O+',
+      emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
       affiliation: 'Individual',
       company_area: 'RS Puram',
       occupation: 'Working',

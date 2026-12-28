@@ -119,7 +119,7 @@ async function runUnitAndSourceChecks() {
       address: 'No 14 Temple Street, Chengalpattu',
       dob: '1997-07-07',
       gender: 'Male',
-      blood_group: 'O+',
+      emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
       aadhaarNumber: '234567890123',
       id_consent: true,
       affiliation: 'Individual',

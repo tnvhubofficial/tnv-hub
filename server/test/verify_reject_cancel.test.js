@@ -84,7 +84,7 @@ async function runRejectCancelTests() {
     wing_to_join: 'Operations Wing — Programs, Public Service & Social Impact',
     preferred_designation: 'Active Member',
     dob: '1995-06-10',
-    blood_group: 'A+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'A+',
     gender: 'Male',
     marital_status: 'Single',
     occupation: 'Social Worker',

@@ -87,7 +87,7 @@ async function run() {
     username: `priya_${randNum}`,
     password: 'password2026',
     district_id: 3, // Chennai
-    blood_group: 'O+', previous_experience: 'Nil',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+', previous_experience: 'Nil',
     id_consent: true,
     company_area: 'Adyar',
     pincode: '600020',
@@ -124,7 +124,7 @@ async function run() {
     username: `person_${randNum}`,
     password: 'password2026',
     district_id: 4, // Coimbatore
-    blood_group: 'O+', previous_experience: 'Nil',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+', previous_experience: 'Nil',
     id_consent: true,
     company_area: 'Adyar',
     pincode: '600020',

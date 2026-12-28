@@ -62,7 +62,7 @@ async function run() {
     const adminToken = adminLogin.data.session.access_token;
 
     const baseVol = {
-      dob: '1996-05-12', gender: 'Female', blood_group: 'O+',
+      dob: '1996-05-12', gender: 'Female', emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
       work_study_status: 'Working', company_area: 'Adyar', address: '12 Main Rd, Adyar',
       district_id: 3, zone: 13, ward: 173, assembly_constituency: 'Velachery', pincode: '600020',
       wing_to_join: 'Operations Wing', department: 'Field Operations Department',

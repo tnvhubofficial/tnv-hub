@@ -159,7 +159,7 @@ const volunteer = (overrides = {}) => ({
   email: 'kavin.r@example.com',
   dob: birthdayDob,
   gender: 'Male',
-  blood_group: 'B+',
+  emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'B+',
   affiliation: 'Individual',
   work_study_status: 'Working',
   company_area: 'Adyar',

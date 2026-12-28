@@ -53,7 +53,7 @@ async function runTests() {
       district_id: 3,
       dob: '1998-08-15',
       gender: 'Female',
-      blood_group: 'B+',
+      emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'B+',
       id_consent: true, aadhaarNumber: '123456789012',
       aadhaar: '123456789012',
       pincode: '600028',

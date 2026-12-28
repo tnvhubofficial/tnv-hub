@@ -67,7 +67,7 @@ async function registerTestVolunteer(usernamePrefix, fullName, department, admin
     phone: `98${Math.floor(10000000 + Math.random() * 90000000)}`,
     gender: 'Male',
     dob: '1995-05-15',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     id_consent: true,
     aadhaar: `89${Math.floor(1000000000 + Math.random() * 9000000000)}`,
     district_id: 3,

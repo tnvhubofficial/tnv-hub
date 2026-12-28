@@ -49,7 +49,7 @@ const volunteer = (overrides = {}) => ({
   email: 'priya.k@example.com',
   dob: '1998-05-20',
   gender: 'Female',
-  blood_group: 'O+',
+  emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
   affiliation: 'Individual',
   work_study_status: 'Working',
   company_area: 'Adyar',
@@ -118,6 +118,11 @@ async function run() {
     ok(noWard.status === 400 && noWard.data.field === 'ward', 'Chennai zone without a ward is refused');
     const badWard = await call('POST', '/api/register', volunteer({ ward: 5 }));
     ok(badWard.status === 400 && badWard.data.field === 'ward', 'A ward outside the chosen zone is refused');
+    for (const [field, value] of [['emergency_relationship', ' '], ['emergency_phone', undefined],
+        ['emergency_phone', '1234567890'], ['emergency_phone', '9876543210']]) {
+      const invalid = await call('POST', '/api/register', volunteer({ [field]: value }));
+      ok(invalid.status === 400 && invalid.data.field === field, 'Invalid emergency contact rejected for ' + field);
+    }
     const reg = await call('POST', '/api/register', volunteer());
     ok(reg.status === 201, 'Volunteer registers with email only (no username field)');
     ok(/^priyak_\d{4}$/.test(reg.data.profile.username), `Username is generated from the email (${reg.data.profile.username})`);
@@ -194,6 +199,10 @@ async function run() {
     ok(priyaAgain.data.profile.role === 'dept_admin', 'Priya now has the admin role');
     const scoped = await call('GET', '/api/admin/queue', undefined, priyaAgain.data.session.access_token);
     ok(scoped.status === 200 && scoped.data.queue.every(p => p.district_name === 'Chennai') && !scoped.data.queue.some(p => p.email === 'arun@example.com'), 'District admin only sees Chennai members');
+    const otherContact = '/api/emergency-contact?id=' + arun.id;
+    ok((await call('GET', otherContact, undefined, priyaAgain.data.session.access_token)).status === 403, 'Contact is district scoped');
+    ok((await call('GET', otherContact, undefined, adminToken)).data.contact.phone === '9123405678', 'Master admin can see applicant contact');
+    ok(!JSON.stringify(queue.data).includes('9123405678'), 'No emergency contact in bulk queue');
     const myAccess = await call('GET', '/api/admin/my-access', undefined, priyaAgain.data.session.access_token);
     ok(myAccess.data.modules.join(',') === 'members,events', 'District admin gets only the granted sections');
     const priyaGrants = await call('POST', '/api/admin/access', { profile_id: arun.id, modules: ['members'] }, priyaAgain.data.session.access_token);
@@ -244,6 +253,12 @@ async function run() {
     const tnvId = priyaProfile.data.tnv_id;
     const portfolio = await call('GET', `/api/portfolio/${tnvId.toLowerCase()}`);
     ok(portfolio.status === 200 && portfolio.data.portfolio.full_name === 'Priya Kumar', 'Portfolio is public (no sign-in) and case-insensitive');
+    const contactPath = '/api/emergency-contact?tnv_id=' + tnvId;
+    const contact = (await call('GET', contactPath, undefined, priyaTok)).data.contact;
+    ok(contact.phone === '9123405678' && contact.relationship === 'Friend', 'Own contact on portfolio');
+    ok((await call('GET', contactPath)).status === 403, 'Anonymous visitors cannot read contacts');
+    ok((await call('GET', otherContact, undefined, priyaTok)).status === 403, 'Volunteers cannot see other contacts');
+    ok(!JSON.stringify(portfolio.data).includes('9123405678'), 'Public portfolio excludes contact');
     const pf = portfolio.data.portfolio;
     ok(pf.stats.events === 2 && pf.stats.present === 0 && pf.events.some(e => e.attendance === 'absent'), 'Portfolio counts events and attendance');
     ok(pf.zone === 'Zone 13 – Adyar' && pf.district_name === 'Chennai', 'Portfolio shows district and zone');

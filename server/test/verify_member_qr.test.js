@@ -104,7 +104,7 @@ async function httpChecks() {
     const admin = await call('POST', '/api/login', { username: 'masteradmin', password: 'AdminPassword2026!' });
     const adminToken = admin.data.session.access_token;
     const reg = await call('POST', '/api/register', {
-      full_name: 'Arul Mozhi', phone: '9840066001', email: 'arul.m@example.com', dob: '1995-06-01', gender: 'Female', blood_group: 'A+',
+      full_name: 'Arul Mozhi', phone: '9840066001', email: 'arul.m@example.com', dob: '1995-06-01', gender: 'Female', emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'A+',
       affiliation: 'Individual', work_study_status: 'Working', company_area: 'Adyar', address: '9 Beach Road, Adyar', district_id: 3,
       assembly_constituency: 'Mylapore', pincode: '600020', wing_to_join: 'Management Wing', department: 'Dept', mode_of_work: 'Hybrid',
       past_field_work: ['Fresher'], id_consent: true, aadhaarNumber: '678901230001', password: 'secret123', confirm_password: 'secret123', zone: 13, ward: 173

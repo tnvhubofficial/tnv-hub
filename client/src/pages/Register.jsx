@@ -62,7 +62,7 @@ const TN_DISTRICT_NAMES = [...REGISTRATION.districts]
   .sort((a, b) => a.localeCompare(b));
 
 const VOLUNTEER_FIELD_ORDER = [
-  'photo_path', 'full_name', 'phone', 'email', 'dob', 'gender', 'marital_status',
+  'photo_path', 'full_name', 'phone', 'email', 'emergency_relationship', 'emergency_phone', 'dob', 'gender', 'marital_status',
   'blood_group', 'aadhaarNumber', 'passport_number', 'id_consent',
   'country', 'custom_country', 'nationality', 'state', 'home_district', 'district_id',
   'native_same_as_volunteering', 'native_state', 'native_district',
@@ -76,7 +76,7 @@ const VOLUNTEER_FIELD_ORDER = [
 ];
 
 const CLUB_FIELD_ORDER = [
-  'photo_path', 'full_name', 'phone', 'email', 'dob', 'gender', 'marital_status',
+  'photo_path', 'full_name', 'phone', 'email', 'emergency_relationship', 'emergency_phone', 'dob', 'gender', 'marital_status',
   'blood_group', 'aadhaarNumber', 'passport_number', 'id_consent',
   'affiliation', 'organization_name', 'work_study_status', 'employer_name',
   'company_area', 'occupation',
@@ -97,7 +97,7 @@ const WHERE_YOU_LIVE_STEP = {
 };
 const PERSONAL_STEP = {
   title: 'Personal',
-  fields: ['photo_path', 'full_name', 'phone', 'email', 'dob', 'gender', 'marital_status', 'blood_group', 'aadhaarNumber', 'aadhaar', 'passport_number', 'id_consent']
+  fields: ['photo_path', 'full_name', 'phone', 'email', 'emergency_relationship', 'emergency_phone', 'dob', 'gender', 'marital_status', 'blood_group', 'aadhaarNumber', 'aadhaar', 'passport_number', 'id_consent']
 };
 const AFFILIATION_STEP = {
   title: 'Affiliation',
@@ -1392,7 +1392,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     defaultValues: {
       photo_path: '',
       residency: 'tamil_nadu', registration_type: 'volunteer', country: 'India', custom_country: '', nationality: '', state: 'Tamil Nadu', home_district: '', city: '', passport_number: '', willing_to_lead: '',
-      full_name: '', phone: '', email: '', dob: '', gender: '', marital_status: '',
+      full_name: '', phone: '', email: '', emergency_relationship: '', emergency_phone: '', dob: '', gender: '', marital_status: '',
       blood_group: '', affiliation: '', organization_name: '',
       work_study_status: '', employer_name: '', company_area: '', occupation: '',
       study_standard: '', degree: '', year_of_study: '', subject: '', job_position: '', qualification: '',
@@ -2137,6 +2137,26 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                   />
                 )}
               </FormField>
+
+              {!isClub && (
+                <fieldset className="min-w-0 sm:col-span-2 rounded-xl border border-brand-green-tint p-4">
+                  <legend className="px-1 text-sm font-bold text-brand-green-dark">
+                    Emergency Contact{' '}
+                    <AboutTip label="emergency contact" text="Please provide the contact number of a family member, guardian, or trusted person whom we can contact in case of an emergency, accident, or health-related issue during your volunteering activities." />
+                  </legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField id="emergency_relationship" label="Relationship with Volunteer *" error={errors.emergency_relationship?.message}>
+                      {a => <input {...a} {...register('emergency_relationship')} required autoComplete="off" maxLength={60}
+                        placeholder="e.g. Parent, sister or friend" className={inputClass(errors.emergency_relationship)} />}
+                    </FormField>
+                    <FormField id="emergency_phone" label="Emergency Contact Number *" error={errors.emergency_phone?.message}
+                      hint="Enter a 10-digit Indian mobile number different from your own.">
+                      {a => <input {...a} {...register('emergency_phone')} type="tel" inputMode="numeric" autoComplete="off"
+                        required placeholder="10-digit mobile number" className={inputClass(errors.emergency_phone)} />}
+                    </FormField>
+                  </div>
+                </fieldset>
+              )}
 
               {/* Date of Birth with live age */}
               <FormField

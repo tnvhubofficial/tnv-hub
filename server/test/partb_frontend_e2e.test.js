@@ -121,7 +121,7 @@ async function runTest() {
     organization_name: 'TNV Tech Wing',
     company_area: 'Tidel Park, Chennai',
     previous_works: 'Active volunteer in cyclone and flood relief works',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     address: '100 Mount Road, Chennai',
     panchayat: 'Mylapore',
     assembly_constituency: 'Mylapore',

@@ -88,7 +88,7 @@ async function runTests() {
     wing_to_join: 'Youth Wing - Environmental & Tree Plantation',
     preferred_designation: 'Active Volunteer',
     dob: '1998-05-15',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     gender: 'Male',
     marital_status: 'Single',
     occupation: 'Software Engineer',

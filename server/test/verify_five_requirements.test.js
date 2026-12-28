@@ -59,7 +59,7 @@ async function runTests() {
     password: 'Password123',
     id_consent: true, aadhaarNumber: '998877665544',
     gender: 'Male',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     dob: '1995-05-15',
     district_id: 3,
     assembly_constituency: 'Chennai Central',

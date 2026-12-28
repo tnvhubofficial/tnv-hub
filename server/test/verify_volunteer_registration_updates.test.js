@@ -49,7 +49,7 @@ function baseVolunteer(overrides = {}) {
     email: 'arjun.k@example.com',
     dob: '2004-06-15',
     gender: 'Male',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     affiliation: 'Individual',
     company_area: 'T. Nagar, Chennai',
     address: '10 North Usman Road',

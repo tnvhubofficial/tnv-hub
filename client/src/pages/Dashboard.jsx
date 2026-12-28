@@ -1,3 +1,4 @@
+import EmergencyContact from '../components/EmergencyContact.jsx';
 import EventGuide from '../components/EventGuide.jsx';
 import EventDistrict from '../components/EventDistrict.jsx';
 import { eventPollLink } from '../lib/polls.js';
@@ -4248,6 +4249,7 @@ export default function Dashboard() {
                         <span className="text-neutral-500 block">Date of Birth &amp; Gender</span>
                         <span className="font-semibold text-neutral-900">{[profile.dob, profile.gender].filter(Boolean).join(' • ') || '—'}</span>
                       </div>
+                      <EmergencyContact memberId={profile.id} />
                       <div>
                         <span className="text-neutral-500 block">Blood Group</span>
                         {profile.blood_group ? (

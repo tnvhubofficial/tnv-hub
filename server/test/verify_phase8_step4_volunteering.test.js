@@ -66,7 +66,7 @@ function makePayload(overrides = {}) {
     dob: '1999-03-14',
     gender: 'Female',
     marital_status: 'Single',
-    blood_group: 'B+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'B+',
     aadhaarNumber: '234567890123',
     id_consent: true,
     affiliation: 'Individual',

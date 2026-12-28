@@ -45,7 +45,7 @@ function call(method, url, body, token) {
 
 const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const base = (o = {}) => ({
-  full_name: 'Test Member', phone: '9840070001', email: 't1@example.com', dob: '1996-01-01', gender: 'Female', blood_group: 'B+',
+  full_name: 'Test Member', phone: '9840070001', email: 't1@example.com', dob: '1996-01-01', gender: 'Female', emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'B+',
   affiliation: 'Individual', work_study_status: 'Working', company_area: 'Adyar', address: '5 Main Road, Adyar', district_id: 3,
   assembly_constituency: 'Mylapore', pincode: '600020', wing_to_join: 'Management Wing', department: 'Dept', mode_of_work: 'Hybrid',
   past_field_work: ['Fresher'], id_consent: true, aadhaarNumber: '567890120001', password: 'secret123', confirm_password: 'secret123', zone: 13, ward: 173,

@@ -5929,7 +5929,7 @@ async function routeRequest(req, res) {
             });
 
             if (liveResult && !liveResult.error) {
-              await phase1.saveRegistrationExtras(liveResult.user?.id || liveResult.profile?.id, body, districtId);
+              await phase1.saveRegistrationExtras(liveResult.user?.id || liveResult.profile?.id, body, districtId, true);
               await notify({ to: email, toName: body.full_name, ...mailTemplates.welcome({ full_name: body.full_name }), kind: 'welcome', meta: { profile_id: liveResult.user?.id || null } });
               res.writeHead(201, { 'Content-Type': 'application/json' });
               return res.end(JSON.stringify(liveResult));
@@ -6039,7 +6039,7 @@ async function routeRequest(req, res) {
           created_at: new Date().toISOString()
         };
         inMemoryProfiles.push(newProfile);
-        await phase1.saveRegistrationExtras(userId, body, districtId);
+        await phase1.saveRegistrationExtras(userId, body, districtId, true);
         await notify({ to: email, toName: newProfile.full_name, ...mailTemplates.welcome({ full_name: newProfile.full_name }), kind: 'welcome', meta: { profile_id: userId } });
 
         const sessionToken = 'tnv_jwt_' + crypto.randomBytes(16).toString('hex');
@@ -6380,7 +6380,7 @@ async function routeRequest(req, res) {
       phase1.prepareMemberActivity()
     ]);
     if (extraFields && typeof extraFields === 'object') {
-      const { status: _s, id: _id, updated_at: _u, ...safeExtras } = extraFields;
+      const { status: _s, id: _id, updated_at: _u, emergency_contact, ...safeExtras } = extraFields;
       Object.assign(publicProfile, safeExtras);
     }
     if (hosted) {

@@ -45,6 +45,8 @@ export const registerSchema = z
     id_consent: z.boolean().optional(),
     willing_to_lead: z.string().optional().nullable(),
     // Checked below against where the volunteer lives
+    emergency_relationship: z.string().trim().default(''),
+    emergency_phone: z.string().trim().default(''),
     phone: z
       .string()
       .transform(v => v.replace(/[\s\-()]/g, '')),
@@ -178,6 +180,16 @@ export const registerSchema = z
   .superRefine((d, ctx) => {
     const abroad = d.residency === 'abroad';
     const add = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (d.registration_type !== 'club') {
+      if (!/^[\p{L}\p{M} .’'()-]{1,60}$/u.test(d.emergency_relationship) || !/\p{L}/u.test(d.emergency_relationship)) {
+        add('emergency_relationship', 'Enter your relationship to the emergency contact.');
+      }
+      if (!/^[6-9]\d{9}$/.test(d.emergency_phone)) {
+        add('emergency_phone', 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.');
+      } else if (d.emergency_phone === d.phone.replace(/^\+91/, '')) {
+        add('emergency_phone', 'Enter a number different from your own mobile number.');
+      }
+    }
     if (abroad) {
       if (!/^\+[1-9]\d{6,14}$/.test(d.phone)) add('phone', 'Enter your number with the country code, for example +971501234567.');
       if (!/^[A-Za-z0-9]{6,12}$/.test((d.passport_number || '').replace(/\s/g, ''))) add('passport_number', 'Enter your passport number (6 to 12 letters and numbers).');

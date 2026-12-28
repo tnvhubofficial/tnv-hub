@@ -85,7 +85,7 @@ async function runSubtaskTests() {
     wing_to_join: 'Operations Wing — Programs, Public Service & Social Impact',
     preferred_designation: 'Active Member',
     dob: '1998-05-15',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     gender: 'Female',
     marital_status: 'Single',
     occupation: 'Field Engineer',

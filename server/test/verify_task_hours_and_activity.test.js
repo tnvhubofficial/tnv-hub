@@ -71,7 +71,7 @@ async function registerVolunteer(prefix, name, dept, adminToken) {
     department: dept,
     previous_experience: 'none',
     past_field_work: 'No',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     id_consent: true,
     terms_accepted: true
   });

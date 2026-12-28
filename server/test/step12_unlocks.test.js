@@ -57,7 +57,7 @@ async function run() {
     id_consent: true,
     aadhaar: '9988776' + String(rand).slice(0, 5),
     address: '10 Anna Salai, Chennai',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     company_area: 'Anna Salai, Chennai',
     previous_experience: 'Over five years of disaster relief volunteering.',
     preferred_designation: 'Active Member',

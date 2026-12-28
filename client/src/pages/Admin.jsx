@@ -1,3 +1,4 @@
+import EmergencyContact from '../components/EmergencyContact.jsx';
 import { interviewSheet } from '../lib/interviewSheet.mjs';
 import MemberName, { MemberDirectory } from '../components/admin/MemberName.jsx';
 import ReceiptButton from '../components/ReceiptButton.jsx';
@@ -4571,6 +4572,7 @@ export default function Admin() {
                             {renderBox('Mobile Number', a.phone)}
                             {renderBox('Email Address', a.email)}
                             {renderBox('Date of Birth', a.dob ? `${a.dob}${ageYears !== null ? ` (${ageYears} years)` : ''}` : null)}
+                            <EmergencyContact memberId={a.id} />
                             {renderBox('Blood Group', a.blood_group)}
                             {renderBox('Gender', a.gender)}
                             {renderBox('Marital Status', a.marital_status)}

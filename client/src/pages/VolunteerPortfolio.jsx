@@ -1,3 +1,4 @@
+import EmergencyContact from '../components/EmergencyContact.jsx';
 import { siteUrl } from '../lib/publicDisplay.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -260,6 +261,7 @@ export default function VolunteerPortfolio() {
           </div>
         </div>
 
+        <EmergencyContact tnvId={p.tnv_id} />
         {/* Current role and details */}
         <div className={card}>
           <div className="rounded-xl border-l-4 border-brand-green bg-brand-green-tint/50 px-4 py-3">

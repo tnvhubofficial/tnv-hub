@@ -71,7 +71,7 @@ function makeVolunteerPayload(overrides = {}) {
     dob: '1997-04-12',
     gender: 'Male',
     marital_status: 'Single',
-    blood_group: 'O+',
+    emergency_relationship: 'Friend', emergency_phone: '9123405678', blood_group: 'O+',
     aadhaarNumber: '234567890123',
     id_consent: true,
     affiliation: 'Individual',
@@ -135,6 +135,10 @@ async function runSourceAndSchemaChecks() {
   assert.ok(collabVal.validateLocalityName('@@@###').includes('letters or numbers'));
   assert.ok(collabVal.validateLocalityName('A'.repeat(121)).includes('120'));
 
+  for (const [field, value] of [['emergency_relationship', ' '], ['emergency_phone', '123'], ['emergency_phone', makeVolunteerPayload().phone]]) {
+    const result = registerSchema.safeParse(makeVolunteerPayload({ [field]: value }));
+    assert.ok(!result.success && result.error.issues.some(issue => issue.path[0] === field));
+  }
   const badVol = registerSchema.safeParse({ ...makeVolunteerPayload(), district_id: '' });
   assert.strictEqual(badVol.success, false);
   assert.ok(badVol.error.issues.some(i => i.path.includes('district_id') && i.message.includes('volunteering district')));
