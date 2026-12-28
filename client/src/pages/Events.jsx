@@ -879,7 +879,7 @@ export default function Events() {
           </p>
         </div>
 
-        <div className="mb-6 text-center"><EventGuide /></div>
+        {!selectedEventId && <div className="mb-6 text-center"><EventGuide /></div>}
         {/* Status Tabs Bar */}
         <div className="bg-white rounded-2xl border border-brand-green-tint p-4 shadow-sm mb-6 flex flex-col lg:flex-row flex-wrap gap-4 items-stretch md:items-center justify-between">
           <div className="grid grid-cols-2 sm:flex items-center gap-1 rounded-xl bg-neutral-100 p-1" role="group" aria-label="Event dates">

@@ -1413,7 +1413,13 @@ async function routeRequest(req, res) {
       mp4: 'video/mp4', vtt: 'text/vtt; charset=utf-8',
       pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     };
-    const file = await fs.promises.readFile(path.join(__dirname, 'data', 'guides', 'admin.' + guide[1]));
+    // Literal asset paths let serverless file tracing include each guide.
+    const readers = {
+      mp4: () => fs.promises.readFile(require.resolve('./data/guides/admin.mp4')),
+      pptx: () => fs.promises.readFile(require.resolve('./data/guides/admin.pptx')),
+      vtt: () => fs.promises.readFile(require.resolve('./data/guides/admin.vtt'))
+    };
+    const file = await readers[guide[1]]();
     res.writeHead(200, { 'Content-Type': types[guide[1]], 'Content-Length': file.length, 'Cache-Control': 'private, no-store' });
     return res.end(file);
   }
