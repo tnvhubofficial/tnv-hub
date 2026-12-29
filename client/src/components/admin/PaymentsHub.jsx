@@ -12,7 +12,7 @@ import { inr, StatGrid, Badge, btn } from './donations/ui.jsx';
 
 export const paymentTabs = {
   payments: 'All Payments',
-  membership: '₹365 Membership Tracking',
+  membership: '₹365 Payment Tracking',
   memberDonations: 'Member Donations',
   visitorDonations: 'Visitor Donations',
   donationReceipts: 'Donation & Membership Receipts',

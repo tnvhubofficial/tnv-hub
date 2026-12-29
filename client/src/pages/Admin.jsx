@@ -225,7 +225,7 @@ const SOON_FEATURES = {
 
 // The sidebar drop-down a view belongs to, so it opens when that view is shown
 const menuForNav = (nav) => {
-  if (nav in paymentNav || nav.startsWith('soon-donations-')) return 'payments';
+  if (nav === 'members-tracking' || nav in paymentNav || nav.startsWith('soon-donations-')) return 'payments';
   if (nav === 'collaborations') return 'collab';
   if (nav === 'birthday-overview') return 'birthdays';
   if (nav === 'messages' || nav === 'members') return nav;
@@ -1990,7 +1990,6 @@ export default function Admin() {
   const memberNav = [
     { id: 'members-queues', label: 'Verification Queues', icon: 'shield', count: metrics.pendingApproval },
     { id: 'members-all', label: 'All Members', icon: 'users', count: metrics.totalApplicants },
-    { id: 'members-tracking', label: 'Membership Tracking', icon: 'clock' },
     { id: 'members-paid', label: 'Paid Members', icon: 'rupee', count: metrics.paidApplicants },
     { id: 'members-active', label: 'Active Members', icon: 'check', count: metrics.activeMembers },
     { id: 'members-pending', label: 'Pending Approval', icon: 'clock', count: metrics.pendingApproval },
@@ -2020,6 +2019,15 @@ export default function Admin() {
   // Which admin-panel section a menu belongs to. District admins only see the sections
   // the Master Admin gave them; menus without a section are for the Master Admin.
   const canOpen = (module) => myAccess.master || (module && (!myAccess.modules || myAccess.modules.includes(module)));
+  const hasPaymentViews = canOpen('payments') || canOpen('donations');
+  const paymentItems = hasPaymentViews ? Object.entries(paymentNav).filter(([key]) =>
+    ['payments','donationReceipts'].includes(key) || canOpen(['membership','programmes'].includes(key) ? 'payments' : 'donations')
+  ).map(([id,label]) => ({id,label})) : [];
+  // Membership status uses member data and retains the Members permission.
+  if (canOpen('members')) {
+    const afterLedger = paymentItems.findIndex(item => item.id === 'membership') + 1;
+    paymentItems.splice(afterLedger, 0, { id: 'members-tracking', label: 'Membership Tracking' });
+  }
   const collabCount = (status) => collab.items.filter(a => (a.status || 'pending') === status).length;
 
   const sidebarSections = [
@@ -2042,11 +2050,9 @@ export default function Admin() {
           ]
         },
         {
-          id:'payments', module:canOpen('payments') ? 'payments' : 'donations', label:'Payments', icon:'rupee',
+          id:'payments', module:canOpen('payments') ? 'payments' : canOpen('donations') ? 'donations' : 'members', label:'Payments', icon:'rupee',
           badge: canOpen('donations') && pendingDonations || undefined,
-          items:Object.entries(paymentNav).filter(([key]) =>
-            ['payments','donationReceipts'].includes(key) || canOpen(['membership','programmes'].includes(key) ? 'payments' : 'donations')
-          ).map(([id,label]) => ({id,label}))
+          items:paymentItems
         },
         {
           id: 'birthdays', module: 'birthdays', label: 'Birthday Wishes', icon: 'cake', badge: birthdays.today.length + birthdays.upcoming.length,
@@ -2102,7 +2108,7 @@ export default function Admin() {
     .map(section => ({ ...section, menus: section.menus.filter(m => canOpen(m.module)) }))
     .filter(section => section.menus.length > 0);
 
-  const parentNav = id => ({collab:'collaborations', birthdays:'birthday-overview'}[id] || id);
+  const parentNav = id => ({collab:'collaborations', birthdays:'birthday-overview', payments:hasPaymentViews ? 'payments' : 'members-tracking'}[id] || id);
   const overview = sidebarSections.flatMap(section=>section.menus)
     .find(menu=>menu.items && menu.id !== 'payments' && parentNav(menu.id)===activeNav);
   const paymentView = activeNav.startsWith('soon-donations-') ? 'memberDonations' : activeNav;
