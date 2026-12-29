@@ -10,7 +10,6 @@ export default function ResetPassword({activation=false}) {
   const [language,setLanguage]=useState(searchParams.get('lang')==='ta'?'ta':'en');
   const [invitation,setInvitation]=useState(null);
   const ta=activation&&language==='ta';
-  const message=invitation?.[language];
   useEffect(()=>{
     if(!activation||!token)return;
     let active=true;
@@ -88,13 +87,6 @@ export default function ResetPassword({activation=false}) {
               <button type="button" key={code} lang={code} aria-pressed={language===code} onClick={()=>setLanguage(code)}
                 className={'px-4 py-2 rounded-lg font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700')}>{label}</button>)}
           </div>
-          {message&&<article lang={language} className="text-left bg-white p-5 rounded-xl shadow-sm mt-4 text-sm leading-relaxed break-words space-y-4">
-            <h2 className="text-lg font-bold">{message.heading}</h2>
-            <p className="whitespace-pre-line">{message.message}</p>
-            <a className="inline-block bg-brand-green-dark text-white rounded-lg px-4 py-2" href={window.location.hash}
-              onClick={e=>{e.preventDefault();document.getElementById('reset-password')?.focus()}}>{message.button}</a>
-            <p className="whitespace-pre-line">{message.closing}</p><p>{message.footer}</p>
-          </article>}
         </div>}
         <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold text-neutral-ink font-display">
           {ta ? 'கணக்கைச் செயல்படுத்தவும்' : activation ? 'Activate your account' : 'Set New Password'}

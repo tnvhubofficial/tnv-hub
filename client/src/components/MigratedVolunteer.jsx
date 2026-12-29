@@ -186,7 +186,7 @@ export function ActivationBatches(){
                 className={'rounded-lg px-5 py-2 text-sm font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700 hover:bg-white')}
                 onClick={()=>{if(language!==code){reset();setLanguage(code)}}}>{label}</button>)}
           </div>
-          <p className="text-sm">Opens in {languageLabel}. Volunteers can switch languages in supported inboxes or open either version on TNV Hub. Both formats will be included.</p>
+          <p className="text-sm">Opens in {languageLabel}. Volunteers can switch languages in supported inboxes. The links open the password form in Tamil or English.</p>
           {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
             {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
               const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};

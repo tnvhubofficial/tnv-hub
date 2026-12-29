@@ -89,7 +89,7 @@ function renderInvite(pair,person,link,language) {
     </style><div style="font:16px/1.65 Arial,sans-serif;color:#16352c;max-width:600px">
     <input id="${id}" class="tnv-switch" type="checkbox" style="display:none">
     <label for="${id}" style="display:none;cursor:pointer;background:#145640;color:white;padding:8px 16px;border-radius:9px">தமிழ் ⇄ English</label>
-    <p style="font-size:14px">TNV Hub · <a href="${url('ta')}">தமிழில் படிக்க</a> &nbsp;|&nbsp; <a href="${url('en')}">Read in English</a></p>
+    <p style="font-size:14px">TNV Hub · <a href="${url('ta')}">தமிழில் செயல்படுத்தவும்</a> &nbsp;|&nbsp; <a href="${url('en')}">Activate in English</a></p>
     ${panel(first,language)}${panel(second,other)}</div>`
   };
 }
@@ -304,10 +304,8 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
       const body=req.method==='POST'?JSON.parse(await readBody(req)): {};
       if(route==='POST renew-invitation')return reply(await renew(body));
       if(route==='POST invitation-view'){
-        const {rec,p,expired}=await verifiedInvite(body.token,true);
-        if(expired)return reply({expired:true});
-        const pair=rec.formatKey?await read(rec.formatKey,new Map()):{};
-        return reply(Object.fromEntries(['ta','en'].map(code=>[code,localizedInvite(pair[code]||formats[code].defaults,{name:p.full_name},code)])));
+        const {expired}=await verifiedInvite(body.token,true);
+        return reply({expired});
       }
       if(route==='POST activate')return reply(await activate(body));
       const user=await getAuthUser(req);

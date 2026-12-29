@@ -61,9 +61,7 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.match(sent[0].html,/lang="ta" class="tnv-ta" style="display:none"/);
  const view=t=>run(null,'invitation-view',{token:t});
  assert.equal((await view(token+'f')).status,400);
- const messages=(await view(token)).data;
- assert.match(messages.ta.message,/வணக்கம் Example/);
- assert.match(messages.en.message,/Dear Example/);
+ assert.deepEqual((await view(token)).data,{expired:false});
  assert.equal(authCount(),0);
  const activate=t=>run(null,'activate',{token:t,password:'test-example-only'});
  assert.equal((await activate(token+'f')).status,400);
