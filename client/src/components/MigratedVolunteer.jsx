@@ -123,11 +123,10 @@ export function ActivationBatches(){
   const [size,setSize]=useState(10),[retry,setRetry]=useState(false);
   const [search,setSearch]=useState(''),[chosen,setChosen]=useState([]);
   const [preview,setPreview]=useState(null),[working,setWorking]=useState(false);
-  const [language,setLanguage]=useState('ta');
-  const [drafts,setDrafts]=useState({}),[savedFormats,setSavedFormats]=useState({});
-  const draft=drafts[language],saved=savedFormats[language],format=data?.templates?.[language];
-  const setDraft=value=>setDrafts(old=>({...old,[language]:value}));
-  const languageLabel=language==='ta'?'தமிழ்':'English';
+  const language='en';
+  const [draft,setDraft]=useState(null),[saved,setSaved]=useState(null);
+  const format=data?.templates?.en;
+  const [status,setStatus]=useState(''),[query,setQuery]=useState('');
   const [editing,setEditing]=useState(false);
   const groups=data?.groups, mail=data?.mail;
   const template=draft??saved?.template??format?.template;
@@ -135,11 +134,12 @@ export function ActivationBatches(){
   const matches=list.filter(p=>(p.name+' '+p.email).toLowerCase().includes(search.trim().toLowerCase()));
   const selection=chosen.length?chosen:matches.slice(0,size);
   const locked=working||busy;
-  const other=language==='ta'?'en':'ta';
-  const alternate=drafts[other]??savedFormats[other]?.template??data?.templates?.[other]?.template;
-  const valid=[template,alternate].every(t=>t&&Object.values(t).every(v=>v.trim()));
+  const valid=template&&Object.values(template).every(v=>v.trim());
+  const labels={ready:'Ready',sent:'Invited',activated:'Activated',retry:'Retry',restricted:'Restricted'};
+  const lists={...groups,...data?.people};
+  const visible=(lists[status]||[]).filter(p=>(p.name+' '+p.email).toLowerCase().includes(query.trim().toLowerCase()));
   const sizes=[1,5,10,25,50,75,100,200,300,400,500];
-  const sample=(preview||selection)[0]?.name||(language==='ta'?'தன்னார்வலர்':'Volunteer');
+  const sample=(preview||selection)[0]?.name||'Volunteer';
   const fill=text=>text.trim().replaceAll('{{name}}',()=>sample);
   const reset=()=>{setPreview(null);setMessage('')};
   function toggle(person){
@@ -150,7 +150,7 @@ export function ActivationBatches(){
     setWorking(true);setMessage('');
     const result=await api('/api/migration/invitation-template',{method:'POST',token:getToken(),
       body:{language,template,version:saved?.version??format.version}});
-    if(result.ok){setSavedFormats(old=>({...old,[language]:result.data}));setDraft(null);setEditing(false)}
+    if(result.ok){setSaved(result.data);setDraft(null);setEditing(false)}
     setMessage(result.ok?'Email format saved for future batches.':result.data?.error||'Could not save format.');
     setWorking(false);
   }
@@ -158,7 +158,7 @@ export function ActivationBatches(){
     if(locked||!preview?.length||!data.enabled)return;
     const batch=preview;
     setWorking(true);setPreview(null);
-    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,language,template,alternate,previewOnly});
+    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,language,template,previewOnly});
     setMessage('Checking all '+batch.length+' recipients…');
     if(!await sendPart(batch,true)){setWorking(false);return}
     // Keep SMTP requests short enough for a serverless deployment. Never refill from the roster.
@@ -177,9 +177,23 @@ export function ActivationBatches(){
   }
   return <section className={card+' mb-5'}>
     <div className="flex gap-3 justify-between items-center"><h2 className={heading}>Previous website · Account activation</h2>
-      <button className={secondary} disabled={locked} onClick={()=>{reset();setChosen([]);setSavedFormats({});setDrafts({});load()}}>Refresh</button></div>
+      <button className={secondary} disabled={locked} onClick={()=>{reset();setChosen([]);setSaved(null);setDraft(null);load()}}>Refresh</button></div>
     {groups&&<>
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">{[['Ready',groups.ready.length],['Invited',groups.sent],['Activated',groups.activated],['Retry',groups.retry.length],['Processing',groups.processing],['Restricted',groups.restricted]].map(([label,n])=><div className="rounded-xl bg-neutral-50 border p-3" key={label}><p className="text-xl font-bold text-brand-green-dark">{n}</p>{label}</div>)}</div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+        {Object.entries(labels).map(([key,label])=><button key={key} type="button" aria-expanded={status===key}
+          onClick={()=>{setStatus(status===key?'':key);setQuery('')}}
+          className={'rounded-xl border text-left p-3 hover:bg-emerald-50 '+(status===key?'bg-emerald-50 border-emerald-700':'bg-neutral-50')}>
+          <span className="block text-xl font-bold text-brand-green-dark">{lists[key].length}</span>{label}
+        </button>)}
+      </div>
+      {status&&<section className="rounded-xl border p-4 space-y-3" aria-label={labels[status]+' volunteers'}>
+        <div className="flex items-center justify-between"><h3 className={heading}>{labels[status]} ({visible.length})</h3>
+          <button type="button" className={secondary} onClick={()=>setStatus('')}>Close</button></div>
+        <input className={field} aria-label="Search this list" placeholder="Search this list by name or email" value={query} onChange={e=>setQuery(e.target.value)}/>
+        <ul className="max-h-72 overflow-y-auto divide-y">{visible.map((p,i)=><li key={p.email+i} className="grid sm:grid-cols-2 gap-1 py-2 break-words">
+          <strong>{p.name||'Name unavailable'}</strong><span>{p.email||'Email unavailable'}</span></li>)}</ul>
+        {!visible.length&&<p>{query?'No matches.':'No volunteers in this group.'}</p>}
+      </section>}
       {!data.enabled?<p className="rounded-lg bg-amber-50 text-amber-950 p-3">Sending disabled. You can still select volunteers, preview emails and save the format.</p>:<p>{mail.from} · {mail.remaining_today} sends remaining today</p>}
       <div className="grid gap-5 lg:grid-cols-2">
         <fieldset className="min-w-0 space-y-3" disabled={locked}>
@@ -208,13 +222,6 @@ export function ActivationBatches(){
         <fieldset className="min-w-0 rounded-xl bg-neutral-50 p-4 space-y-3" disabled={locked}>
           <div className="flex flex-wrap justify-between gap-2 items-center"><h3 className={heading}>Activation email</h3>
             <button className={secondary} onClick={()=>{reset();setEditing(!editing)}}>{editing?'Show preview':'Edit format'}</button></div>
-          <div role="group" aria-label="Activation email language" className="inline-flex rounded-xl bg-neutral-200 p-1">
-            {Object.entries({ta:'தமிழ்',en:'English'}).map(([code,label])=>
-              <button type="button" key={code} lang={code} aria-pressed={language===code}
-                className={'rounded-lg px-5 py-2 text-sm font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700 hover:bg-white')}
-                onClick={()=>{if(language!==code){reset();setLanguage(code)}}}>{label}</button>)}
-          </div>
-          <p className="text-sm">Opens in {languageLabel}. Volunteers can switch languages in supported inboxes. The links open the password form in Tamil or English.</p>
           {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
             {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
               const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};
@@ -231,10 +238,10 @@ export function ActivationBatches(){
               <p className="whitespace-pre-wrap">{fill(template.closing)}</p>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-600">{format.footer}</p>
             </div></>}
-          {(draft||drafts[other])&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
+          {draft&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
         </fieldset>
       </div>
-      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients · Opens in {languageLabel}</h3>
+      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients</h3>
         <ul className="max-h-48 overflow-auto space-y-1">{preview.map(p=><li className="break-all" key={p.id}>{p.name} · {p.email}</li>)}</ul>
         {preview.length>mail.remaining_today&&<p>Choose fewer recipients to stay within today’s allowance.</p>}
         <button className={btn} disabled={locked||!data.enabled||preview.length>mail.remaining_today} onClick={send}>Send {preview.length} activation {preview.length===1?'email':'emails'}</button> <button className={secondary} disabled={locked} onClick={()=>setPreview(null)}>Cancel</button></div>}

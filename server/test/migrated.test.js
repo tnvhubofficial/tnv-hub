@@ -50,15 +50,18 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.equal(p.blocked,true);
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
  for(const format of [sent[0].text,sent[0].html]){
-   assert.match(format,/lang=ta#/);
+   assert.doesNotMatch(format,/lang=ta|tnv-switch|[\u0b80-\u0bff]/);
    assert.match(format,/Dear Example/);
    assert.match(format,/30 days/);
    assert.match(format,/Submit for approval/);
  }
  const token=sent[0].text.split('#')[1].split('\n')[0];
  assert(!JSON.stringify(log).includes(token));
- assert.match(sent[0].html,/tnv-switch:checked/);
- assert.match(sent[0].html,/lang="ta" class="tnv-ta" style="display:none"/);
+ assert.equal(sent[0].html.match(/href=/g).length,1);
+ const roster=(await run(admin,'invitations')).data;
+ assert.deepEqual(roster.people.sent,[{name:p.full_name,email:p.email}]);
+ assert.equal(roster.people.restricted.length,1);
+ assert.equal(roster.groups.processing,undefined);
  const view=t=>run(null,'invitation-view',{token:t});
  assert.equal((await view(token+'f')).status,400);
  assert.deepEqual((await view(token)).data,{expired:false});
@@ -133,32 +136,22 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  assert.throws(()=>validate({emergency_phone:p.phone,emergency_relationship:'Sibling'},p,[]));
 });
 
-test('Tamil invitation opens in Tamil and keeps English independent',async()=>{
- Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
+test('only English templates are offered and accepted',async()=>{
  const {run,sent}=mock();
  const {templates,groups}= (await run(admin,'invitations')).data;
- const template={...templates.ta.defaults,subject:'வணக்கம் {{name}}'};
- assert.equal((await run(admin,'invitation-template',{language:'ta',template,version:null})).status,200);
- const updated=(await run(admin,'invitations')).data.templates;
- assert.deepEqual(updated.en,templates.en);
- const batch={ids:[user],recipients:groups.ready,template:updated.ta.template};
- assert.equal((await run(admin,'invitations',{...batch,language:'invalid'})).status,400);
- assert.equal((await run(admin,'invitations',{...batch,language:'ta'})).data.sent,1);
- assert.equal(sent[0].subject,'வணக்கம் Example');
- for(const content of [sent[0].html,sent[0].text]){
-   assert.match(content,/வணக்கம் Example/);
-   assert.match(content,/30 நாட்களுக்குச்/);
-   assert.match(content,/lang=en#/);
- }
+ assert.deepEqual(Object.keys(templates),['en']);
+ assert.equal((await run(admin,'invitation-template',{language:'ta',template:templates.en.defaults,version:null})).status,400);
+ assert.equal((await run(admin,'invitations',{ids:[user],recipients:groups.ready,language:'ta'})).status,400);
+ assert.equal(sent.length,0);
 });
 
 test('expired invitation renewal is rate limited and never changes the recipient',async()=>{
  Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
  const {run,p,log,sent}=mock();
  const recipients=(await run(admin,'invitations')).data.groups.ready;
- await run(admin,'invitations',{ids:[user],recipients,language:'ta'});
+ await run(admin,'invitations',{ids:[user],recipients,language:'en'});
  const token=sent[0].text.split('#')[1].split('\n')[0];
- const renew=()=>run(null,'renew-invitation',{token,language:'en',email:'other@example.invalid'});
+ const renew=()=>run(null,'renew-invitation',{token,language:'ta',email:'other@example.invalid'});
  assert.ok(log[0].detail.expires-Date.now()>29*86400000);
  assert.equal((await renew()).status,409);
  log[0].detail.expires=Date.now()-1;

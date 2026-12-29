@@ -3731,8 +3731,6 @@ export default function Admin() {
                     { id: 'pending', label: 'Pending Approval', icon: 'clock', tone: 'amber', count: metrics.pendingApproval, nav: 'members-pending', fee: '' },
                     { id: 'blocked', label: 'Blocked', icon: 'ban', tone: 'rose', count: metrics.blockedCount, nav: 'members-blocked', fee: '' },
                     { id: 'paid', label: 'Paid Members', icon: 'card', tone: 'teal', count: applicants.filter(a => paymentState(a) === 'paid').length, nav: 'members-paid', fee: '' },
-                    { id: 'proof', label: 'Payment Pending', icon: 'clock', tone: 'orange', count: applicants.filter(a => paymentState(a) === 'pending').length, nav: 'members-all', fee: 'proof' },
-                    { id: 'failed', label: 'Payment Rejected', icon: 'ban', tone: 'rose', count: applicants.filter(a => paymentState(a) === 'rejected').length, nav: 'members-all', fee: 'rejected' }
                   ].map(t => {
                     const on = activeNav === t.nav && filterFee === t.fee;
                     const tone = TAB_TONE[t.tone];
