@@ -1,5 +1,5 @@
 import FeedbackForm from '../components/form/Feedback.jsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
 
@@ -7,6 +7,18 @@ export default function ResetPassword({activation=false}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const token = activation ? window.location.hash.slice(1) : searchParams.get('token') || '';
+  const [language,setLanguage]=useState(searchParams.get('lang')==='ta'?'ta':'en');
+  const [invitation,setInvitation]=useState(null);
+  const ta=activation&&language==='ta';
+  const message=invitation?.[language];
+  useEffect(()=>{
+    if(!activation||!token||!searchParams.has('lang'))return;
+    let active=true;
+    api('/api/migration/invitation-view',{method:'POST',body:{token}}).then(res=>{
+      if(active&&res.ok)setInvitation(res.data);
+    });
+    return ()=>{active=false};
+  },[activation,token,searchParams]);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -58,11 +70,25 @@ export default function ResetPassword({activation=false}) {
         <Link to="/" className="inline-block">
           <img src="/tnv-logo.png" alt="TNV Logo" className="h-16 w-16 mx-auto rounded-full bg-white shadow-sm p-1" />
         </Link>
+        {activation&&!success&&<div className="my-4">
+          <div className="inline-flex gap-1 bg-white p-1 border rounded-xl" role="group" aria-label="Language">
+            {Object.entries({ta:'தமிழ்',en:'English'}).map(([code,label])=>
+              <button type="button" key={code} lang={code} aria-pressed={language===code} onClick={()=>setLanguage(code)}
+                className={'px-4 py-2 rounded-lg font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700')}>{label}</button>)}
+          </div>
+          {message&&<article lang={language} className="text-left bg-white p-5 rounded-xl shadow-sm mt-4 text-sm leading-relaxed break-words space-y-4">
+            <h2 className="text-lg font-bold">{message.heading}</h2>
+            <p className="whitespace-pre-line">{message.message}</p>
+            <a className="inline-block bg-brand-green-dark text-white rounded-lg px-4 py-2" href={window.location.hash}
+              onClick={e=>{e.preventDefault();document.getElementById('reset-password')?.focus()}}>{message.button}</a>
+            <p className="whitespace-pre-line">{message.closing}</p><p>{message.footer}</p>
+          </article>}
+        </div>}
         <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold text-neutral-ink font-display">
-          {activation ? 'Activate your account' : 'Set New Password'}
+          {ta ? 'கணக்கைச் செயல்படுத்தவும்' : activation ? 'Activate your account' : 'Set New Password'}
         </h1>
         <p className="mt-2 text-sm text-neutral-600">
-          Create a strong password for your Tamil Nadu Volunteers account.
+          {ta?'உங்கள் கணக்கிற்கு வலுவான கடவுச்சொல்லை அமைக்கவும்.':'Create a strong password for your Tamil Nadu Volunteers account.'}
         </p>
       </div>
 
@@ -75,7 +101,7 @@ export default function ResetPassword({activation=false}) {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-        <h2 className="text-lg font-bold text-neutral-ink">{activation ? 'Account activated' : 'Password Reset Successfully!'}</h2>
+        <h2 className="text-lg font-bold text-neutral-ink">{ta?'கணக்கு செயல்படுத்தப்பட்டது':activation ? 'Account activated' : 'Password Reset Successfully!'}</h2>
               <p className="mt-2 text-xs text-neutral-600">
                 Redirecting you to the sign in portal...
               </p>
@@ -90,7 +116,7 @@ export default function ResetPassword({activation=false}) {
 
               <div>
                 <label htmlFor="reset-password" className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
-                  New Password (min 8 chars)
+                  {ta?'புதிய கடவுச்சொல் (குறைந்தது 8 எழுத்துகள்)':'New Password (min 8 chars)'}
                 </label>
                 <input
                   id="reset-password"
@@ -111,7 +137,7 @@ export default function ResetPassword({activation=false}) {
 
               <div>
                 <label htmlFor="reset-confirm-password" className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
-                  Confirm New Password
+                  {ta?'புதிய கடவுச்சொல்லை மீண்டும் உள்ளிடவும்':'Confirm New Password'}
                 </label>
                 <input
                   id="reset-confirm-password"
@@ -135,7 +161,7 @@ export default function ResetPassword({activation=false}) {
                 disabled={loading}
                 className="w-full btn bg-brand-green text-white hover:bg-brand-green-dark rounded-xl py-2.5 text-sm font-bold shadow-sm transition-all"
               >
-                {loading ? 'Updating Password...' : activation ? 'Set password and activate' : 'Save New Password'}
+                {loading ? 'Updating Password...' : ta ? 'கடவுச்சொல்லை அமைத்து செயல்படுத்தவும்' : activation ? 'Set password and activate' : 'Save New Password'}
               </button>
             </FeedbackForm>
           )}

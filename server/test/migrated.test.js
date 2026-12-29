@@ -13,7 +13,10 @@ function mock(extra=[]){
  activateImportedUser:async()=>{authCount++;return true},
  adminRows:async(table,q,method,data)=>{
  if(table==='profiles'){
-   if(!method)return [p,ban,...extra.map(person=>({...p,...person}))];
+   if(!method){
+     const offset=Number(new URLSearchParams(q).get('offset'));
+     return [p,ban,...extra.map(person=>({...p,...person}))].slice(offset,offset+500);
+   }
    Object.assign(p,data);return [p]
  }
  if(!method)return structuredClone(log);
@@ -22,7 +25,7 @@ function mock(extra=[]){
  if(!record)return [];
  Object.assign(record,data);return [record]
  }};
- const mailer={status:async()=>({provider:'smtp',configured:true,remaining_today:150}),
+ const mailer={status:async()=>({provider:'smtp',configured:true,remaining_today:600}),
  send:async(msg,opts)=>{assert.equal(opts.queueOverLimit,false);sent.push(msg);return {status:'sent'}}};
  const handle=createMigration({db,mailer,getAuthUser:async req=>req.user,readBody:async req=>JSON.stringify(req.body),sendJson:(res,status,data)=>Object.assign(res,{status,data}),districts:[]});
  async function run(who,action,body){
@@ -47,22 +50,31 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.equal(p.blocked,true);
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
  for(const format of [sent[0].text,sent[0].html]){
-   assert.doesNotMatch(format,/[\u0B80-\u0BFF]/);
+   assert.match(format,/lang=ta#/);
    assert.match(format,/Dear Example/);
    assert.match(format,/24 hours/);
    assert.match(format,/Submit for approval/);
  }
  const token=sent[0].text.split('#')[1].split('\n')[0];
  assert(!JSON.stringify(log).includes(token));
+ assert.match(sent[0].html,/tnv-switch:checked/);
+ assert.match(sent[0].html,/lang="ta" class="tnv-ta" style="display:none"/);
+ const view=t=>run(null,'invitation-view',{token:t});
+ assert.equal((await view(token+'f')).status,400);
+ const messages=(await view(token)).data;
+ assert.match(messages.ta.message,/வணக்கம் Example/);
+ assert.match(messages.en.message,/Dear Example/);
+ assert.equal(authCount(),0);
  const activate=t=>run(null,'activate',{token:t,password:'test-example-only'});
  assert.equal((await activate(token+'f')).status,400);
  assert.equal((await activate(token)).status,200);
  assert.equal((await activate(token)).status,400);
+ assert.equal((await view(token)).status,400);
  assert.equal(authCount(),1);assert.equal(p.blocked,false);assert.equal(p.status,'pending');assert.equal(ban.blocked,true);
 });
-test('custom invitations target only selected people and enforce the 100-person cap',async()=>{
+test('custom invitations target only selected people and enforce the 500-person cap',async()=>{
  Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
- const {run,sent}=mock(Array.from({length:100},(_,i)=>({id:require('node:crypto').randomUUID(),full_name:'Volunteer '+i,email:i+'@example.invalid'})));
+ const {run,sent}=mock(Array.from({length:500},(_,i)=>({id:require('node:crypto').randomUUID(),full_name:'Volunteer '+i,email:i+'@example.invalid'})));
  const info=(await run(admin,'invitations')).data;
  const list=info.groups.ready;
  const template={...info.templates.en.defaults,subject:'Hello {{name}}',message:'<hello> {{name}}',button:'Join TNV'};
@@ -72,12 +84,12 @@ test('custom invitations target only selected people and enforce the 100-person 
  assert.equal((await batch(list)).status,409);
  assert.equal((await batch([list[2],list[2]])).status,409);
  assert.equal((await batch([{...list[2],email:'wrong@example.invalid'}])).status,409);
- assert.equal((await batch(list.slice(1),true)).data.count,100);
+ assert.equal((await batch(list.slice(1),true)).data.count,500);
  assert.equal(sent.length,0);
- assert.equal((await batch(list.slice(1).reverse())).data.sent,100);
- assert.equal(sent[0].subject,'Hello Volunteer 99');
- assert.match(sent[0].html,/&lt;hello&gt; Volunteer 99/);
- assert.equal(new Set(sent.map(m=>m.to)).size,100);
+ assert.equal((await batch(list.slice(1).reverse())).data.sent,500);
+ assert.equal(sent[0].subject,'Hello Volunteer 499');
+ assert.match(sent[0].html,/&lt;hello&gt; Volunteer 499/);
+ assert.equal(new Set(sent.map(m=>m.to)).size,500);
  assert.equal(sent.some(m=>m.to===list[0].email),false);
 });
 test('profile changes wait for approval, rejected values stay private',async()=>{
@@ -99,7 +111,7 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  assert.throws(()=>validate({emergency_phone:p.phone,emergency_relationship:'Sibling'},p,[]));
 });
 
-test('Tamil invitation uses only the selected format and keeps English independent',async()=>{
+test('Tamil invitation opens in Tamil and keeps English independent',async()=>{
  Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
  const {run,sent}=mock();
  const {templates,groups}= (await run(admin,'invitations')).data;
@@ -114,6 +126,6 @@ test('Tamil invitation uses only the selected format and keeps English independe
  for(const content of [sent[0].html,sent[0].text]){
    assert.match(content,/வணக்கம் Example/);
    assert.match(content,/24 மணி நேரம்/);
-   assert.doesNotMatch(content,/Dear Example|24 hours|Activate account/);
+   assert.match(content,/lang=en#/);
  }
 });

@@ -64,15 +64,33 @@ function templateFor(input) {
   }
   return result;
 }
-function renderInvite(template,person,link,language) {
-  const {heading,footer}=formats[language];
+function localizedInvite(template,person,language){
   const name=String(person.name||(language==='ta'?'தன்னார்வலர்':'Volunteer')).replace(/[\r\n]+/g,' ');
-  const fill=s=>s.replaceAll('{{name}}',()=>name);
-  const html=s=>fill(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
+  const {heading,footer}=formats[language];
+  return {heading,footer,...Object.fromEntries(Object.entries(template).map(([k,v])=>[k,v.replaceAll('{{name}}',()=>name)]))};
+}
+function renderInvite(pair,person,link,language) {
+  const other=language==='ta'?'en':'ta';
+  const first=localizedInvite(pair[language],person,language);
+  const second=localizedInvite(pair[other],person,other);
+  const html=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
+  const url=code=>link.replace('#','?lang='+code+'#');
+  const label={ta:'தமிழ்',en:'English'};
+  const panel=(m,code)=>`<div lang="${code}" class="tnv-${code}" style="display:${code===language?'block':'none'}"><h2>${m.heading}</h2><p>${html(m.message)}</p><p><a style="display:inline-block;background:#145640;color:white;padding:12px 18px;border-radius:8px" href="${url(code)}">${html(m.button)}</a></p><p>${html(m.closing)}</p><small>${m.footer}</small></div>`;
+  // Clients that strip form controls keep the primary message and ordinary web links.
+  const id='tnv-'+person.id;
   return {
-    subject:fill(template.subject),
-    text:fill(template.message)+'\n\n'+fill(template.button)+'\n'+link+'\n\n'+fill(template.closing)+'\n\n'+footer,
-    html:'<div style="font:16px/1.65 Arial,sans-serif;color:#16352c;max-width:600px"><h2>'+heading+'</h2><p>'+html(template.message)+'</p><p><a style="display:inline-block;background:#145640;color:white;padding:12px 18px;border-radius:8px" href="'+link+'">'+html(template.button)+'</a></p><p>'+html(template.closing)+'</p><small>'+html(footer)+'</small></div>'
+    subject:first.subject,
+    text:[first.message,first.button,url(language),first.closing,first.footer,label[other],url(other)].join('\n\n'),
+    html:`<style>
+    .tnv-switch:checked ~ .tnv-${language}{display:none!important}
+    .tnv-switch:checked ~ .tnv-${other}{display:block!important}
+    .tnv-switch:checked + label,.tnv-switch:not(:checked) + label{display:inline-block!important}
+    </style><div style="font:16px/1.65 Arial,sans-serif;color:#16352c;max-width:600px">
+    <input id="${id}" class="tnv-switch" type="checkbox" style="display:none">
+    <label for="${id}" style="display:none;cursor:pointer;background:#145640;color:white;padding:8px 16px;border-radius:9px">தமிழ் ⇄ English</label>
+    <p style="font-size:14px">TNV Hub · <a href="${url('ta')}">தமிழில் படிக்க</a> &nbsp;|&nbsp; <a href="${url('en')}">Read in English</a></p>
+    ${panel(first,language)}${panel(second,other)}</div>`
   };
 }
 const limits = {
@@ -145,25 +163,30 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     if(!result.length) fail(409,'Invitation changed. Refresh before trying again.');
     return detail;
   }
-  async function invite(p,actor,template,language) {
+  async function invite(p,actor,pair,language,formatKey) {
     const token=p.id+'.'+crypto.randomBytes(32).toString('hex');
     const link=siteUrl('/activate-account')+'#'+token;
-    const record=await change(p.id,p.revision,{state:'sending',actor,hash:digest(token),email:p.email,expires:Date.now()+day});
+    const record=await change(p.id,p.revision,{state:'sending',actor,formatKey,hash:digest(token),email:p.email,expires:Date.now()+day});
     const result=await mailer.send({kind:'volunteer_activation',to:p.email,
-      ...renderInvite(template,p,link,language)},{queueOverLimit:false});
+      ...renderInvite(pair,p,link,language)},{queueOverLimit:false});
     const success=result.status==='sent';
     await change(p.id,record.revision,{...record,state:success?'sent':'failed'});
     return success;
   }
-  async function activate({token,password}) {
+  async function verifiedInvite(token) {
     if (typeof token!=='string' || !/^[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(token)) fail(400,'Invalid activation link.');
-    if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) fail(400,'Use at least 8 characters and at most 72 bytes.');
+
     const id=token.split('.')[0];
     const [row]=await rows('audit_log','?id=eq.'+slot(id)+'&action=eq.'+invitations+'&target=eq.'+id+'&select=detail');
     const rec=row?.detail;
     if(rec?.state!=='sent'||rec.expires<=Date.now()||rec.hash!==digest(token)) fail(400,'This link expired or was used. Request a fresh invitation from TNV.');
     const p=await db.getProfileById(id);
     if(!eligible(p)||p.email!==rec.email) fail(403,'Please contact TNV to verify your account.');
+    return {id,rec,p};
+  }
+  async function activate({token,password}) {
+    if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) fail(400,'Use at least 8 characters and at most 72 bytes.');
+    const {id,rec,p}=await verifiedInvite(token);
     const claim=await change(id,rec.revision,{...rec,state:'using'});
     if(!await db.activateImportedUser(id,p.email,password)){
       await change(id,claim.revision,{...rec,state:'sent'});
@@ -252,6 +275,11 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     const reply=data=>{sendJson(res,200,data);return true};
     try{
       const body=req.method==='POST'?JSON.parse(await readBody(req)): {};
+      if(route==='POST invitation-view'){
+        const {rec,p}=await verifiedInvite(body.token);
+        const pair=rec.formatKey?await read(rec.formatKey,new Map()):{};
+        return reply(Object.fromEntries(['ta','en'].map(code=>[code,localizedInvite(pair[code]||formats[code].defaults,{name:p.full_name},code)])));
+      }
       if(route==='POST activate')return reply(await activate(body));
       const user=await getAuthUser(req);
       if(!user || user.role==='ngo') fail(403,'Sign in to continue.');
@@ -299,7 +327,7 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
         const list=body.retry?groups.retry:groups.ready;
         const eligibleById=new Map(list.map(p=>[p.id,p]));
         const ids=body.ids;
-        if(!enabled || !Array.isArray(ids)||!ids.length||ids.length>100||ids.length>mail.remaining_today||
+        if(!enabled || !Array.isArray(ids)||!ids.length||ids.length>500||ids.length>mail.remaining_today||
           new Set(ids).size!==ids.length||ids.some((id,i)=>{
             const p=eligibleById.get(id);
             return !p||!uuid.test(id)||body.recipients?.[i]?.email!==p.email||
@@ -307,9 +335,13 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
           })) fail(409,'Check Gmail settings, available quota and recipients. Refresh before sending.');
         templateKey(body.language);
         const template=templateFor(body.template??formats[body.language].defaults);
+        const other=body.language==='ta'?'en':'ta';
+        const pair={[body.language]:template,[other]:templateFor(body.alternate??formats[other].defaults)};
         if(body.previewOnly===true)return reply({count:ids.length});
+        const formatKey='tnv_mail_'+digest(JSON.stringify(pair)).slice(0,32);
+        if(!(await read(formatKey,versions)).ta) await write(formatKey,pair,versions);
         let sent=0;
-        for(const id of ids) if(await invite(eligibleById.get(id),user.id,template,body.language))sent++;
+        for(const id of ids) if(await invite(eligibleById.get(id),user.id,pair,body.language,formatKey))sent++;
         return reply({sent,failed:ids.length-sent});
       }
       fail(404,'Unknown action.');

@@ -44,7 +44,7 @@ function mailConfig() {
     fromName: match ? match[1] : 'Tamil Nadu Volunteers',
     fromAddress: match ? match[2] : from,
     replyTo: env.MAIL_REPLY_TO || '',
-    dailyLimit: Math.max(1, Number(env.MAIL_DAILY_LIMIT) || 100),
+    dailyLimit: Math.max(1, Number(env.MAIL_DAILY_LIMIT) || (provider === 'smtp' ? 500 : 100)),
     configured: provider === 'log' ||
       (provider === 'resend' ? Boolean(env.RESEND_API_KEY) : provider === 'smtp' ? hasSmtp : Boolean(env.ZEPTOMAIL_TOKEN))
   };

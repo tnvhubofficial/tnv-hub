@@ -107,7 +107,10 @@ export function ActivationBatches(){
   const matches=list.filter(p=>(p.name+' '+p.email).toLowerCase().includes(search.trim().toLowerCase()));
   const selection=chosen.length?chosen:matches.slice(0,size);
   const locked=working||busy;
-  const valid=template&&Object.values(template).every(v=>v.trim());
+  const other=language==='ta'?'en':'ta';
+  const alternate=drafts[other]??savedFormats[other]?.template??data?.templates?.[other]?.template;
+  const valid=[template,alternate].every(t=>t&&Object.values(t).every(v=>v.trim()));
+  const sizes=[1,5,10,25,50,75,100,200,300,400,500];
   const sample=(preview||selection)[0]?.name||(language==='ta'?'தன்னார்வலர்':'Volunteer');
   const fill=text=>text.trim().replaceAll('{{name}}',()=>sample);
   const reset=()=>{setPreview(null);setMessage('')};
@@ -127,7 +130,7 @@ export function ActivationBatches(){
     if(locked||!preview?.length||!data.enabled)return;
     const batch=preview;
     setWorking(true);setPreview(null);
-    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,language,template,previewOnly});
+    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,language,template,alternate,previewOnly});
     setMessage('Checking all '+batch.length+' recipients…');
     if(!await sendPart(batch,true)){setWorking(false);return}
     // Keep SMTP requests short enough for a serverless deployment. Never refill from the roster.
@@ -155,16 +158,21 @@ export function ActivationBatches(){
           <legend className={heading}>Choose volunteers</legend>
           <div className="grid grid-cols-2 gap-2">
             <label>Recipients<select className={field} value={String(retry)} onChange={e=>{reset();setRetry(e.target.value==='true');setChosen([]);setSearch('')}}><option value="false">New invitations</option><option value="true">Failed or expired</option></select></label>
-            <label>Batch size<select className={field} value={size} disabled={!!chosen.length} onChange={e=>{reset();setSize(Number(e.target.value))}}>{[1,5,10,25,50,75,100].map(n=><option key={n}>{n}</option>)}</select></label>
+            <label>Batch size<select className={field} value={sizes.includes(size)?size:''} disabled={!!chosen.length} onChange={e=>{reset();setSize(Number(e.target.value))}}><option value="" disabled>Custom</option>{sizes.map(n=><option key={n}>{n}</option>)}</select></label>
           </div>
+          <label className="block">Type batch size (1–500)
+            <input type="text" inputMode="numeric" className={field} disabled={!!chosen.length} value={size}
+              onChange={e=>{const v=e.target.value;if(/^\d*$/.test(v)){reset();setSize(v===''?'':Math.min(500,Math.max(1,Number(v))))}}}
+              onBlur={()=>{if(size==='')setSize(1)}}/>
+          </label>
           <label className="block font-semibold">Search by name or email<input type="search" className={field} placeholder="Enter a name or email address" value={search} onChange={e=>{reset();setSearch(e.target.value)}}/></label>
           <p className="text-neutral-600">{matches.length} matches · Tick names to send only to those volunteers. Selections stay when you search again.</p>
           {chosen.length>0&&<div className="rounded-lg bg-emerald-50 p-3"><button className="float-right underline" onClick={()=>{reset();setChosen([])}}>Clear selection</button>
-            <strong>{chosen.length} selected · Maximum 100</strong>
+            <strong>{chosen.length} selected · Maximum 500</strong>
             <div className="max-h-28 overflow-auto mt-2">{chosen.map(p=><button className="block text-left break-all py-1" key={p.id} onClick={()=>toggle(p)}>× {p.email}</button>)}</div></div>}
           <div className="divide-y border rounded-xl max-h-60 overflow-y-auto">{matches.map(p=>{
             const checked=chosen.some(a=>a.id===p.id);
-            return <label key={p.id} className={'flex gap-3 items-center p-3 cursor-pointer '+(checked?'bg-emerald-50':'')}><input type="checkbox" checked={checked} disabled={!checked&&chosen.length>=100} onChange={()=>toggle(p)}/>
+            return <label key={p.id} className={'flex gap-3 items-center p-3 cursor-pointer '+(checked?'bg-emerald-50':'')}><input type="checkbox" checked={checked} disabled={!checked&&chosen.length>=500} onChange={()=>toggle(p)}/>
               <span className="break-all">{p.name}<small className="block text-neutral-600">{p.email}</small></span></label>
           })}{!matches.length&&<p className="p-4">No eligible volunteers match.</p>}</div>
           <button className={secondary} disabled={!selection.length||!valid} onClick={()=>{setPreview([...selection]);setEditing(false);setMessage('')}}>Preview {chosen.length?'selected':'first'} {selection.length} {search&&!chosen.length?'matches':'recipients'}</button>
@@ -178,7 +186,7 @@ export function ActivationBatches(){
                 className={'rounded-lg px-5 py-2 text-sm font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700 hover:bg-white')}
                 onClick={()=>{if(language!==code){reset();setLanguage(code)}}}>{label}</button>)}
           </div>
-          <p className="text-sm">This batch will use {languageLabel} only.</p>
+          <p className="text-sm">Opens in {languageLabel}. Volunteers can switch languages in supported inboxes or open either version on TNV Hub. Both formats will be included.</p>
           {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
             {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
               const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};
@@ -195,10 +203,10 @@ export function ActivationBatches(){
               <p className="whitespace-pre-wrap">{fill(template.closing)}</p>
               <p className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-600">{format.footer}</p>
             </div></>}
-          {draft&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
+          {(draft||drafts[other])&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
         </fieldset>
       </div>
-      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients · {languageLabel}</h3>
+      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients · Opens in {languageLabel}</h3>
         <ul className="max-h-48 overflow-auto space-y-1">{preview.map(p=><li className="break-all" key={p.id}>{p.name} · {p.email}</li>)}</ul>
         {preview.length>mail.remaining_today&&<p>Choose fewer recipients to stay within today’s allowance.</p>}
         <button className={btn} disabled={locked||!data.enabled||preview.length>mail.remaining_today} onClick={send}>Send {preview.length} activation {preview.length===1?'email':'emails'}</button> <button className={secondary} disabled={locked} onClick={()=>setPreview(null)}>Cancel</button></div>}
