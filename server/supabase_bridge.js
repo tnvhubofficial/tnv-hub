@@ -531,7 +531,7 @@ async function getProfileById(idOrUsername) {
 // Bulk verification accepts at most 25 profile UUIDs. Keep photos and private fields out of the batch.
 async function getVerificationTargets(ids) {
   if (!ids.every(id => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) return [];
-  const fields = 'id,username,full_name,email,role,appointment_title,tnv_id,district_id,assembly_constituency,status,verification_status,approved_at,version,wing_to_join';
+  const fields = 'id,registered_on_previous_site,username,full_name,email,role,appointment_title,tnv_id,district_id,assembly_constituency,status,verification_status,approved_at,version,wing_to_join';
   const rows = await adminRows('profiles', '?select=' + fields + '&id=in.(' + ids.join(',') + ')');
   return rows.map(row => ({ ...row, district_name: require('./data/districts.json').find(d => d.id === Number(row.district_id))?.name || 'Tamil Nadu' }));
 }
@@ -888,9 +888,9 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
 
   const summary = new Map(summaries.map(row => [row.id, row]));
   const imported = new Set();
-  if (!media && !directory && queue.some(r => /^legacy_\d+$/.test(r.username))) {
+  if (!media && !directory && queue.length) {
     for (let offset = 0; ; offset += 500) {
-      const ids = await adminRows('profiles','?registered_on_previous_site=eq.true&select=id&order=id&limit=500&offset='+offset);
+      const ids = await adminRows('profiles','?registered_on_previous_site=eq.true&select=id&order=id&limit=500&offset='+offset+(member?'&id=eq.'+encodeURIComponent(member):''));
       ids.forEach(p=>imported.add(p.id));
       if (ids.length < 500) break;
     }

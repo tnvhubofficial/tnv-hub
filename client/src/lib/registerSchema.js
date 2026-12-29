@@ -20,7 +20,10 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const PINCODE_RE = /^\d{6}$/;
 const HAS_ALNUM_OR_TAMIL_RE = /[A-Za-z0-9\u0B80-\u0BFF]/;
 
-export const registerSchema = z
+export const VOLUNTEER_AVAILABILITY_DAYS = ['Weekdays', 'Weekends', 'Daily', 'Monthly activities only', 'Evenings only', 'Flexible / when called'];
+export const AVAILABILITY_HOURS = ['Less than 3 hours', '3 to 6 hours', '6 to 10 hours', 'More than 10 hours'];
+
+export const createRegistrationSchema = (portfolio = false) => z
   .object({
     full_name: z
       .string()
@@ -104,8 +107,8 @@ export const registerSchema = z
     department: z.string().min(1, 'Select a department.'),
     mode_of_work: z.string().min(1, 'Select your preferred mode of work.'),
     mode_of_work_list: z.array(z.string()).optional().default([]),
-    availability_days: z.string().min(1, 'Select when you are available.'),
-    availability_hours: z.string().min(1, 'Select how many hours a week you can give.'),
+    availability_days: portfolio ? z.enum(VOLUNTEER_AVAILABILITY_DAYS, {errorMap: () => ({message: "Choose an availability option."})}) : z.string().min(1, 'Select when you are available.'),
+    availability_hours: portfolio ? z.enum(AVAILABILITY_HOURS, {errorMap: () => ({message: "Choose an availability option."})}) : z.string().min(1, 'Select how many hours a week you can give.'),
     preferred_designation: z.string().optional().nullable(),
     participation_type: z.string().optional().nullable(),
     past_field_work: z
@@ -170,10 +173,10 @@ export const registerSchema = z
     ward: z.string().optional().nullable(),
     // Set when the volunteer picks a registered organisation from the list
     ngo_id: z.string().optional().nullable(),
-    password: z
+    password: portfolio ? z.undefined() : z
       .string()
       .min(6, 'Password must be at least 6 characters.'),
-    confirm_password: z
+    confirm_password: portfolio ? z.undefined() : z
       .string()
       .min(1, 'Type your password again to confirm.')
   })
@@ -192,14 +195,14 @@ export const registerSchema = z
     }
     if (abroad) {
       if (!/^\+[1-9]\d{6,14}$/.test(d.phone)) add('phone', 'Enter your number with the country code, for example +971501234567.');
-      if (!/^[A-Za-z0-9]{6,12}$/.test((d.passport_number || '').replace(/\s/g, ''))) add('passport_number', 'Enter your passport number (6 to 12 letters and numbers).');
+      if (!portfolio && !/^[A-Za-z0-9]{6,12}$/.test((d.passport_number || '').replace(/\s/g, ''))) add('passport_number', 'Enter your passport number (6 to 12 letters and numbers).');
       if (!d.country) add('country', 'Choose the country you live in.');
       if (d.country === 'Other' && !(d.custom_country || '').trim()) add('custom_country', 'Enter the country you live in.');
       if (!d.nationality) add('nationality', 'Choose your nationality.');
       if (!/^[A-Za-z0-9 -]{3,10}$/.test(d.pincode || '')) add('pincode', 'Enter your postal code.');
     } else {
       if (!/^[6-9]\d{9}$/.test(d.phone)) add('phone', 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9.');
-      if (!/^\d{12}$/.test(d.aadhaarNumber || '')) add('aadhaarNumber', 'Aadhaar card number must be exactly 12 digits (numbers only).');
+      if (!portfolio && !/^\d{12}$/.test(d.aadhaarNumber || '')) add('aadhaarNumber', 'Aadhaar card number must be exactly 12 digits (numbers only).');
       if (!PINCODE_RE.test(d.pincode || '')) add('pincode', 'PIN code must contain exactly 6 digits (numbers only).');
     }
     if (d.country === 'India' && !d.state) add('state', 'Choose the state you live in.');
@@ -221,7 +224,7 @@ export const registerSchema = z
     if (isFresherSelected && REQUIRE_MOTIVATION_FOR_FRESHER && countWords(d.motivation || '') < 1) {
       add('motivation', 'Tell us why you want to volunteer.');
     }
-    if (d.id_consent !== true) add('id_consent', 'Tick the box to agree to how we use your ID number.');
+    if (!portfolio && d.id_consent !== true) add('id_consent', 'Tick the box to agree to how we use your ID number.');
 
     const occ = (d.occupation || '').trim();
     if (!occ) {
@@ -241,7 +244,7 @@ export const registerSchema = z
     if (!(d.company_area || '').trim()) {
       add('company_area', 'Enter the area of your workplace, college or home.');
     }
-    if (!['volunteer', 'membership'].includes(d.participation_type || '')) {
+    if (!portfolio && !['volunteer', 'membership'].includes(d.participation_type || '')) {
       add('participation_type', 'Choose Volunteer or Membership.');
     }
   })
@@ -262,3 +265,6 @@ export const registerSchema = z
     path: ['ward'],
     message: 'Choose your ward.'
   });
+
+export const registerSchema = createRegistrationSchema();
+export const portfolioSchema = createRegistrationSchema(true);

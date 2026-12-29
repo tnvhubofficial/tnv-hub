@@ -3542,7 +3542,7 @@ export default function Dashboard() {
     );
   }
 
-  const isApproved = profile.status === 'approved';
+  const isApproved = profile.status === 'approved' && (!profile.registered_on_previous_site || Boolean(profile.tnv_id && profile.appointment_title && !profile.blocked));
   const district = profileDistrict(profile);
   const feeState = membershipState(profile);
   const isPaid = feeState === 'ACTIVE';
@@ -4144,7 +4144,7 @@ export default function Dashboard() {
           )}
 
           <BirthdayBanner />
-          {activeTab === 'collaboration' && <div className="space-y-5"><VolunteerEdits/><PortfolioCard workspace /></div>}
+          {activeTab === 'collaboration' && <div className="space-y-5"><PortfolioCard workspace /></div>}
 
           {/* =============================================================== */}
           {/* VIEW 1: VOLUNTEER PROFILE SECTION (Requirement 4)               */}
@@ -4152,7 +4152,6 @@ export default function Dashboard() {
           {activeTab === 'profile' && (
             <div className="space-y-6 animate-in fade-in duration-200">
               {/* Profile Hero Header Card */}
-              <VolunteerEdits/>
               <div className="rounded-2xl border border-brand-green-tint bg-white p-6 sm:p-8 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div className="flex items-center gap-5">
@@ -4237,6 +4236,7 @@ export default function Dashboard() {
                       </span>
                       <h3 className="font-display text-sm font-bold text-brand-green-dark">Personal Information</h3>
                     </div>
+                    <VolunteerEdits/>
 
                     <div className="space-y-3 text-xs">
                       <div>

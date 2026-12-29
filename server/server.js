@@ -1538,7 +1538,8 @@ async function routeRequest(req, res) {
   req.phase1 = phase1;
   if (pathname.startsWith('/api/migration/')) {
     return require('./routes/migrated').createMigration({
-      db: supabaseBridge, mailer, getAuthUser, sendJson, readBody: getTaskReqRawBody, districts: DISTRICTS
+      db: supabaseBridge, mailer, getAuthUser, sendJson, readBody: getTaskReqRawBody, districts: DISTRICTS,
+      options: OPTIONS, validateExtras: phase1.validateRegistrationExtras
     })(req, res, pathname);
   }
 
@@ -6390,7 +6391,7 @@ async function routeRequest(req, res) {
     }
     if (hosted) {
       if (stored) {
-        for (const field of ['photo_path', 'tree_dedication', 'volunteering_district', 'native_same_as_volunteering',
+        for (const field of ['registered_on_previous_site','appointment_title','photo_path', 'tree_dedication', 'volunteering_district', 'native_same_as_volunteering',
           'native_state', 'native_district', 'skills', 'skill_levels', 'motivation', 'willing_to_lead',
           'leadership_experience', 'leadership_areas', 'leadership_team_size', 'leadership_initiative',
           'verification_status', 'verification_note', 'rejection_reason', 'verified_at', 'approved_at', 'version',
@@ -6505,7 +6506,8 @@ async function routeRequest(req, res) {
       return res.end(JSON.stringify({ error: 'Unauthorized' }));
     }
 
-    if (user.status !== 'approved') {
+    const credentialProfile=supabaseBridge.isConfigured()?await supabaseBridge.getProfileById(user.id):user;
+    if (!require('./routes/migrated').documentsAvailable(credentialProfile)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
         error: 'Forbidden: ID card and Appointment Letter are locked until approved by admin.'
@@ -6533,12 +6535,15 @@ async function routeRequest(req, res) {
     if (supabaseBridge.isConfigured()) {
       if (!targetUser) {
         targetUser = await supabaseBridge.getProfileById(targetId);
-      } else if (!targetUser.address || !targetUser.tnv_id || !targetUser.district_name) {
+      } else if (targetUser.registered_on_previous_site !== false || !targetUser.address || !targetUser.tnv_id || !targetUser.district_name) {
         const fullProf = await supabaseBridge.getProfileById(targetUser.id || targetId);
         if (fullProf) {
           targetUser = {
             ...fullProf,
             ...targetUser,
+            registered_on_previous_site: fullProf.registered_on_previous_site,
+            appointment_title: fullProf.appointment_title,
+            blocked: fullProf.blocked,
             address: fullProf.address || targetUser.address,
             district_name: fullProf.district_name || targetUser.district_name,
             district: fullProf.district || targetUser.district,
@@ -6555,7 +6560,7 @@ async function routeRequest(req, res) {
       return res.end('User not found');
     }
 
-    if (targetUser.status !== 'approved') {
+    if (!require('./routes/migrated').documentsAvailable(targetUser)) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       return res.end('Forbidden: ID card is locked until approved by admin.');
     }
@@ -6593,12 +6598,15 @@ async function routeRequest(req, res) {
     if (supabaseBridge.isConfigured()) {
       if (!targetUser) {
         targetUser = await supabaseBridge.getProfileById(targetId);
-      } else if (!targetUser.address || !targetUser.tnv_id || !targetUser.district_name) {
+      } else if (targetUser.registered_on_previous_site !== false || !targetUser.address || !targetUser.tnv_id || !targetUser.district_name) {
         const fullProf = await supabaseBridge.getProfileById(targetUser.id || targetId);
         if (fullProf) {
           targetUser = {
             ...fullProf,
             ...targetUser,
+            registered_on_previous_site: fullProf.registered_on_previous_site,
+            appointment_title: fullProf.appointment_title,
+            blocked: fullProf.blocked,
             address: fullProf.address || targetUser.address,
             district_name: fullProf.district_name || targetUser.district_name,
             district: fullProf.district || targetUser.district,
@@ -6615,7 +6623,7 @@ async function routeRequest(req, res) {
       return res.end('User not found');
     }
 
-    if (targetUser.status !== 'approved') {
+    if (!require('./routes/migrated').documentsAvailable(targetUser)) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       return res.end('Forbidden: Appointment Letter is locked until approved by admin.');
     }
@@ -6642,6 +6650,7 @@ async function routeRequest(req, res) {
       return res.end(JSON.stringify({ error: 'Unauthorized: login required' }));
     }
 
+    if(user.registered_on_previous_site||supabaseBridge.isConfigured())return sendJson(res,403,{error:'Use Appointment & Approval.'});
     let bodyStr = '';
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', () => {
@@ -6753,6 +6762,11 @@ async function routeRequest(req, res) {
         const compact = !media && parsedUrl.query.compact === 'true';
         const rows = await supabaseBridge.getAdminQueue(token, { compact, photos, proof, member });
         const queue = await phase1.decorateQueue(rows, user, { includeActivity: !media });
+        if(!media && queue.some(row=>row.registered_on_previous_site)){
+          const {requests,portfolioState}=require('./routes/migrated');
+          const edits=await supabaseBridge.getSupabaseSnapshot(requests,{strict:true,bypassCache:true})||{};
+          for(const row of queue)row.portfolio_review=portfolioState(row,edits);
+        }
         res.setHeader('Cache-Control', 'private, no-store');
         if (media) {
           const field = photos ? 'photo_path' : 'payment_screenshot';
@@ -6998,6 +7012,7 @@ async function routeRequest(req, res) {
             }));
           }
 
+          if(nextStatus==='verified'&&target.registered_on_previous_site)return sendJson(res,409,{error:'Complete the member’s Appointment & Approval review instead.'});
           const fromStatus = normalizeVerificationStatus(target);
           const check = validateVerificationTransition({
             currentStatus: fromStatus,
@@ -7142,6 +7157,7 @@ async function routeRequest(req, res) {
 
           // Pre-validate all items transactionally before mutating any state
           const rows = hosted ? await supabaseBridge.getVerificationTargets(uniqueIds) : inMemoryProfiles;
+          if(nextStatus==='verified'&&rows.some(p=>uniqueIds.includes(p.id)&&p.registered_on_previous_site))return sendJson(res,409,{error:'Use Appointment & Approval for previous website members.'});
           const targets = new Map(rows.filter(p => uniqueIds.includes(p.id) && canReview(p)).map(p => [p.id, p]));
           const allowed = new Set((await scopeQueue([...targets.values()])).map(p => p.id));
           const plans = [];
@@ -7801,6 +7817,14 @@ async function routeRequest(req, res) {
 
         if (supabaseBridge.isConfigured()) {
           try {
+            const candidate=await supabaseBridge.getProfileById(profile_id);
+            if(!candidate)return sendJson(res,404,{error:'Member unavailable.'});
+            if(candidate.registered_on_previous_site){
+              const {requests,canAppoint}=require('./routes/migrated');
+              const edits=await supabaseBridge.getSupabaseSnapshot(requests,{strict:true,bypassCache:true})||{};
+              if(!canAppoint(candidate,edits,user.role))return sendJson(res,409,{error:'Master Admin portfolio approval is required before appointment.'});
+              if(!role||!wing_id)return sendJson(res,400,{error:'Choose an appointment designation and wing.'});
+            }
             const result = await supabaseBridge.approveApplicant(token, {
               profile_id,
               role: assignedRole,

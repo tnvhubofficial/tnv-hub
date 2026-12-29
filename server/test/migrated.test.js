@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createMigration,eligible,validate}=require('../routes/migrated');
+const {createMigration,eligible,validate,canAppoint,requests,documentsAvailable}=require('../routes/migrated');
 const user='cf7a9d97-3401-462c-8191-6da76b54c890';
 const admin={id:'admin',role:'master_admin'};
 function mock(extra=[]){
@@ -27,7 +27,7 @@ function mock(extra=[]){
  }};
  const mailer={status:async()=>({provider:'smtp',configured:true,remaining_today:600}),
  send:async(msg,opts)=>{assert.equal(opts.queueOverLimit,false);sent.push(msg);return {status:'sent'}}};
- const handle=createMigration({db,mailer,getAuthUser:async req=>req.user,readBody:async req=>JSON.stringify(req.body),sendJson:(res,status,data)=>Object.assign(res,{status,data}),districts:[]});
+ const handle=createMigration({db,mailer,getAuthUser:async req=>req.user,readBody:async req=>JSON.stringify(req.body),sendJson:(res,status,data)=>Object.assign(res,{status,data}),districts:[{id:1,name:"Example District"}]});
  async function run(who,action,body){
   const res={setHeader(){}};
   await handle({method:body?'POST':'GET',body,user:who},res,'/api/migration/'+action);
@@ -94,8 +94,22 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  const {p,run,snap}=mock();
  p.blocked=false;
  assert.equal((await run(p,'profile',{changes:{role:'master_admin'}})).status,400);
- const submit=()=>run(p,'profile',{changes:{full_name:'Updated',emergency_phone:'8123456789',emergency_relationship:'Sibling'}});
- let item=(await submit()).data.request;
+ const {current}=(await run(p,'profile')).data;
+ const registration={...current,full_name:'Updated',emergency_phone:'8123456789',emergency_relationship:'Sibling',
+   address:'Street example',district_id:'1',pincode:'600020',city:'Example City',blood_group:'A+',
+   affiliation:'Individual',occupation:'Teacher',qualification:'BA',company_area:'Town',
+   wing_to_join:'Youth Wing',department:'Education',mode_of_work:'Online',availability_days:'Weekends',
+   availability_hours:'3 to 6 hours',willing_to_lead:'no',past_field_work:['Fresher'],motivation:'To help others',
+   skills:['Painting'],skill_levels:{Painting:'Strong'}};
+ const submit=(patch={})=>run(p,'profile',{registration:{...registration,...patch}});
+ for(const invalid of [{emergency_phone:p.phone},{motivation:''},{district_id:'45'},{company_area:''},{pincode:'invalid'},{password:'secret'}])
+   assert.equal((await submit(invalid)).status,400);
+ assert.equal(canAppoint(p,{},'master_admin'),false);
+ const response=await submit({role:'master_admin',tnv_id:'invalid',membership_paid:true});
+ assert.equal(response.status,200,JSON.stringify(response.data));
+ let item=response.data.request;
+ assert.equal(item.changes.role,undefined);
+ assert.equal(canAppoint(p,snap[requests],'master_admin'),false);
  assert.equal((await submit()).status,409);assert.equal(p.full_name,'Example');
  const decision=d=>({id:p.id,revision:item.revision,decision:d});
  assert.equal((await run(p,'reviews',decision('approve'))).status,403);
@@ -104,6 +118,16 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  item=(await submit()).data.request;
  assert.equal((await run(admin,'reviews',decision('approve'))).status,200);
  assert.equal(p.full_name,'Updated');
+ assert.equal(p.status,'pending');
+ assert.equal(p.tnv_id,undefined);
+ assert.equal(p.role,undefined);
+ assert.equal(canAppoint(p,snap[requests],'master_admin'),true);
+ assert.equal(canAppoint(p,snap[requests],'dept_admin'),false);
+ assert.equal(canAppoint({...p,blocked:true},snap[requests],'master_admin'),false);
+ assert.equal(p.district_id,1);
+ assert.equal(p.willing_to_lead,false);
+ assert.deepEqual(p.skills,['Painting']);
+ assert.equal((await run(p,'profile')).data.current.city,'Example City');
  assert.equal(snap.sync_member_extras.records[user].emergency_contact.relationship,'Sibling');
  assert.equal((await run(admin,'reviews',decision('approve'))).status,409);
  assert.throws(()=>validate({emergency_phone:p.phone,emergency_relationship:'Sibling'},p,[]));
@@ -149,4 +173,24 @@ test('expired invitation renewal is rate limited and never changes the recipient
  assert.equal((await run(null,'activate',{token:fresh,password:'test-example-only'})).status,200);
  assert.equal((await renew()).status,400);
  assert.equal(sent.length,2);
+});
+
+test('earlier pending portfolio edits can still be approved without issuing documents',async()=>{
+ const {p,run,snap}=mock();
+ p.blocked=false;
+ snap[requests]={[user]:{id:user,state:'pending',revision:'old',before:{full_name:p.full_name},changes:{full_name:'Updated'}}};
+ assert.equal((await run(admin,'reviews',{id:user,revision:'old',decision:'approve'})).status,200);
+ assert.equal(p.full_name,'Updated');
+ assert.equal(p.status,'pending');
+ assert.equal(p.tnv_id,undefined);
+});
+
+test('both documents require a completed appointment for a migrated volunteer',()=>{
+ const profile={registered_on_previous_site:true,status:'pending',blocked:false};
+ assert.equal(documentsAvailable(profile),false);
+ const approved={...profile,status:'approved',tnv_id:'TNV-TEST'};
+ assert.equal(documentsAvailable(approved),false);
+ assert.equal(documentsAvailable({...approved,appointment_title:'Volunteer'}),true);
+ assert.equal(documentsAvailable({...approved,appointment_title:'Volunteer',blocked:true}),false);
+ assert.equal(documentsAvailable({status:'approved'}),true);
 });

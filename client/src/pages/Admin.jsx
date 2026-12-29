@@ -107,6 +107,8 @@ const formatSafeDateTime = (dtStr) => {
 
 // Admin and staff accounts are not members; keep them out of member lists and counts
 const STAFF_ROLES = ['master_admin', 'admin', 'dept_admin'];
+const readyForReview = a => a && a.status !== 'approved' && !a.blocked &&
+  (!a.registered_on_previous_site || a.portfolio_review === 'approved');
 const isMemberRecord = (a) => Boolean(a) && !STAFF_ROLES.includes(a.role);
 
 // How a member registered: individual volunteer, linked to an institution, or via TNV Clubs
@@ -1032,9 +1034,11 @@ export default function Admin() {
     }
   };
 
+  const portfolioLocked = selectedApplicant?.registered_on_previous_site &&
+    (selectedApplicant.portfolio_review !== 'approved' || selectedApplicant.blocked || (adminUser?.role || adminUser?.profile?.role) !== 'master_admin');
   const handleApproveApplicant = async (e) => {
     e.preventDefault();
-    if (!selectedApplicant || !sheetComplete || scoreBusy || !assignedWing || !roles.some(r => r.label === selectedRole)) return;
+    if (!selectedApplicant || portfolioLocked || !sheetComplete || scoreBusy || !assignedWing || !roles.some(r => r.label === selectedRole)) return;
     const request = evaluationRequest.current;
     setApproving(true);
     setApprovalError('');
@@ -1113,7 +1117,7 @@ export default function Admin() {
     const declinedCount = list.filter(a => a && (a.call_status === 'Not Attending' || a.call_status === 'declined')).length;
     const blockedCount = list.filter(a => a && a.blocked).length;
     const activeMembers = list.filter(a => a && a.status === 'approved' && !a.blocked).length;
-    const pendingApproval = list.filter(a => a && a.status !== 'approved' && !a.blocked).length;
+    const pendingApproval = list.filter(readyForReview).length;
 
     return {
       totalApplicants,
@@ -1315,7 +1319,7 @@ export default function Admin() {
     const list = Array.isArray(applicants) ? applicants : [];
 
     const pendingApplicants = list.filter(
-      applicant => applicant && applicant.status === 'pending' && !applicant.blocked
+      applicant => readyForReview(applicant) && applicant.status === 'pending'
     );
 
     return {
@@ -1805,7 +1809,7 @@ export default function Admin() {
     const to = filterDateTo ? new Date(`${filterDateTo}T23:59:59.999`).getTime() : null;
     const matches = list.filter(app => {
       if (!app) return false;
-      if (activeNav === 'members-pending' && (app.status === 'approved' || app.blocked)) return false;
+      if (activeNav === 'members-pending' && !readyForReview(app)) return false;
       if (activeNav === 'members-active' && (app.status !== 'approved' || app.blocked)) return false;
       if (activeNav === 'members-blocked' && !app.blocked) return false;
       if (activeNav === 'members-paid' && paymentState(app) !== 'paid') return false;
@@ -3264,7 +3268,8 @@ export default function Admin() {
           ) : activeNav.startsWith('messages-') ? (
             <SendMessage members={applicants} initialTab={activeNav === 'messages-notices' ? 'notices' : 'compose'} />
           ) : activeNav === 'members-edits' && isMasterAdmin ? (
-            <ReviewEdits onChange={loadPortalData}/>
+            <ReviewEdits members={applicants} onChange={loadPortalData}
+              onReview={id=>navigate('/admin?nav=members-pending&member='+encodeURIComponent(id))}/>
           ) : activeNav === 'emailManagement' ? (
             <>{isMasterAdmin && <ActivationBatches/>}
             <EmailManagement members={applicants} adminEmail={getCurrentUser()?.email || ''} /></>
@@ -4846,6 +4851,7 @@ export default function Admin() {
                     </div>
                   ) : (
                     <form onSubmit={handleApproveApplicant} className="space-y-4">
+                      {portfolioLocked && <p role="status" className="rounded-xl bg-amber-50 p-3 text-amber-900">A Master Admin must approve the volunteer’s portfolio changes before completing this appointment.</p>}
                       {!scoreLoading && !sheetUnavailable && !sheetComplete && (
                         <div className="p-3 bg-amber-50 text-amber-900 rounded-xl text-sm" role="status">
                           {scoredCount} of 16 questions scored. Complete the interview before approval.
@@ -4906,7 +4912,7 @@ export default function Admin() {
 
                       <button
                         type="submit"
-                        disabled={scoreBusy || !sheetComplete || !roles.some(r => r.label === selectedRole)}
+                        disabled={portfolioLocked || !assignedWing || scoreBusy || !sheetComplete || !roles.some(r => r.label === selectedRole)}
                         className="disabled:opacity-50 disabled:cursor-not-allowed w-full py-3 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 font-display"
                       >
                         {approving ? (

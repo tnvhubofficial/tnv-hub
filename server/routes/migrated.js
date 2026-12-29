@@ -20,7 +20,7 @@ const formats={
 
 1. இந்த மின்னஞ்சலின் கீழே உள்ள பச்சை நிறப் பொத்தானை அழுத்தி, குறைந்தது 8 எழுத்துகள் கொண்ட புதிய கடவுச்சொல்லை அமைக்கவும்.
 2. நீங்கள் பதிவு செய்த மின்னஞ்சல் முகவரியையும் புதிய கடவுச்சொல்லையும் பயன்படுத்தி உள்நுழையவும்.
-3. உங்கள் முகப்புப் பக்கத்தில் “Volunteer Profile” பகுதியைத் திறந்து, “Review my registration details” என்பதைத் தேர்ந்தெடுக்கவும்.
+3. உங்கள் முகப்புப் பக்கத்தில் “Volunteer Profile” பகுதியைத் திறந்து, “Personal Information” பகுதிக்குச் செல்லவும்.
 4. விவரங்களைத் திருத்தவோ, “Not filled” எனக் காட்டப்படும் இடங்களை நிரப்பவோ “Edit portfolio” என்பதை அழுத்தவும். பின்னர் “Submit for approval” என்பதை அழுத்தவும்.
 
 நிர்வாகி ஒப்புதல் அளித்த பிறகே மாற்றங்கள் உங்கள் சுயவிவரத்தில் புதுப்பிக்கப்படும். புதிய அடையாள அட்டையையும் நியமனக் கடிதத்தையும் பெற முதன்மை நிர்வாகியின் தனி ஒப்புதல் தேவை.`,
@@ -41,7 +41,7 @@ How to activate your account
 
 1. Use the green button below to set a new password with at least 8 characters.
 2. Sign in with your registered email address and new password.
-3. On your dashboard, open “Volunteer Profile” and select “Review my registration details”.
+3. On your dashboard, open “Volunteer Profile” and scroll to “Personal Information”.
 4. To correct a detail or complete a field marked “Not filled”, choose “Edit portfolio”, make your changes, then select “Submit for approval”.
 
 Your changes will appear after an admin approves them. Your new ID card and appointment letter require separate approval from the Master Admin.`,
@@ -119,7 +119,78 @@ function validate(patch, current, districts) {
   return changes;
 }
 
-function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
+const portfolioSchema=require('../lib/portfolioSchema.cjs');
+const {isDeepStrictEqual:equal}=require('node:util');
+const {CHENNAI_ZONES}=require('../data/chennaiZones');
+const requests='tnv_profile_requests_v1';
+// Only registration fields may enter the approval queue. Login, payment, ID and roles are immutable.
+const profileFields=`full_name phone photo_path dob gender marital_status blood_group affiliation organization_name
+  occupation employer_name company_area address district_id native_same_as_volunteering native_state native_district
+  assembly_constituency panchayat pincode wing_to_join department mode_of_work past_field_work skills skill_levels
+  motivation willing_to_lead leadership_experience leadership_areas leadership_team_size leadership_initiative`.split(/\s+/);
+const extraFields=`country custom_country nationality state home_district city residency emergency_relationship emergency_phone
+  study_standard degree year_of_study subject job_position qualification zone ward availability_days availability_hours
+  mode_of_work_list previous_works ngo_id`.split(/\s+/);
+const editable=[...profileFields,...extraFields];
+const listFields=['past_field_work','skills','leadership_areas','mode_of_work_list'];
+function registrationValues(p,ex){
+  const source={...ex,...p,previous_works:p.previous_experience??ex.previous_works,
+    country:ex.custom_country?'Other':ex.country||'India',state:ex.state??p.previous_state??'Tamil Nadu',
+    city:ex.city||p.previous_city,pincode:p.pincode||ex.pincode,
+    emergency_relationship:ex.emergency_contact?.relationship,emergency_phone:ex.emergency_contact?.phone};
+  const result={email:p.email};
+  for(const k of editable){
+    const v=source[k]??ex[k];
+    if(listFields.includes(k))result[k]=Array.isArray(v)?v:[];
+    else if(k==='skill_levels')result[k]=v||{};
+    else if(k==='native_same_as_volunteering')result[k]=v!==false;
+    else if(k==='willing_to_lead')result[k]=v===true?'yes':v===false?'no':'';
+    else result[k]=String(v??'');
+  }
+  result.residency=result.country!=='India'?'abroad':result.state==='Tamil Nadu'?'tamil_nadu':'india';
+  return result;
+}
+async function registrationChanges(input,current,districts,options,validateExtras){
+  const parsed=portfolioSchema.safeParse({...input,registration_type:'volunteer',email:current.email,aadhaarNumber:''});
+  if(!parsed.success)fail(400,parsed.error.issues[0].message);
+  const v=parsed.data;
+  if(!districts.some(d=>String(d.id)===v.district_id))fail(400,'Choose a volunteering district.');
+  if(!['yes','no'].includes(v.willing_to_lead))fail(400,'Choose your leadership preference.');
+  if(v.residency!==(v.country!=='India'?'abroad':v.state==='Tamil Nadu'?'tamil_nadu':'india'))fail(400,'Check your country and state.');
+  if(options){
+    for(const [key,list] of Object.entries({gender:options.genders,marital_status:options.marital_statuses,blood_group:options.blood_groups,wing_to_join:options.wings})){
+      if(v[key]&&!list.includes(v[key]))fail(400,'Choose a valid '+key.replaceAll('_',' ')+'.');
+    }
+    if(!options.departments_by_wing[v.wing_to_join]?.some(d=>d.name===v.department))fail(400,'Choose a department in the selected wing.');
+  }
+  const error=await validateExtras?.(v,Number(v.district_id));
+  if(error)fail(400,error.error);
+  if(v.dob&&(!/^\d{4}-\d\d-\d\d$/.test(v.dob)||!Number.isFinite(Date.parse(v.dob))||
+    new Date(v.dob).toISOString().slice(0,10)!==v.dob||Date.parse(v.dob)>=Date.now()))fail(400,'Enter a valid date of birth.');
+  const changes={};
+  for(const k of editable){
+    const value=v[k]??'';
+    if(equal(value,current[k]))continue;
+    if(k==='photo_path'){
+      if(value&&(value.length>1000000||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(value)))fail(400,'Use a cropped portrait under 750 KB.');
+    }else if(JSON.stringify(value).length>8000||/[<>\x00]/.test(JSON.stringify(value)))fail(400,'Check '+k.replaceAll('_',' ')+'.');
+    changes[k]=value;
+  }
+  if(!Object.keys(changes).length)fail(400,'Change at least one field.');
+  return changes;
+}
+function documentsAvailable(p){
+  return p?.status==='approved'&&(!p.registered_on_previous_site||
+    Boolean(p.tnv_id&&p.appointment_title&&!p.blocked));
+}
+function portfolioState(p,queue){
+  if(!p.registered_on_previous_site)return null;
+  return queue[p.id]?.state||'waiting';
+}
+function canAppoint(p,queue,role){
+  return !p.registered_on_previous_site||(!p.blocked&&role==='master_admin'&&portfolioState(p,queue)==='approved');
+}
+function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts,options,validateExtras}) {
   const rows = db.adminRows;
   const read = async (key,versions) => await db.getSupabaseSnapshot(key,{versions,strict:true,bypassCache:true}) || {};
   async function write(key,data,versions) {
@@ -128,7 +199,7 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
   const digest = value => crypto.createHmac('sha256',db.SECRET_KEY).update('tnv-activate-v1:'+value).digest('hex');
   const slot = id => digest('slot:'+id).slice(0,32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
   const invitations = 'tnv_activation_v1';
-  const requests = 'tnv_profile_requests_v1';
+
   async function all(table,query) {
     const out=[];
     for(let offset=0;;) {
@@ -235,24 +306,39 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
       const v=k.startsWith('emergency_') ? ex.emergency_contact?.[k.slice(10)] : p[k]??ex[k];
       current[k]=Array.isArray(v)?v.join(', '):String(v??'');
     }
-    return {current,extra,p};
+    return {current,extra,p,registration:registrationValues(p,ex)};
   }
   async function review(user,body,versions,queue) {
     const item=queue[body.id];
     if(!item || item.state!=='pending'||body.revision!==item.revision) fail(409,'This request has changed.');
     if(!['approve','reject'].includes(body.decision)) fail(400,'Choose a decision.');
-    const {current,p,extra}=await profile(item.id,versions);
+    const state=await profile(item.id,versions);
+    const {p,extra}=state;
+    const current=item.form?state.registration:state.current;
     if(p.blocked || item.id===user.id) fail(403,'Cannot review this profile.');
     if(body.decision==='approve'){
-      if(Object.keys(item.changes).some(k=>current[k]!==item.before[k] && current[k]!==item.changes[k])) fail(409,'The profile changed. Reject this request and ask for a fresh submission.');
-      const remaining=Object.fromEntries(Object.entries(item.changes).filter(([k,v])=>current[k]!==v));
-      const patch=Object.keys(remaining).length?validate(remaining,current,districts):{};
+      if(Object.keys(item.changes).some(k=>!equal(current[k],item.before[k]) && !equal(current[k],item.changes[k]))) fail(409,'The profile changed. Reject this request and ask for a fresh submission.');
+      const remaining=Object.fromEntries(Object.entries(item.changes).filter(([k,v])=>!equal(current[k],v)));
+      const patch=item.form?remaining:Object.keys(remaining).length?validate(remaining,current,districts):{};
       const values={...current,...item.changes};
-      const fields={...patch};
+      const fields=item.form?Object.fromEntries(Object.entries(patch).filter(([k])=>profileFields.includes(k)).map(([k,v])=>[k,v===''?null:v])):{...patch};
+      if(item.form){
+        if('previous_works' in patch)fields.previous_experience=values.previous_works||null;
+        if('affiliation' in patch)fields.category=values.affiliation;
+        if('willing_to_lead' in patch){
+          fields.willing_to_lead=values.willing_to_lead==='yes';
+          fields.preferred_designation=fields.willing_to_lead?'Willing to lead':null;
+        }
+        if('occupation' in patch){
+          const job=values.occupation.toLowerCase();
+          fields.work_study_status=job.includes('student')?'Student':job.includes('homemaker')?'Homemaker':job.includes('retired')?'Retired':job.includes('unemployed')?'Unemployed':'Working';
+        }
+      }
       for(const k of ['availability_days','availability_hours','emergency_phone','emergency_relationship']) delete fields[k];
       if(fields.district_id) fields.district_id=Number(fields.district_id);
-      if(fields.skills) fields.skills=fields.skills.split(',').map(s=>s.trim()).filter(Boolean);
-      if(fields.phone && (await rows('profiles','?select=id&phone=eq.'+fields.phone+'&id=neq.'+item.id)).length) fail(409,'Phone number already in use.');
+      if(fields.district_id)fields.volunteering_district=districts.find(d=>d.id===fields.district_id)?.name;
+      if(!item.form&&fields.skills) fields.skills=fields.skills.split(',').map(s=>s.trim()).filter(Boolean);
+      if(fields.phone && (await rows('profiles','?select=id&phone=eq.'+encodeURIComponent(fields.phone)+'&id=neq.'+item.id)).length) fail(409,'Phone number already in use.');
       item.state='applying';
       item.by=user.id;
       item.at=Date.now();
@@ -265,7 +351,13 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
         }
         extra.records ||= {};
         const ex=extra.records[item.id] ||= {};
-        for(const k of Object.keys(item.changes)) if(!k.startsWith('emergency_') && k!=='district_id') ex[k]=k==='skills'?values[k].split(',').map(s=>s.trim()).filter(Boolean):values[k];
+        if(item.form){
+          for(const k of editable)if(!k.startsWith('emergency_')&&!['photo_path','district_id','willing_to_lead'].includes(k)&&
+            (extraFields.includes(k)||Object.hasOwn(ex,k)))ex[k]=values[k]===''?null:values[k];
+          ex.country=values.country==='Other'?values.custom_country:values.country;
+          ex.zone_name=CHENNAI_ZONES.find(z=>z.no===Number(values.zone))?.name||null;
+          if('ngo_id' in patch)ex.ngo_name=values.ngo_id?values.organization_name:null;
+        }else for(const k of Object.keys(item.changes)) if(!k.startsWith('emergency_') && k!=='district_id') ex[k]=k==='skills'?values[k].split(',').map(s=>s.trim()).filter(Boolean):values[k];
         if(item.changes.emergency_phone||item.changes.emergency_relationship) ex.emergency_contact={phone:values.emergency_phone,relationship:values.emergency_relationship};
         await write('sync_member_extras',extra,versions);
       }catch(error){
@@ -275,6 +367,7 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
       }
     }
     item.state=body.decision==='approve'?'approved':'rejected';
+    for(const snapshot of [item.changes,item.before])if(snapshot)delete snapshot.photo_path;
     item.note=String(body.note||'').trim().slice(0,300);
     item.by=user.id;
     item.at=Date.now();
@@ -316,12 +409,14 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
         const p=await db.getProfileById(user.id);
         if(!p?.registered_on_previous_site) return reply({legacy:false});
         if(p.blocked) fail(403,'Account not activated.');
-        const {current}=await profile(user.id,versions);
+        const {registration:current}=await profile(user.id,versions);
         const queue=await read(requests,versions);
         if(req.method==='POST'){
           if(['pending','applying'].includes(queue[p.id]?.state)) fail(409,'You already have an open request.');
-          const changes=validate(body.changes,current,districts);
-          queue[p.id]={id:p.id,name:p.full_name,revision:crypto.randomUUID(),at:Date.now(),state:'pending',changes,
+          if(!body.registration)fail(400,'Use the portfolio form to submit your details.');
+          const changes=await registrationChanges(body.registration,current,districts,options,validateExtras);
+          if(changes.phone&&(await rows('profiles','?select=id&phone=eq.'+encodeURIComponent(changes.phone)+'&id=neq.'+p.id)).length)fail(409,'Phone number already in use.');
+          queue[p.id]={form:true,id:p.id,name:p.full_name,revision:crypto.randomUUID(),at:Date.now(),state:'pending',changes,
             before:Object.fromEntries(Object.keys(changes).map(k=>[k,current[k]]))};
           await write(requests,queue,versions);
         }
@@ -378,4 +473,4 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     }
   };
 }
-module.exports={createMigration,eligible,validate};
+module.exports={createMigration,eligible,validate,portfolioState,canAppoint,requests,documentsAvailable};

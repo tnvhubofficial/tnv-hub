@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { api } from '../lib/api.js';
 import { getToken } from '../lib/session.js';
 
@@ -30,63 +30,91 @@ function usePortal(section) {
 export function PreviousSiteBadge(){
   return <span className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-bold text-amber-950"><span className="h-2 w-2 rounded-full bg-amber-600"/>Registered on the previous website</span>
 }
-const display=(k,v,ds)=> (k==='district_id'?ds.find(d=>String(d.id)===v)?.name:v)||'Not filled';
+const Register=lazy(()=>import('../pages/Register.jsx'));
+function display(k,v,ds){
+  if(k==='photo_path'&&v)return <img className="w-20 h-24 rounded-lg object-cover" src={v} alt="Portrait"/>;
+  if(k==='district_id')return ds.find(d=>String(d.id)===String(v))?.name||'Not filled';
+  if(typeof v==='boolean')return v?'Yes':'No';
+  if(Array.isArray(v))return v.join(', ')||'Not filled';
+  if(v&&typeof v==='object')return Object.entries(v).map(([key,val])=>key+' · '+val).join(', ')||'Not filled';
+  return v||'Not filled';
+}
 function Diff({item,districts}){
   return <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="text-neutral-600"><th>Field</th><th>Current</th><th>Requested</th></tr></thead>
-    <tbody>{Object.entries(item.changes).map(([k,v])=><tr className="border-t align-top break-words" key={k}><th className="pr-3 py-2">{labels[k]}</th><td className="py-2 pr-3">{display(k,item.before[k],districts)}</td><td className="py-2 font-semibold text-brand-green-dark">{display(k,v,districts)}</td></tr>)}</tbody></table></div>
+    <tbody>{Object.entries(item.changes).map(([k,v])=><tr className="border-t align-top break-words" key={k}><th className="p-3 capitalize">{labels[k]||k.replaceAll("_"," ")}</th><td className="py-2 pr-3">{display(k,item.before[k],districts)}</td><td className="p-3 font-semibold text-brand-green-dark bg-emerald-50">{display(k,v,districts)}</td></tr>)}</tbody></table></div>
+}
+function EditDialog({current,close,submit}){
+  const dialog=useRef(null);
+  useEffect(()=>{
+    const el=dialog.current;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  return <dialog ref={dialog} aria-label="Edit portfolio" onCancel={e=>{e.preventDefault();close()}}
+    className="w-[96vw] max-w-5xl max-h-[94dvh] overflow-y-auto overscroll-contain rounded-2xl backdrop:bg-black/50">
+    <Suspense fallback={<p className="p-8">Loading registration form…</p>}>
+      <Register portfolio={current} onPortfolioSubmit={submit} onCancelEdit={close}/>
+    </Suspense>
+  </dialog>
 }
 export function VolunteerEdits(){
-  const {data,busy,message,setMessage,load}=usePortal('profile');
-  const [draft,setDraft]=useState(null);
+  const {data,busy,message,load}=usePortal('profile');
+  const [editing,setEditing]=useState(false);
   if(!data?.legacy)return message?<p role="alert">{message}</p>:null;
-  const {current,request,districts,expiry}=data;
+  const {current,request,expiry}=data;
   const pending=['pending','applying'].includes(request?.state);
   const due=expiry&&expiry<=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-  async function submit(e){
-    e.preventDefault();setMessage('');
-    const changes=Object.fromEntries(Object.entries(draft).filter(([k,v])=>v!==current[k]));
-    if(await load({changes}))setDraft(null);
+  async function submit(registration){
+    const result=await api('/api/migration/profile',{method:'POST',token:getToken(),body:{registration}});
+    if(!result.ok)return result.data?.error||'Could not submit your changes. Try again.';
+    setEditing(false);
+    await load();
   }
-  return <section className={card}>
-    <div className="flex flex-wrap gap-3 justify-between items-center"><PreviousSiteBadge/>
-      {!pending&&!draft&&<button className={btn} onClick={()=>{setMessage('');setDraft({...current})}}>Edit portfolio</button>}</div>
-    {expiry&&<p className="font-medium">Previous membership {due?'expired':'valid until'} {expiry}. {due&&'Check Membership & Renewal for your current status.'}</p>}
-    {pending?<><p role="status" className="font-bold text-amber-800">Pending admin approval</p><Diff item={request} districts={districts}/></>:request&&<p role="status">Last request {request.state}. {request.note}</p>}
-    {message&&<p role="alert" className="text-red-800">{message}</p>}
-    {draft?<form className="space-y-4" onSubmit={submit}>
-      <p>Only changed fields are sent for review. Your current details stay in place until approval.</p>
-      <div className="grid gap-3 sm:grid-cols-2">{Object.entries(labels).map(([k,label])=>{
-        const props={className:field,value:draft[k]||'',onChange:e=>setDraft({...draft,[k]:e.target.value}),required:!!current[k]};
-        return <label key={k} className="font-medium">{label}
-          {k==='district_id'?<select {...props}><option value="">Choose a district</option>{districts.map(d=><option value={d.id} key={d.id}>{d.name}</option>)}</select>:
-          ['address','motivation','previous_experience'].includes(k)?<textarea {...props}/>:
-          <input {...props} placeholder="Not filled" type={k==='dob'?'date':k.includes('phone')?'tel':'text'}/>}</label>
-      })}</div>
-      <div className="flex gap-2"><button disabled={busy} className={btn}>Submit for approval</button><button type="button" className={secondary} disabled={busy} onClick={()=>{setDraft(null);setMessage('')}}>Cancel</button></div>
-    </form>:<details><summary className="cursor-pointer font-semibold text-brand-green-dark">Review my registration details</summary>
-      <dl className="mt-4 grid sm:grid-cols-2 gap-3">{Object.entries(labels).map(([k,label])=><div key={k}><dt className="text-xs text-neutral-600">{label}</dt><dd className="break-words">{display(k,current[k],districts)}</dd></div>)}</dl>
-    </details>}
-  </section>
+  return <div className="space-y-2 text-sm">
+    <PreviousSiteBadge/>
+    {expiry&&<p>Previous membership {due?'expired':'valid until'} {expiry}. {due&&'Check Membership & Renewal for your current status.'}</p>}
+    {pending?<p role="status" className="font-semibold text-amber-800">Changes submitted · Pending admin approval</p>:<>
+      {request&&<p role="status">Last request {request.state}. {request.note}</p>}
+      <button type="button" disabled={busy} className={btn} onClick={()=>setEditing(true)}>Edit portfolio</button>
+    </>}
+    {editing&&<EditDialog current={current} close={()=>setEditing(false)} submit={submit}/>}
+  </div>
 }
-export function ReviewEdits({onChange}){
+export function ReviewEdits({members,onChange,onReview}){
   const {data,busy,message,setMessage,load}=usePortal('reviews');
   const [notes,setNotes]=useState({});
+  const [selected,select]=useState(null);
+  const details=item=>{
+    const m=members.find(m=>m.id===item.id);
+    return [m?.district_name,m?.phone,m?.email].filter(Boolean).join(' · ');
+  };
   async function decide(item,decision){
     setMessage('');
     if(await load({id:item.id,revision:item.revision,decision,note:notes[item.id]})){
       setMessage(decision==='approve'?'Changes approved.':'Request rejected.');
-      await load();onChange();
+      select(null);
+      await Promise.all([load(),onChange()]);
+      if(decision==='approve')onReview(item.id);
     }
   }
   return <section className="space-y-4">
     <div className={card}><div className="flex items-center justify-between"><h2 className={heading}>Portfolio approvals</h2><button className={secondary} disabled={busy} onClick={()=>{setMessage('');load()}}>Refresh</button></div>
     <p>Review corrections from volunteers registered on the previous website. Approving corrections does not release documents.</p>
     <p role="status">{message||(busy?'Loading…':data?.requests.length===0?'No pending requests.':'')}</p></div>
-    {data?.requests.map(item=><article className={card} key={item.revision}>
+    {!selected&&data?.requests.map(item=><button key={item.revision} className={card+' w-full text-left hover:border-brand-green focus-visible:ring-2'} onClick={()=>{select(item.revision);setMessage('')}}>
+      <span className="flex flex-wrap items-center justify-between gap-2"><strong className={heading}>{item.name}</strong>
+        <span className="font-semibold text-brand-green-dark">Review changes →</span></span>
+      <span className="block break-words">{details(item)}</span>
+      <span className="block text-xs text-neutral-600">Submitted {new Date(item.at).toLocaleString('en-IN')} · {Object.keys(item.changes).length} fields</span>
+    </button>)}
+    {selected&&<button className={secondary} disabled={busy} onClick={()=>select(null)}>← Back to list</button>}
+    {data?.requests.filter(item=>item.revision===selected).map(item=><article className={card} key={item.revision}>
       <h3 className={heading}>{item.name}</h3><p className="text-xs">{new Date(item.at).toLocaleString('en-IN')}</p>
+      <p className="break-words">{details(item)}</p>
+      <p>Approving these changes opens Member profile for review. New ID cards and appointment letters require final approval.</p>
       <Diff item={item} districts={data.districts}/>
       <label>Note for volunteer<input className={field} maxLength={300} value={notes[item.id]||''} onChange={e=>setNotes({...notes,[item.id]:e.target.value})}/></label>
-      <div className="flex gap-2">{item.state==='applying'?'Applying changes…':<><button className={btn} disabled={busy} onClick={()=>decide(item,'approve')}>Approve changes</button><button disabled={busy} className={secondary} onClick={()=>decide(item,'reject')}>Reject</button></>}</div>
+      <div className="flex gap-2">{item.state==='applying'?'Applying changes…':<><button className={btn} disabled={busy} onClick={()=>decide(item,'approve')}>Approve changes and open member review</button><button disabled={busy} className={secondary} onClick={()=>decide(item,'reject')}>Reject</button></>}</div>
     </article>)}
   </section>
 }

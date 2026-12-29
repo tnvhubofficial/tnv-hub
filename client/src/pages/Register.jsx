@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useMemo, Fragment } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { registerSchema, EMAIL_RE } from '../lib/registerSchema.js';
+import { VOLUNTEER_AVAILABILITY_DAYS, AVAILABILITY_HOURS, portfolioSchema, registerSchema, EMAIL_RE } from '../lib/registerSchema.js';
 import { api } from '../lib/api.js';
 import { saveToken } from '../lib/session.js';
 import { getCurrentUser, isAdminUser, saveUser } from '../lib/authService.js';
@@ -122,7 +122,7 @@ const JOIN_STEP = {
 };
 
 const VOLUNTEER_STEPS = [PERSONAL_STEP, WHERE_YOU_LIVE_STEP, AFFILIATION_STEP, VOLUNTEERING_STEP, SECURITY_STEP, JOIN_STEP];
-const LAST_STEP = VOLUNTEER_STEPS.length - 1;
+
 
 // "About this question" text behind the (i) icon on each question
 const FIELD_ABOUT = {
@@ -183,7 +183,7 @@ function StepProgress({ current, steps, onSelect }) {
           const done = i < current;
           const active = i === current;
           return (
-            <li key={s.title} className={`flex items-start ${i < LAST_STEP ? 'flex-1' : ''}`}>
+            <li key={s.title} className={`flex items-start ${i < steps.length - 1 ? 'flex-1' : ''}`}>
               <div className="flex w-9 flex-col items-center sm:w-20">
                 <button
                   type="button"
@@ -215,7 +215,7 @@ function StepProgress({ current, steps, onSelect }) {
                   {s.title}
                 </span>
               </div>
-              {i < LAST_STEP && (
+              {i < steps.length - 1 && (
                 <span
                   aria-hidden="true"
                   className={`mt-[17px] h-1 flex-1 rounded-full sm:mt-[19px] ${done ? 'bg-brand-green' : 'bg-neutral-200'}`}
@@ -233,8 +233,6 @@ function StepProgress({ current, steps, onSelect }) {
 }
 
 const AVAILABILITY_DAYS = ['Weekdays', 'Weekends', 'Weekdays and weekends', 'Evenings only', 'Flexible / when called'];
-const VOLUNTEER_AVAILABILITY_DAYS = ['Weekdays', 'Weekends', 'Daily', 'Monthly activities only', 'Evenings only', 'Flexible / when called'];
-const AVAILABILITY_HOURS = ['Less than 3 hours', '3 to 6 hours', '6 to 10 hours', 'More than 10 hours'];
 const SCHOOL_STANDARDS = [
   '1st Standard', '2nd Standard', '3rd Standard', '4th Standard', '5th Standard', '6th Standard',
   '7th Standard', '8th Standard', '9th Standard', '10th Standard', '11th Standard', '12th Standard'
@@ -1305,7 +1303,7 @@ function InstitutionForm({ districts }) {
   );
 }
 
-export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
+export default function Register({ embeddedAdmin = false, onAdminSuccess, portfolio, onPortfolioSubmit, onCancelEdit }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // Admin "Add Member" mode (/register?admin=1): an admin registers a volunteer on their
@@ -1316,13 +1314,13 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const TYPES = ['individual', 'club', 'institution'];
   const qTypeParam = searchParams.get('type');
   const qPlanParam = searchParams.get('plan');
-  const initialType = !adminMode && TYPES.includes(qTypeParam) ? qTypeParam : 'individual';
+  const initialType = !portfolio && !adminMode && TYPES.includes(qTypeParam) ? qTypeParam : 'individual';
   const [regType, setRegType] = useState(initialType);
 
   useEffect(() => {
     const qType = searchParams.get('type');
     // Plain /register is the volunteer form, also when coming from another tab of this page
-    if (!adminMode) setRegType(TYPES.includes(qType) ? qType : 'individual');
+    if (!portfolio && !adminMode) setRegType(TYPES.includes(qType) ? qType : 'individual');
   }, [searchParams]);
 
   const handleSwitchType = type => {
@@ -1332,7 +1330,8 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   };
   const isClub = regType === 'club';
   const isVolunteer = true;
-  const activeSteps = VOLUNTEER_STEPS;
+  const activeSteps = portfolio ? VOLUNTEER_STEPS.slice(0, 4) : VOLUNTEER_STEPS;
+  const LAST_STEP = activeSteps.length - 1;
   const activeFieldOrder = VOLUNTEER_FIELD_ORDER;
   const stepOfField = field => activeSteps.findIndex(s => s.fields.includes(field));
 
@@ -1340,7 +1339,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const [available, setAvailable] = useState({ email: null });
   const lastChecked = useRef({ email: '' });
   const photoInputRef = useRef(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(portfolio?.photo_path || null);
   const [cropSource, setCropSource] = useState(null);
   const [photoError, setPhotoError] = useState('');
 
@@ -1387,7 +1386,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     trigger,
     formState: { errors, isSubmitting }
   } = useForm({
-    resolver: zodResolver(registerSchema),
+    resolver: zodResolver(portfolio ? portfolioSchema : registerSchema),
     mode: 'onTouched',
     defaultValues: {
       photo_path: '',
@@ -1400,12 +1399,13 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
       wing_to_join: '', department: '', mode_of_work: '', mode_of_work_list: [], availability_days: '', availability_hours: '', preferred_designation: '',
       leadership_experience: '', leadership_areas: [], leadership_team_size: '', leadership_initiative: '',
       participation_type: qPlanParam === 'free' ? 'volunteer' : (qPlanParam === 'membership' ? 'membership' : ''),
-      past_field_work: [], skills: [], skill_levels: {}, previous_works: '', motivation: '', aadhaarNumber: '', aadhaar: '', id_consent: false, ngo_id: '', password: '', confirm_password: ''
+      past_field_work: [], skills: [], skill_levels: {}, previous_works: '', motivation: '', aadhaarNumber: '', aadhaar: '', id_consent: false, ngo_id: '', ...(portfolio || { password: '', confirm_password: '' })
     }
   });
 
   // Pre-fill linked partner organisation when arriving via /register?type=individual&org=TNV-ORG-...
   useEffect(() => {
+    if (portfolio) return;
     const orgRef = (searchParams.get('org') || searchParams.get('ref') || '').trim();
     if (!orgRef || adminMode) return;
     let active = true;
@@ -1571,7 +1571,11 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const isWorkingOrOther = isVolunteer && Boolean(occupationLower) && !isSchoolStudent && !isCollegeStudent;
   const showJobPosition = isWorkingOrOther && hasJobPosition(watchedOccupation);
   // A position belongs to the occupation it was chosen for
-  useEffect(() => { setValue('job_position', ''); }, [watchedOccupation, setValue]);
+  const prior_job_position = useRef(watchedOccupation);
+  useEffect(() => {
+    if (prior_job_position.current !== watchedOccupation) setValue('job_position', '');
+    prior_job_position.current = watchedOccupation;
+  }, [watchedOccupation, setValue]);
 
   // Clear unrelated sub-fields when switching occupation category
   useEffect(() => {
@@ -1613,8 +1617,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
     }
   }, [inChennai, setValue]);
 
+  const prior_ward = useRef(watchedZone);
   useEffect(() => {
-    setValue('ward', '');
+    if (prior_ward.current !== watchedZone) setValue('ward', '');
+    prior_ward.current = watchedZone;
   }, [watchedZone, setValue]);
 
   // Clear native district/state when "same as volunteering district" is enabled
@@ -1773,6 +1779,11 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   const onSubmit = async values => {
     setFormError('');
 
+    if (portfolio) {
+      const error = await onPortfolioSubmit(values);
+      if (error) setFormError(error);
+      return;
+    }
     // Strict Password Confirmation Check
     if (values.password !== values.confirm_password) {
       setError('confirm_password', {
@@ -1924,7 +1935,11 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
   return (
     <section className="bg-neutral-bg pt-8 pb-24 sm:pt-12 sm:pb-28 antialiased">
       <div className="container-page max-w-[1440px]">
-        <div className="text-center sm:text-left mb-6">
+        {portfolio ? <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-bold text-brand-green-dark">Edit portfolio</h2>
+          <button type="button" className="font-semibold underline" disabled={isSubmitting} onClick={onCancelEdit}>Cancel</button>
+          <p className="w-full text-sm">Submit your changes for review. Your current details stay visible until approval. Email, identity documents and membership are managed separately.</p>
+        </div> : <div className="text-center sm:text-left mb-6">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-brand-green/10 text-brand-green-dark mb-2">
             <svg className="w-3.5 h-3.5 text-brand-green shrink-0" fill="currentColor" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -1946,10 +1961,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 ? 'Join a TNV Club in your school, college, workplace or neighbourhood. After registering, our team will call you to verify your details.'
                 : 'Join the statewide network of civic leaders across all 40 districts and regions. After registering, our team will conduct a telephone interview to verify your details.'}
           </p>
-        </div>
+        </div>}
 
         {/* Pathway Switcher Tabs */}
-        <div className={adminMode ? 'hidden' : undefined}>
+        <div className={adminMode || portfolio ? 'hidden' : undefined}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 rounded-2xl bg-neutral-200/70 p-1.5 border border-neutral-300/80 shadow-xs mb-6">
             <button
               type="button"
@@ -2133,7 +2148,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     type="email"
                     autoComplete="email"
                     className={inputClass(errors.email)}
-                    {...availabilityProps('email')}
+                    readOnly={!!portfolio} {...(portfolio ? register('email') : availabilityProps('email'))}
                   />
                 )}
               </FormField>
@@ -2230,6 +2245,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 )}
               </FormField>
 
+              {!portfolio && <>
               {/* Aadhaar / Passport moved to Personal Information */}
               {abroad ? (
                 <FormField
@@ -2301,6 +2317,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                 {errors.id_consent && <p id="id_consent-error" role="alert" className="mt-1.5 text-sm font-medium text-status-no-answer">{errors.id_consent.message}</p>}
               </div>
 
+              </>}
             </Section>
 
             {/* 3. AFFILIATION & OCCUPATION */}
@@ -3320,6 +3337,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             </Section>
 
             {/* 5. ACCOUNT SECURITY */}
+            {!portfolio && <>
             <Section active={step === 4} title="5. Account Security" subtitle="Set your login password for the TNV Volunteer Portal">
 
               {/* User ID shown above the password: it is the email from Personal Information */}
@@ -3461,6 +3479,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
               </div>
             </Section>
 
+            </>}
             {/* Form Error Banner */}
             {formError && (
               <div role="alert" className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold flex items-center gap-2">
@@ -3474,10 +3493,10 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
             {/* Footer: Back / Next, then Submit on the last step */}
             <div className="flex flex-col gap-4 border-t border-brand-green-tint pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="order-last text-sm text-neutral-muted sm:order-first">
-                Already registered?{' '}
+                {portfolio ? 'Changes require Master Admin approval.' : <>Already registered?{' '}
                 <Link to="/login" className="font-semibold text-brand-green hover:underline">
                   Sign in here
-                </Link>
+                </Link></>}
               </p>
               <div className="flex flex-col-reverse gap-3 sm:flex-row">
                 {step > 0 && (
@@ -3504,7 +3523,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess }) {
                     disabled={isSubmitting}
                   >
                     {isSubmitting && <Spinner />}
-                    {isSubmitting ? 'Verifying & Registering…' : watchedParticipationType === 'membership' && !adminMode ? 'Register & Continue to Payment' : 'Complete Registration'}
+                    {portfolio ? (isSubmitting ? 'Submitting…' : 'Submit for approval') : isSubmitting ? 'Verifying & Registering…' : watchedParticipationType === 'membership' && !adminMode ? 'Register & Continue to Payment' : 'Complete Registration'}
                   </button>
                 )}
               </div>
