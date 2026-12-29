@@ -4419,10 +4419,10 @@ export default function Dashboard() {
                   </h3>
                   <div className="space-y-3 text-xs text-neutral-600 leading-relaxed">
                     <p>
-                      Tamil Nadu Volunteers follows a transparent annual renewal cycle of ₹365 per year. When you renew, your validity date is automatically extended by 365 days from your existing expiration date.
+                      Membership costs ₹365 per year. Your next renewal is due one year from your latest verified payment date.
                     </p>
                     <p>
-                      You may renew at any time before or after expiry. Your volunteer profile, member ID, appointment letter, and attendance history remain permanently linked to your profile.
+                      Your dashboard shows a reminder 30 days before your membership expires. If you’ve already submitted payment proof, wait for admin verification before paying again.
                     </p>
                     <div className="pt-2">
                       <button

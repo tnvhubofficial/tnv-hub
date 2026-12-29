@@ -11,6 +11,9 @@ export default function SearchableCombobox({
   value = '',
   onChange,
   onBlur,
+  disabled = false,
+  inputMode,
+  className,
   placeholder = 'Select or type…',
   invalid = false,
   describedBy
@@ -37,8 +40,14 @@ export default function SearchableCombobox({
     return options.filter(opt => opt.toLowerCase().includes(q));
   }, [options, value, showAllOnOpen]);
 
-  const showList = open && filtered.length > 0;
+  const showList = !disabled && open && filtered.length > 0;
   const listId = `${id}-listbox`;
+
+  useEffect(() => {
+    if (showList && active >= 0) {
+      document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [active, showList, listId]);
 
   const selectOption = opt => {
     onChange(opt);
@@ -50,6 +59,8 @@ export default function SearchableCombobox({
   const handleKeyDown = e => {
     if (!showList) {
       if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActive(0);
         setOpen(true);
         setShowAllOnOpen(true);
       }
@@ -76,9 +87,12 @@ export default function SearchableCombobox({
         <input
           id={id}
           type="text"
+          inputMode={inputMode}
+          disabled={disabled}
           role="combobox"
           aria-expanded={showList}
-          aria-controls={listId}
+          aria-controls={showList ? listId : undefined}
+          aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
@@ -86,10 +100,13 @@ export default function SearchableCombobox({
           value={value || ''}
           placeholder={placeholder}
           onFocus={() => {
+            setActive(-1);
             setShowAllOnOpen(true);
             setOpen(true);
           }}
           onBlur={() => {
+            setOpen(false);
+            setActive(-1);
             if (onBlur) onBlur();
           }}
           onChange={e => {
@@ -99,15 +116,18 @@ export default function SearchableCombobox({
             setActive(-1);
           }}
           onKeyDown={handleKeyDown}
-          className={`${inputClass(invalid)} pr-10`}
+          className={`${className || inputClass(invalid)} pr-10`}
         />
         <button
           type="button"
+          disabled={disabled}
           tabIndex={-1}
           aria-label="Toggle options"
-          onMouseDown={e => {
-            e.preventDefault();
-            const next = !open;
+          onMouseDown={e => e.preventDefault()}
+          onClick={() => {
+            const next = !showList;
+            if (next) document.getElementById(id)?.focus();
+            setActive(-1);
             setOpen(next);
             setShowAllOnOpen(next);
           }}
@@ -135,6 +155,7 @@ export default function SearchableCombobox({
             return (
               <li
                 key={opt}
+                id={`${listId}-${idx}`}
                 role="option"
                 aria-selected={isSelected}
                 onMouseDown={e => {

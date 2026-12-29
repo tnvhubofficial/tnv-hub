@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { api } from '../lib/api.js';
 import { notify } from './form/Feedback.jsx';
+import SearchableCombobox from './form/SearchableCombobox.jsx';
 import { getToken } from '../lib/session.js';
 
 const labels = {
@@ -125,6 +126,7 @@ export function ReviewEdits({members,onChange,onReview}){
     </article>)}
   </section>
 }
+const batchSizes = [1,5,10,25,50,75,100,200,300,400,500].map(String);
 export function ActivationBatches(){
   const {data,busy,message,setMessage,load}=usePortal('invitations');
   const [size,setSize]=useState(10),[retry,setRetry]=useState(false);
@@ -145,7 +147,11 @@ export function ActivationBatches(){
   const labels={ready:'Ready',sent:'Invited',activated:'Activated',retry:'Retry',restricted:'Restricted'};
   const lists={...groups,...data?.people};
   const visible=(lists[status]||[]).filter(p=>(p.name+' '+p.email).toLowerCase().includes(query.trim().toLowerCase()));
-  const sizes=[1,5,10,25,50,75,100,200,300,400,500];
+  function changeBatchSize(value){
+    if(!/^\d*$/.test(value))return;
+    reset();
+    setSize(value===''?'':Math.min(500,Math.max(1,Number(value))));
+  }
   const sample=(preview||selection)[0]?.name||'Volunteer';
   const fill=text=>text.trim().replaceAll('{{name}}',()=>sample);
   const reset=()=>{setPreview(null);setMessage('')};
@@ -207,13 +213,14 @@ export function ActivationBatches(){
           <legend className={heading}>Choose volunteers</legend>
           <div className="grid grid-cols-2 gap-2">
             <label>Recipients<select className={field} value={String(retry)} onChange={e=>{reset();setRetry(e.target.value==='true');setChosen([]);setSearch('')}}><option value="false">New invitations</option><option value="true">Failed or expired</option></select></label>
-            <label>Batch size<select className={field} value={sizes.includes(size)?size:''} disabled={!!chosen.length} onChange={e=>{reset();setSize(Number(e.target.value))}}><option value="" disabled>Custom</option>{sizes.map(n=><option key={n}>{n}</option>)}</select></label>
+            <div className="min-w-0">
+              <label htmlFor="activation-batch-size">Batch size (1–500)</label>
+              <SearchableCombobox id="activation-batch-size" inputMode="numeric" className={field}
+                options={batchSizes} value={size} disabled={locked||!!chosen.length}
+                placeholder="Type or select" onChange={changeBatchSize}
+                onBlur={()=>{if(size==='')setSize(1)}}/>
+            </div>
           </div>
-          <label className="block">Type batch size (1–500)
-            <input type="text" inputMode="numeric" className={field} disabled={!!chosen.length} value={size}
-              onChange={e=>{const v=e.target.value;if(/^\d*$/.test(v)){reset();setSize(v===''?'':Math.min(500,Math.max(1,Number(v))))}}}
-              onBlur={()=>{if(size==='')setSize(1)}}/>
-          </label>
           <label className="block font-semibold">Search by name or email<input type="search" className={field} placeholder="Enter a name or email address" value={search} onChange={e=>{reset();setSearch(e.target.value)}}/></label>
           <p className="text-neutral-600">{matches.length} matches · Tick names to send only to those volunteers. Selections stay when you search again.</p>
           {chosen.length>0&&<div className="rounded-lg bg-emerald-50 p-3"><button className="float-right underline" onClick={()=>{reset();setChosen([])}}>Clear selection</button>
