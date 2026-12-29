@@ -263,6 +263,21 @@ test('membership tracking uses calendar days and distinguishes renewals from fir
  assert.equal(summary({}).registeredDays,null);
 });
 
+test('profile fields combine dates and day counts for previous and Hub memberships',async()=>{
+ const {membershipSummary,profileMembershipRows}=await import('../../client/src/lib/membershipSummary.mjs');
+ const rows=p=>Object.fromEntries(profileMembershipRows(membershipSummary(p,'2026-12-29')));
+ const old={created_at:'2025-03-03',previous_membership_expiry:'2026-03-07'};
+ assert.deepEqual(rows(old),{
+   'Registered on':'03/03/2025 · 666 days with TNV',
+   'Membership validity':'Expired on 07/03/2026 · 297 days overdue'
+ });
+ assert.equal(rows({...old,membership_paid_at:'2026-12-28'})['Membership validity'],'Valid until 28/12/2027 · 364 days left');
+ assert.equal(rows({payment_status:'pending_verification'})['Membership validity'],'Payment under review');
+ assert.equal(rows({membership_paid:true})['Membership validity'],'Validity date missing');
+ assert.equal(rows({})['Registered on'],'');
+ assert.equal(rows({})['Membership validity'],'No verified membership');
+});
+
 test('renewal opens on the India anniversary and a new proof takes priority over the paid flag',async()=>{
  const {membershipState}=await import('../../client/src/lib/dashboardHelpers.js');
  const {deriveMemberVerificationRecord}=require('../lib/verificationQueue');

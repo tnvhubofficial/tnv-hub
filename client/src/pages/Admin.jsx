@@ -2,7 +2,8 @@ import AppointmentContact from '../components/admin/AppointmentContact.jsx';
 import { appointmentRoles, roleGroups, memberTitle, WINGS } from '../../../server/lib/tnvRoles.mjs';
 import { isChennai } from '../data/chennaiZones.js';
 import { PortfolioDetails } from '../components/PortfolioDetails.jsx';
-import MembershipHighlights from '../components/MembershipHighlights.jsx';
+import { MembershipExpiryDialog, useIndiaDate } from '../components/MembershipHighlights.jsx';
+import { membershipSummary, profileMembershipRows } from '../lib/membershipSummary.mjs';
 import MembershipTracking from '../components/admin/MembershipTracking.jsx';
 import NumberedPages from '../components/admin/NumberedPages.jsx';
 import EmergencyContact from '../components/EmergencyContact.jsx';
@@ -533,6 +534,8 @@ export default function Admin() {
   // ----------------------------------------------------
   const [loadedApplicant, setSelectedApplicant] = useState(null);
   const selectedApplicant = profileId && loadedApplicant?.id === profileId ? loadedApplicant : null;
+  const indiaDate = useIndiaDate();
+  const profileMembership = selectedApplicant && membershipSummary(selectedApplicant, indiaDate);
   const [modalTab, setModalTab] = useState('dossier'); // 'dossier' | 'evaluation' | 'aadhaar' | 'appointment'
   const [applicantScores, setApplicantScores] = useState({});
   const [applicantNotes, setApplicantNotes] = useState({}); // question id -> answer summary and remarks
@@ -4093,6 +4096,8 @@ export default function Admin() {
       {/* ==================================================== */}
       {selectedApplicant && (
         <div data-member-panel className="fixed inset-0 z-50 bg-white" role="dialog" aria-modal="true" aria-label={`Member: ${selectedApplicant.full_name || 'member'}`}>
+          <MembershipExpiryDialog key={selectedApplicant.id + ':' + profileMembership.end}
+            summary={profileMembership} memberName={selectedApplicant.full_name} visible={modalTab === 'dossier'}/>
           <div className="h-full w-full flex flex-col overflow-hidden">
             {/* Modal Top Bar */}
             <div className="px-4 sm:px-8 py-4 bg-brand-green-dark text-white flex items-center justify-between gap-3 border-b border-emerald-900/60 font-display">
@@ -4397,7 +4402,6 @@ export default function Admin() {
                     </div>
                   </div>
 
-                  <MembershipHighlights member={selectedApplicant}/>
                   {/* Full Registration Details (Every field displayed; blank fields show "Not filled") */}
                   {(() => {
                     const a = selectedApplicant;
@@ -4445,7 +4449,7 @@ export default function Admin() {
                             {renderBox('TNV ID', a.tnv_id)}
                             {renderBox('Role / Position', memberTitle(a))}
                             {renderBox('Registration status', a.status || a.application_status)}
-                            {renderBox('Registered on', a.created_at && new Date(a.created_at).toLocaleDateString('en-IN'))}
+                            {profileMembershipRows(profileMembership).map(([label, value])=>renderBox(label, value))}
                             {renderBox('Mobile Number', a.phone)}
                             {renderBox('Email Address', a.email)}
                             {renderBox('Date of Birth', a.dob ? `${a.dob}${ageYears !== null ? ` (${ageYears} years)` : ''}` : null)}

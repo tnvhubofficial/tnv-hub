@@ -46,6 +46,19 @@ export function termLabel(m) {
   return m.expired ? dayCount(-m.days) + ' overdue' : dayCount(m.days) + ' left';
 }
 
+export function profileMembershipRows(m) {
+  const registered = [displayDate(m.registered),
+    m.registeredDays != null && dayCount(m.registeredDays) + ' with TNV'];
+  const validity = [
+    m.end && (m.expired ? 'Expired on ' : 'Valid until ') + displayDate(m.end),
+    !m.paid && m.pending ? 'Payment under review' : termLabel(m)
+  ];
+  return [
+    ['Registered on', registered.filter(Boolean).join(' · ')],
+    ['Membership validity', validity.filter(Boolean).join(' · ')]
+  ];
+}
+
 export function trackingGroups(m) {
   if (!m.paid) return [];
   const keys=['all'];

@@ -1,7 +1,7 @@
 import { memberTitle } from '../../../server/lib/tnvRoles.mjs';
 import { PortfolioDetails, RenewalNotice } from '../components/PortfolioDetails.jsx';
-import MembershipHighlights from '../components/MembershipHighlights.jsx';
-import { membershipSummary, displayDate, anniversary } from '../lib/membershipSummary.mjs';
+import { MembershipExpiryDialog, useIndiaDate } from '../components/MembershipHighlights.jsx';
+import { membershipSummary, displayDate, anniversary, profileMembershipRows } from '../lib/membershipSummary.mjs';
 import EmergencyContact from '../components/EmergencyContact.jsx';
 import EventGuide from '../components/EventGuide.jsx';
 import EventDistrict from '../components/EventDistrict.jsx';
@@ -3094,6 +3094,7 @@ export default function Dashboard() {
 
   const [volunteerRegNotice, setVolunteerRegNotice] = useState(() => Boolean(location.state?.volunteerRegistered));
   const [profile, setProfile] = useState(null);
+  const indiaDate = useIndiaDate();
   const [links, setLinks] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -3560,7 +3561,7 @@ export default function Dashboard() {
 
   const isApproved = profile.status === 'approved' && (!profile.registered_on_previous_site || Boolean(profile.tnv_id && profile.appointment_title && !profile.blocked));
   const district = profileDistrict(profile);
-  const membership=membershipSummary(profile);
+  const membership=membershipSummary(profile, indiaDate);
   const isPaid=membership.paid && !membership.expired;
   const paymentPending=membership.pending;
   const verificationPill = <span className="inline-block text-center rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">Verification In Progress</span>;
@@ -4227,7 +4228,8 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              <MembershipHighlights member={profile}/>
+              <MembershipExpiryDialog key={profile.id + ':' + membership.end}
+                summary={membership} onOpen={()=>switchTab('membership')}/>
               <PortfolioCard />
 
               <section className="rounded-2xl border border-brand-green-tint bg-white p-5 space-y-4">
@@ -4238,6 +4240,7 @@ export default function Dashboard() {
                     ['Full Name',profile.full_name],['Registered Mobile',profile.phone],['Email Address',profile.email],
                     ['Date of Birth',profile.dob],['Gender',profile.gender],['Marital Status',profile.marital_status],
                     ['Blood Group',profile.blood_group],
+                    ...profileMembershipRows(membership),
                     [profile.id_type==='passport'?'Passport (Masked)':'Aadhaar (Masked)',
                       profile.aadhaar_last4 && profile.aadhaar_last4!=='----'?'•••• '+profile.aadhaar_last4:null]
                   ].map(([key,value])=><div key={key} className="rounded-xl bg-neutral-50 p-3 border border-neutral-200 min-w-0">

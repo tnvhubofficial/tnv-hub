@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { day, dayCount, displayDate, membershipSummary, termLabel } from '../lib/membershipSummary.mjs';
+import { useEffect, useRef, useState } from 'react';
+import { day, displayDate, termLabel } from '../lib/membershipSummary.mjs';
 
 export function useIndiaDate() {
   const [today, setToday] = useState(() => day(new Date()));
@@ -19,22 +19,31 @@ export function termColour(m) {
   return 'border-emerald-200 bg-emerald-50 text-emerald-900';
 }
 
-export default function MembershipHighlights({ member }) {
-  const m = membershipSummary(member, useIndiaDate());
-  return <section aria-label="Registration and membership dates" className="grid gap-3 sm:grid-cols-2">
-    <div className="rounded-2xl bg-brand-green-dark p-4 text-white">
-      <h3 className="text-xs font-semibold text-emerald-100">Time with Tamil Nadu Volunteers</h3>
-      <p className="my-1 text-2xl font-extrabold tabular-nums">{m.registeredDays == null ? 'Date unavailable' : dayCount(m.registeredDays)}</p>
-      {m.registered && <p className="text-sm">Registered on {displayDate(m.registered)}</p>}
+export function MembershipExpiryDialog({ summary: m, visible = true, memberName, onOpen }) {
+  const dialog = useRef(null);
+  const [dismissed, setDismissed] = useState(false);
+  const show = visible && m.expired && !dismissed;
+  useEffect(() => {
+    if (!show) return;
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, [show]);
+  if (!show) return null;
+  const dismiss = () => setDismissed(true);
+  return <dialog ref={dialog} role="dialog" aria-labelledby="membership-expiry-title" aria-describedby="membership-expiry-info"
+    className="m-auto w-[min(92vw,26rem)] rounded-2xl bg-white p-6 text-neutral-900 shadow-xl backdrop:bg-black/50"
+    onCancel={dismiss} onClick={e=>{if(e.target===dialog.current) dismiss();}}>
+    <h2 id="membership-expiry-title" className="font-display text-xl font-bold text-rose-800">Membership expired</h2>
+    <div id="membership-expiry-info" className="mt-2 space-y-2 text-sm">
+      <p>{onOpen ? 'Your membership' : memberName ? memberName + '’s membership' : 'This membership'} expired on {displayDate(m.end)}.</p>
+      <p className="font-bold">{termLabel(m)}</p>
+      {m.renewing && <p>Renewal proof is awaiting verification. No further payment is needed now.</p>}
     </div>
-    <div className={'rounded-2xl border p-4 ' + (m.paid ? termColour(m) : 'border-neutral-200 bg-neutral-50 text-neutral-700')}>
-      <h3 className="text-xs font-semibold">{m.paid ? m.status : 'Membership'}</h3>
-      <p className="my-1 text-xl font-extrabold tabular-nums">{!m.paid && m.pending ? 'Payment under review' : termLabel(m)}</p>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {(m.hubDate || m.oldPayment) && <span>Paid on {displayDate(m.hubDate || m.oldPayment)}</span>}
-        {m.end && <span>{m.expired ? 'Expired on' : 'Valid until'} {displayDate(m.end)}</span>}
-      </div>
-      {m.pending && <p className="mt-1 text-sm font-semibold">Proof submitted{m.submitted && ' on ' + displayDate(m.submitted)}. Awaiting verification.</p>}
+    <div className="mt-5 flex flex-wrap justify-end gap-2 text-sm font-bold">
+      <button type="button" className="rounded-xl border border-neutral-300 px-4 py-2" onClick={dismiss}>Close</button>
+      {onOpen && <button type="button" className="rounded-xl bg-brand-green-dark px-4 py-2 text-white"
+        onClick={()=>{dismiss();onOpen();}}>{m.renewing ? 'View payment status' : 'Membership & Renewal'}</button>}
     </div>
-  </section>;
+  </dialog>;
 }

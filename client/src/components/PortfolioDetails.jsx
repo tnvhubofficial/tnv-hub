@@ -30,7 +30,7 @@ export function MembershipDetails({member:p}) {
     m.previous && ['Previous website payment',m.oldPayment?'Paid on '+displayDate(m.oldPayment):'Paid'],
     m.oldEnd && ['Previous website validity',displayDate(m.oldEnd)],
     m.hub && ['TNV Hub payment',m.hubDate?'Paid on '+displayDate(m.hubDate):'Paid'],
-    m.end && [m.expired?'Expired on':'Valid until',displayDate(m.end)],
+    m.pending && m.submitted && ['Payment proof submitted',displayDate(m.submitted)],
     m.paid && p.payment_status==='rejected' && ['Latest submission','Rejected']
   ]}>
     {m.hub && p.receipt_no && p.receipt_no!=='Issued' && <ReceiptButton number={p.receipt_no} className="text-sm text-brand-green-dark font-bold underline">Download receipt · {p.receipt_no}</ReceiptButton>}
