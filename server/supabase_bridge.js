@@ -895,9 +895,29 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
       if (ids.length < 500) break;
     }
   }
+  if (!media && !directory) await resolveCallers(queue, headers, 'latest_caller_id', 'latest_caller_name');
   return queue.map(row => ({ ...row, ...summary.get(row.id), registered_on_previous_site: imported.has(row.id) }));
 }
 
+// Resolve only callers already present in the result, using the same read permissions.
+async function resolveCallers(rows, headers, idField, nameField) {
+  const ids = [...new Set(rows.map(row => row[idField]).filter(id => /^[\da-f-]{36}$/i.test(id)))];
+  const names = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ids.slice(i, i + 100).join(',');
+    try {
+      const res = await fetch(SUPABASE_URL + '/rest/v1/profiles?select=id,full_name,username&id=in.(' + batch + ')', { headers });
+      if (!res.ok) continue;
+      for (const p of await res.json()) names.set(p.id, p.full_name || p.username);
+    } catch {
+      // Keep the original caller ID visible if the name lookup is unavailable.
+    }
+  }
+  for (const row of rows) {
+    const name = names.get(row[idField]);
+    if (name) row[nameField] = name;
+  }
+}
 
 /**
  * 12. Fetch Admin Followups
@@ -980,7 +1000,9 @@ async function getCallLogs(jwt, profileId) {
   const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/call_logs?profile_id=eq.${profileId}&order=created_at.desc&select=*`, { headers });
   if (!res.ok) return [];
-  return await res.json();
+  const rows = await res.json();
+  await resolveCallers(rows, headers, 'admin_id', 'caller');
+  return rows;
 }
 
 /**

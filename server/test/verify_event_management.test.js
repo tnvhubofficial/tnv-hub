@@ -413,6 +413,14 @@ async function runTests() {
   console.log('✓ Pass lookup returned all 3 QR tickets for registered phone.');
 
   // 12. Scanner Login & Check-in using generated credentials
+  const desk = { username: adminLogin.data.profile.email, password: process.env.ADMIN_PASSWORD || 'AdminPassword2026!', event_id: propEventId };
+  for (const path of ['/api/scanner-login', `/api/events/${propEventId}/scanner-login`]) {
+    const denied = await mockRequest('POST', path, { ...desk, password: 'incorrect' });
+    const granted = await mockRequest('POST', path, desk);
+    if (denied.status !== 401 || !granted.data.scanner_token || granted.data.session) {
+      throw new Error('Scanner access requires valid credentials and issues only a scanner token');
+    }
+  }
   console.log('\n[TEST 12] Scanner login & QR ticket check-in...');
   const scannerLoginRes = await mockRequest('POST', `/api/events/${propEventId}/scanner-login`, {
     username: approvedEvt.scanner_username,

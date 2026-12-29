@@ -36,12 +36,15 @@ export function clearUser() {
   } catch (_e) {}
 }
 
-export async function login(username, password) {
+export async function login(username, password, portal = 'choose') {
   const res = await api('/api/login', {
     method: 'POST',
-    body: { username, password }
+    body: { username, password, portal }
   });
 
+  if (res.ok && res.data?.choosePortal) {
+    return { choosePortal: true, adminName: res.data.adminName };
+  }
   if (res.ok && res.data) {
     const token = res.data.session?.access_token || res.data.token;
     const refreshToken = res.data.session?.refresh_token;

@@ -63,6 +63,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [adminName, setAdminName] = useState('');
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const redirectNotice = location.state?.message;
@@ -98,9 +99,14 @@ export default function Login() {
 
     // Members and organisations sign in with their email. Older accounts and the
     // admin accounts can still type their username here.
-    const res = await login(email.trim(), password);
+    const portal = adminName ? e.nativeEvent.submitter?.value : 'choose';
+    const res = await login(email.trim(), password, portal);
     setLoading(false);
 
+    if (res.choosePortal) {
+      setAdminName(res.adminName);
+      return;
+    }
     if (res.ok) {
       const role = res.data?.role || res.data?.profile?.role;
       const fromPath = location.state?.from;
@@ -143,11 +149,13 @@ export default function Login() {
                   <MailIcon className="h-5 w-5 shrink-0 text-brand-green" />
                   <input
                     id="email"
+                    readOnly={loading}
                     type="text"
                     inputMode="email"
                     value={email}
                     onChange={e => {
                       setEmail(e.target.value);
+                      setAdminName('');
                       if (fieldErrors.email) setFieldErrors(p => ({ ...p, email: '' }));
                     }}
                     onBlur={() => setFieldErrors(p => ({ ...p, email: validateLoginField('email', email) }))}
@@ -156,7 +164,7 @@ export default function Login() {
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
-                    placeholder="Email address"
+                    placeholder="Email address or username"
                     className={input}
                   />
                 </div>
@@ -169,10 +177,12 @@ export default function Login() {
                   <LockIcon className="h-5 w-5 shrink-0 text-brand-green" />
                   <input
                     id="password"
+                    readOnly={loading}
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={e => {
                       setPassword(e.target.value);
+                      setAdminName('');
                       if (fieldErrors.password) setFieldErrors(p => ({ ...p, password: '' }));
                     }}
                     onBlur={() => setFieldErrors(p => ({ ...p, password: validateLoginField('password', password) }))}
@@ -202,6 +212,19 @@ export default function Login() {
                 </div>
               </div>
 
+              {adminName ? (
+                <fieldset className="space-y-3" disabled={loading} aria-busy={loading}>
+                  <legend className="w-full text-center font-semibold text-brand-green-dark" aria-live="polite">
+                    Choose where to sign in
+                  </legend>
+                  <button type="submit" value="organisation" className="min-h-12 w-full rounded-full border border-brand-green px-4 font-bold text-brand-green-dark hover:bg-brand-green-tint">
+                    Organization
+                  </button>
+                  <button type="submit" value="admin" className="min-h-12 w-full rounded-full bg-brand-green px-4 font-bold text-white hover:bg-brand-green-dark">
+                    {adminName}
+                  </button>
+                </fieldset>
+              ) : (
               <button
                 type="submit"
                 disabled={loading}
@@ -211,6 +234,7 @@ export default function Login() {
                 {loading && <Spinner className="h-5 w-5" />}
                 Sign in
               </button>
+              )}
             </FeedbackForm>
 
             <p className="mt-10 text-center text-sm text-neutral-muted">

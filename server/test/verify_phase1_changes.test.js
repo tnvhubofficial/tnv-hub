@@ -186,6 +186,37 @@ async function run() {
     ok(!('phone' in portal.data.members[0]) && !('email' in portal.data.members[0]), 'NGO portal hides member contact details');
     const ngoAsAdmin = await call('GET', '/api/admin/queue', undefined, ngoLogin.data.session.access_token);
     ok(ngoAsAdmin.status === 403, 'NGO token is not an admin token');
+    const bridge = require('../supabase_bridge.js');
+    const original = { isConfigured: bridge.isConfigured, adminRows: bridge.adminRows, loginUser: bridge.loginUser };
+    try {
+      const profile = { full_name: 'Second Administrator', role: 'master_admin', status: 'approved', blocked: false };
+      const credentials = { username: 'office@greenhands.org', password: 'trust123' };
+      const signIn = (portal, password = credentials.password) => call('POST', '/api/login', { ...credentials, password, portal });
+      let adminPassword = credentials.password;
+      bridge.isConfigured = () => true;
+      bridge.adminRows = async (table, query) => {
+        assert.equal(table, 'profiles');
+        assert(query.includes('role=eq.master_admin') && query.includes('email=eq.office%40greenhands.org'));
+        return [profile];
+      };
+      bridge.loginUser = async (email, password) => email === credentials.username && password === adminPassword
+        ? { profile, session: { access_token: 'test-master' } } : { error: 'Denied' };
+      const choice = await signIn('choose');
+      assert.deepStrictEqual(choice.data, { choosePortal: true, adminName: profile.full_name });
+      assert.equal((await signIn('admin')).data.profile.role, 'master_admin');
+      assert.equal((await signIn('organisation')).data.profile.role, 'ngo');
+      adminPassword = 'independent-admin-test';
+      assert.equal((await signIn('choose', adminPassword)).data.profile.role, 'master_admin');
+      assert.equal((await signIn('admin')).status, 401);
+      assert.equal((await signIn('organisation', adminPassword)).status, 401);
+      profile.blocked = true;
+      assert.equal((await signIn('admin', adminPassword)).status, 401);
+      profile.blocked = false;
+      profile.role = 'volunteer';
+      assert.equal((await signIn('admin', adminPassword)).status, 401);
+    } finally {
+      Object.assign(bridge, original);
+    }
     const forged = await call('GET', '/api/ngo/me', undefined, ngoLogin.data.session.access_token.slice(0, -2) + 'xx');
     ok(forged.status === 401, 'A tampered NGO token is refused');
 

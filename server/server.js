@@ -359,6 +359,39 @@ function sendJson(res, statusCode, data) {
   return res.end(JSON.stringify(data));
 }
 
+function activeMaster(profile) {
+  return profile?.role === 'master_admin' && profile.status === 'approved' && !profile.blocked;
+}
+
+function localLoginProfile(identifier) {
+  const key = identifier.trim().toLowerCase();
+  return inMemoryProfiles.find(p =>
+    (key.includes('@') ? p.email : p.username)?.toLowerCase() === key
+  );
+}
+
+// Only used after verifying the organisation password. This lookup cannot grant access.
+async function sharedMasterName(identifier) {
+  if (supabaseBridge.isConfigured()) {
+    const rows = await supabaseBridge.adminRows('profiles',
+      '?select=full_name&role=eq.master_admin&blocked=eq.false&status=eq.approved&email=eq.' +
+      encodeURIComponent(identifier.trim().toLowerCase()) + '&limit=1');
+    return rows[0] && (rows[0].full_name || 'Master Admin');
+  }
+  const profile = localLoginProfile(identifier);
+  return !IS_HOSTED && activeMaster(profile) && (profile.full_name || 'Master Admin');
+}
+
+async function verifyScannerAdmin(identifier, password) {
+  if (!identifier || !password) return false;
+  if (supabaseBridge.isConfigured()) {
+    const login = await supabaseBridge.loginUser(identifier, password);
+    return !login?.error && activeMaster(login?.profile);
+  }
+  const profile = localLoginProfile(identifier);
+  return !IS_HOSTED && activeMaster(profile) && profile.password === password;
+}
+
 // Seed the demo Master Admin for the in-memory fallback (sign in via /api/login)
 function ensureInMemoryDemoAdmin() {
   if (inMemoryProfiles.some(p => p.username === 'masteradmin')) return;
@@ -1644,24 +1677,12 @@ async function routeRequest(req, res) {
         }
 
         await syncEventsFromStorage();
-        const adminPass = process.env.ADMIN_PASSWORD || 'AdminPassword2026!';
-        const isMasterAdmin = (username === 'masteradmin' && password === adminPass);
-
-        let targetEvent = null;
-        if (body.event_id) {
-          targetEvent = inMemoryEvents.find(e => e.id === body.event_id);
-        }
-
-        if (!targetEvent) {
-          targetEvent = inMemoryEvents.find(e =>
-            e.scanner_username &&
-            e.scanner_username.toLowerCase() === username.toLowerCase() &&
-            e.scanner_password === password
-          );
-        }
-
-        if (!targetEvent && isMasterAdmin && inMemoryEvents.length > 0) {
-          targetEvent = inMemoryEvents.find(e => e.status === 'Ongoing') || inMemoryEvents.find(e => e.status === 'Published') || inMemoryEvents[0];
+        const events = body.event_id ? inMemoryEvents.filter(e => e.id === body.event_id) : inMemoryEvents;
+        let targetEvent = events.find(e =>
+          e.scanner_username?.toLowerCase() === username.toLowerCase() && e.scanner_password === password
+        );
+        if (!targetEvent && events.length && await verifyScannerAdmin(username, password)) {
+          targetEvent = events.find(e => e.status === 'Ongoing') || events.find(e => e.status === 'Published') || events[0];
         }
 
         if (!targetEvent) {
@@ -2497,15 +2518,13 @@ async function routeRequest(req, res) {
           const username = (body.username || '').trim();
           const password = (body.password || '').trim();
 
-          const adminPass = process.env.ADMIN_PASSWORD || 'AdminPassword2026!';
-          const isMasterAdmin = (username === 'masteradmin' && password === adminPass);
           const isEventScanner = (
             currentEvent.scanner_username &&
             currentEvent.scanner_username.toLowerCase() === username.toLowerCase() &&
             currentEvent.scanner_password === password
           );
 
-          if (!isMasterAdmin && !isEventScanner) {
+          if (!isEventScanner && !await verifyScannerAdmin(username, password)) {
             return sendJson(res, 401, { ok: false, error: 'Invalid scanner credentials for this event.' });
           }
 
@@ -6099,27 +6118,38 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { username, password } = JSON.parse(bodyStr);
+        const { username, password, portal } = JSON.parse(bodyStr);
 
         // Spec Step 6: Generic error message so nobody discovers existing usernames
         const genericError = 'Invalid email or password.';
 
-        if (!username || !password) {
+        if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: genericError }));
         }
 
-        // Institution / NGO accounts sign in with their email too
-        const ngoLogin = await phase1.tryNgoLogin(username, password);
-        if (ngoLogin) {
-          res.writeHead(ngoLogin.status, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify(ngoLogin.body || { error: ngoLogin.error }));
+        // Keep organisation tokens separate. The selected admin always authenticates again.
+        const ngoLogin = portal === 'admin' ? null : await phase1.tryNgoLogin(username, password);
+        if (ngoLogin?.status === 200) {
+          if (portal === 'choose') {
+            const adminName = await sharedMasterName(username);
+            if (adminName) return sendJson(res, 200, { choosePortal: true, adminName });
+          }
+          return sendJson(res, 200, ngoLogin.body);
         }
+        if (portal === 'organisation' || (ngoLogin && portal !== 'choose')) {
+          return sendJson(res, 401, { error: genericError });
+        }
+        // The two passwords can change independently after setup.
+        const masterOnly = portal === 'admin' || Boolean(ngoLogin);
 
         // Live Supabase Login (with in-memory offline fallback)
         if (supabaseBridge.isConfigured()) {
           try {
             const liveLogin = await supabaseBridge.loginUser(username, password);
+            if (masterOnly && !activeMaster(liveLogin?.profile)) {
+              return sendJson(res, 401, { error: genericError });
+            }
             if (liveLogin && !liveLogin.error) {
               if (liveLogin.profile?.blocked) {
                 res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -6135,11 +6165,8 @@ async function routeRequest(req, res) {
         }
 
         // In-Memory Fallback: resolves the email (or an older account's username) to a profile
-        const identifier = username.trim().toLowerCase();
-        const profile = inMemoryProfiles.find(p =>
-          identifier.includes('@') ? (p.email || '').toLowerCase() === identifier : (p.username || '').toLowerCase() === identifier
-        );
-        if (!profile || profile.password !== password) {
+        const profile = localLoginProfile(username);
+        if (IS_HOSTED || !profile || profile.password !== password || (masterOnly && !activeMaster(profile))) {
           res.writeHead(401, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: genericError }));
         }
@@ -6851,6 +6878,8 @@ async function routeRequest(req, res) {
         latest_callback_at: latest ? latest.callback_at : null,
         latest_call_at: latest ? latest.created_at : null,
         latest_call_note: latest ? latest.note : null,
+        latest_caller_id: latest?.admin_id,
+        latest_caller_name: latest?.caller,
         total_call_attempts: calls.length,
         // Member management: birthdays, IDs, approvals, payment dates, blocking
         dob: p.dob || null,
@@ -7599,6 +7628,7 @@ async function routeRequest(req, res) {
                 success: true,
                 status: callStatus,
                 notes,
+                caller: user.full_name || user.username,
                 ...result
               }));
             }
@@ -7613,6 +7643,7 @@ async function routeRequest(req, res) {
           id: 'call_' + Date.now(),
           profile_id,
           admin_id: user.id,
+          caller: user.full_name || user.username,
           status: callStatus,
           outcome: callStatus,
           notes: notes ? notes.trim() : null,

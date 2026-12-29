@@ -666,7 +666,8 @@ export default function Admin() {
               status: app.call_status || 'Attending',
               notes: app.latest_call_note || 'Screening interview logged',
               created_at: app.latest_call_at,
-              admin_id: app.latest_caller_id || 'admin'
+              admin_id: app.latest_caller_id,
+              caller: app.latest_caller_name
             });
           }
         });
@@ -3130,6 +3131,9 @@ export default function Admin() {
                         <p className="text-neutral-500 text-[0.6875rem] mt-1 line-clamp-1 italic">
                           "{log.notes}"
                         </p>
+                        {(log.caller || log.admin_id) && (
+                          <p className="mt-1 break-words text-xs text-neutral-600">Called by {log.caller || log.admin_id}</p>
+                        )}
                         <div className="flex items-center justify-between text-[0.625rem] text-neutral-400 mt-1.5 pt-1 border-t border-neutral-100">
                           <span>{log.district_name || 'Tamil Nadu'}</span>
                           <span>{formatSafeTime(log.created_at)}</span>
