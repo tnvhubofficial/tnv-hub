@@ -46,7 +46,7 @@ const PHONE_RE = /^[6-9]\d{9}$/;
 const NGO_TOKEN_PREFIX = 'tnvngo.';
 const NGO_TOKEN_TTL_MS = 7 * 24 * 3600 * 1000;
 
-function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, secretKey, events, tasks, certificates, districts = [], notify = async () => {}, latestPaidAt = async () => null, generateCollaborationLetterPdf = null }) {
+function createPhase1({ inMemoryScores, inMemoryDrafts, inMemoryCallLogs, writing = false, supabaseBridge, getAuthUser, sendJson, inMemoryProfiles, secretKey, events, tasks, certificates, districts = [], notify = async () => {}, latestPaidAt = async () => null, generateCollaborationLetterPdf = null }) {
   // ---------------------------------------------------------------------------
   // Storage helpers
   // ---------------------------------------------------------------------------
@@ -1451,9 +1451,14 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
           const live = supabaseBridge.isConfigured();
           const filter = '?profile_id=eq.' + encodeURIComponent(id);
           if (resource === 'scores' && remove) {
-            if (live) await supabaseBridge.adminRows('interview_scores', filter, 'DELETE');
-            else for (let i=inMemoryScores.length-1;i>=0;i--) {
-              if (inMemoryScores[i].profile_id === id) inMemoryScores.splice(i,1);
+            if (live) {
+              await supabaseBridge.adminRows('interview_scores', filter, 'DELETE');
+              await supabaseBridge.adminRows('interview_evaluations', filter, 'DELETE');
+            } else {
+              inMemoryDrafts.delete(id);
+              for (let i=inMemoryScores.length-1;i>=0;i--) {
+                if (inMemoryScores[i].profile_id === id) inMemoryScores.splice(i,1);
+              }
             }
             return ok();
           }
@@ -1469,7 +1474,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
             const patch = Object.fromEntries(fields.map(key => [key, str(body[key])]));
             if (!patch[fields[0]] || Object.values(patch).some(v => v.length > 250) || (portfolio && !patch.poc_name)) return fail(400,'Check required names and field lengths.'), true;
             if (!portfolio && body.appointment_title !== undefined) {
-              if (body.appointment_title && !roles.some(r => r.label === body.appointment_title)) return fail(400,'Choose a designation.'), true;
+              if (body.appointment_title && !require('../lib/tnvRoles.mjs').appointmentRoles.includes(body.appointment_title) && !roles.some(r => r.label === body.appointment_title)) return fail(400,'Choose a designation.'), true;
               patch.appointment_title = body.appointment_title || null;
             }
             if (!portfolio && live) await supabaseBridge.adminRows('profiles','?id=eq.'+encodeURIComponent(id),'PATCH',patch);

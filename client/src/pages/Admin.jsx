@@ -1,3 +1,5 @@
+import AppointmentContact from '../components/admin/AppointmentContact.jsx';
+import { appointmentRoles, roleGroups, memberTitle, WINGS } from '../../../server/lib/tnvRoles.mjs';
 import { isChennai } from '../data/chennaiZones.js';
 import { PortfolioDetails } from '../components/PortfolioDetails.jsx';
 import MembershipHighlights from '../components/MembershipHighlights.jsx';
@@ -11,7 +13,7 @@ import ReceiptButton from '../components/ReceiptButton.jsx';
 import { ReceiptSettings } from '../components/admin/ReceiptControls.jsx';
 import CollaborationReview from '../components/admin/CollaborationReview.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
-import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
+import { Editor, History, Roster, directory } from '../components/admin/Directory.jsx';
 import { lazy, useEffect, useState, useMemo, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -20,7 +22,7 @@ import {
   revealAadhaar,
   logCall,
   getCallLogs,
-  getScores,
+  getScores, updateDirectoryContact,
   saveScores,
   approveApplicant,
   setMemberBlocked,
@@ -68,13 +70,6 @@ const Register = lazy(() => import('./Register.jsx'));
 
 const TN_DISTRICTS = REGISTRATION.districts.map(d => d.name).sort();
 
-
-const WINGS = [
-  'Youth Wing',
-  'Women Wing',
-  'Students Wing',
-  'Social Action Wing'
-];
 
 // Safe string & date formatting helpers to prevent runtime errors
 const getShortWing = (wingStr, defaultWing = 'Youth Wing') => {
@@ -542,6 +537,14 @@ export default function Admin() {
   const [applicantScores, setApplicantScores] = useState({});
   const [applicantNotes, setApplicantNotes] = useState({}); // question id -> answer summary and remarks
   const [savingScores, setSavingScores] = useState(false);
+  const [contact, setContact] = useState({});
+  const [validateSheet, setValidateSheet] = useState(false);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const [scoreFeedback, setScoreFeedback] = useState('');
 
   // Aadhaar Passkey Reveal
@@ -561,8 +564,8 @@ export default function Admin() {
   const [showAadhaarUnlockModal, setShowAadhaarUnlockModal] = useState(false);
 
   // Appointment & Approval
-  const [assignedWing, setAssignedWing] = useState('Youth Wing');
-  const [assignedRole, setAssignedRole] = useState('District Coordinator');
+  const [assignedWing, setAssignedWing] = useState('');
+  const [assignedRole, setAssignedRole] = useState('');
   const [approvalNotes, setApprovalNotes] = useState('');
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState('');
@@ -820,8 +823,12 @@ export default function Admin() {
     setSelectedApplicant(applicant);
     setModalTab(tab);
     const wing = [applicant.wing_name, applicant.wing_to_join].map(name => getShortWing(name, '')).find(name => WINGS.includes(name));
+    const district = profileDistrict(applicant);
+    setContact({ zone: district?.zone || ZONES.find(z => z.name === applicant.zone)?.name || '', district: district?.name || '', area: '', showInPublicDirectory: false, email: '', phone: '' });
+    setValidateSheet(false);
+    setNotice(null);
     setAssignedWing(wing || '');
-    setAssignedRole(applicant.appointment_title || '');
+    setAssignedRole(applicant.status === 'approved' ? applicant.appointment_title || '' : '');
     setRevealedAadhaar('');
     setMasterPasskey('');
     setAadhaarError('');
@@ -842,7 +849,9 @@ export default function Admin() {
       if (sRes.ok && Array.isArray(sRes.data?.scores)) {
         const loaded = {};
         const loadedNotes = {};
-        const scoreArr = sRes.data.scores;
+        if (sRes.data.contact) setContact(sRes.data.contact);
+        const scoreArr = sRes.data.draft || sRes.data.scores;
+        if (sRes.data.draft) setScoresDirty(true);
         setTieBreaker(scoreArr.some(s=>s.tie_breaker));
         scoreArr.forEach(s => {
           if (s.score != null) loaded[s.question_id] = Number(s.score);
@@ -941,14 +950,22 @@ export default function Admin() {
 
   // Active Questions evaluated for candidate
   const activeQuestionsList = useMemo(() => questions.filter(q => q && (q.active ?? q.is_active)), [questions]);
-  const { scores: activeScores, count: scoredCount, complete, total: currentTotalScore } =
+  const { scores: activeScores, count: scoredCount, complete, total: currentTotalScore, missing, recommendedRole } =
     interviewSheet(activeQuestionsList, applicantScores, tieBreaker);
   const scoreBusy = scoreLoading || savingScores || approving;
   const sheetUnavailable = scoreLoadFailed || activeQuestionsList.length !== 16;
   const sheetComplete = !scoreLoadFailed && complete;
-  const getRecommendedRole = score => recommend(roles,score);
-
-  const selectedRole = roles.some(r => r.label === assignedRole) ? assignedRole : getRecommendedRole(currentTotalScore);
+  const customRoles = roles.map(r => r.label).filter(label => !appointmentRoles.includes(label));
+  const selectedRole = assignedRole || recommendedRole;
+  const missingMessage = 'Please answer all required questions before proceeding. Unanswered: ' + missing.join(', ');
+  const checkSheet = () => {
+    if (sheetComplete) return true;
+    setModalTab('evaluation');
+    setValidateSheet(true);
+    setNotice({ error: true, message: missingMessage });
+    requestAnimationFrame(() => document.getElementById('score-' + missing[0])?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    return false;
+  };
   const markEdited = () => {
     setScoresDirty(true);
     setScoreFeedback('');
@@ -957,14 +974,16 @@ export default function Admin() {
 
   const handleScoreChange = (qId, val) => {
     markEdited();
+    setNotice(null);
     setApplicantScores(prev => ({
       ...prev,
       [qId]: Number(val)
     }));
   };
 
-  const handleSaveInterviewScores = async () => {
-    if (!selectedApplicant || !sheetComplete || scoreBusy) return false;
+  const handleSaveInterviewScores = async (mode = 'approve') => {
+    const draft = mode === 'draft';
+    if (!selectedApplicant || sheetUnavailable || scoreBusy || (!draft && !checkSheet())) return false;
     const request = evaluationRequest.current;
     setSavingScores(true);
     setScoreFeedback('');
@@ -972,16 +991,27 @@ export default function Admin() {
     try {
       const res = await saveScores({
         profile_id: selectedApplicant.id,
-        scores: activeScores, tie_breaker:tieBreaker,
+        scores: draft ? activeQuestionsList.map(q => ({
+          question_id: q.id, score: activeScores[q.id] ?? null, note: applicantNotes[q.id] || ''
+        })) : activeScores, draft, tie_breaker: tieBreaker,
         notes: applicantNotes,
         total_score: currentTotalScore,
-        suggested_role: getRecommendedRole(currentTotalScore)
+        suggested_role: recommendedRole
       });
 
       if (request !== evaluationRequest.current) return false;
-      if (res.ok && res.data?.success && res.data.is_complete !== false) {
+      if (res.ok && res.data?.success && (draft || res.data.is_complete !== false)) {
+        if (draft) {
+          setScoresDirty(true);
+          setNotice({ message: 'Draft saved' });
+          return true;
+        }
+        if (mode === 'next') {
+          setAssignedRole('');
+          setModalTab('appointment');
+          setNotice({ message: 'Scores saved · Recommended Role: ' + recommendedRole });
+        }
         setScoresDirty(false);
-        setScoreFeedback(`Saved! Total Score: ${currentTotalScore.toFixed(1)} / ${activeQuestionsList.length} — Recommended: ${getRecommendedRole(currentTotalScore)}`);
         // Update local applicant
         setApplicants(prev => (Array.isArray(prev) ? prev : []).map(a => {
           if (a.id === selectedApplicant.id) {
@@ -1039,7 +1069,7 @@ export default function Admin() {
     (selectedApplicant.portfolio_review !== 'approved' || selectedApplicant.blocked || (adminUser?.role || adminUser?.profile?.role) !== 'master_admin');
   const handleApproveApplicant = async (e) => {
     e.preventDefault();
-    if (!selectedApplicant || portfolioLocked || !sheetComplete || scoreBusy || !assignedWing || !roles.some(r => r.label === selectedRole)) return;
+    if (!selectedApplicant || portfolioLocked || sheetUnavailable || scoreBusy || !checkSheet()) return;
     const request = evaluationRequest.current;
     setApproving(true);
     setApprovalError('');
@@ -1054,7 +1084,7 @@ export default function Admin() {
       const res = await approveApplicant({
         profile_id: selectedApplicant.id,
         role: selectedRole,
-        wing_id: assignedWing,
+        wing_id: assignedWing, contact,
         notes: approvalNotes.trim()
       });
       if (request !== evaluationRequest.current) {
@@ -4045,7 +4075,7 @@ export default function Admin() {
                       disabled={submittingCall}
                       className="py-2.5 px-4 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-extrabold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
                     >
-                      <span>Save & Open 10-Q Scoresheet</span>
+                      <span>Save & Open 16-Q Scoresheet</span>
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                       </svg>
@@ -4134,7 +4164,8 @@ export default function Admin() {
             </div>
 
             {/* Modal Content Body */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 w-full max-w-6xl mx-auto">
+            {notice && <div role={notice.error ? 'alert' : 'status'} className={`fixed top-4 left-1/2 -translate-x-1/2 z-[200] pointer-events-none rounded-xl px-4 py-3 text-sm text-white shadow-lg w-[min(92vw,32rem)] ${notice.error ? 'bg-red-700' : 'bg-brand-green'}`}>{notice.message}</div>}
+            <div key={modalTab} className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 w-full max-w-6xl mx-auto">
               {modalTab !== 'dossier' && (scoreLoading || sheetUnavailable) && (
                 <div role="status" className="p-3 rounded-xl bg-amber-50 text-amber-900 text-sm">
                   {scoreLoading ? 'Loading scores…' : <>
@@ -4160,41 +4191,29 @@ export default function Admin() {
                         {currentTotalScore.toFixed(1)} <span className="text-sm font-semibold text-brand-green">/ {activeQuestionsList.length} marks</span>
                       </div>
                       <div className="text-xs text-brand-green-dark font-semibold mt-1">
-                        Recommended Designation: <strong className="underline">{getRecommendedRole(currentTotalScore)}</strong>
+                        Recommended Role {tieBreaker && <span className="rounded-full bg-amber-100 px-2 py-1 text-amber-900">Recommended (Tie-Breaker)</span>} <strong className="underline">{recommendedRole}</strong>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSaveInterviewScores}
-                      disabled={scoreBusy || !sheetComplete}
-                      className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-xs shadow-sm transition-all"
-                    >
-                      {savingScores ? 'Saving Rubric...' : 'Save Scores'}
-                    </button>
                   </div>
-
-                  {scoreFeedback && (
-                    <div className="p-3 bg-brand-green-tint border border-brand-green text-brand-green-dark rounded-xl text-xs font-semibold">
-                      {scoreFeedback}
-                    </div>
-                  )}
 
                   {/* 16 Active Bilingual Questions */}
                   <div className="space-y-4">
                     {activeQuestionsList.map((q, idx) => {
-                      const currentVal = applicantScores[q.id] !== undefined ? applicantScores[q.id] : '';
+                      const currentVal = activeScores[q.id] ?? '';
 
                       return (
                         <div
                           key={q.id}
-                          className="p-4 rounded-xl border border-neutral-200 bg-white hover:border-neutral-300 transition-colors space-y-3"
+                          id={'score-Q' + (idx + 1)}
+                          className={`p-4 rounded-xl border transition-colors space-y-3 ${validateSheet && currentVal === '' ? 'border-red-500 bg-red-50' : 'border-neutral-200 bg-white hover:border-neutral-300'}`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <span className="w-6 h-6 rounded-full bg-brand-green-tint text-brand-green-dark font-bold font-display text-xs flex items-center justify-center shrink-0">
                               {idx + 1}
                             </span>
                             <div className="flex-1">
+                              {validateSheet && currentVal === '' && <span className="inline-block rounded-full bg-red-100 px-2 py-1 mb-1 font-bold text-red-800 text-xs">Unanswered — Required</span>}
                               <h5 className="font-bold text-neutral-900 text-sm leading-snug">
                                 {q.question_en}
                               </h5>
@@ -4217,6 +4236,7 @@ export default function Admin() {
                             <div className="flex items-center gap-1.5 shrink-0 bg-neutral-100 p-1 rounded-xl">
                               <button
                                 type="button"
+                                aria-pressed={currentVal === 0}
                                 onClick={() => handleScoreChange(q.id, 0)}
                                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${currentVal === 0
                                   ? 'bg-rose-600 text-white shadow-sm'
@@ -4227,6 +4247,7 @@ export default function Admin() {
                               </button>
                               <button
                                 type="button"
+                                aria-pressed={currentVal === 0.5}
                                 onClick={() => handleScoreChange(q.id, 0.5)}
                                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${currentVal === 0.5
                                   ? 'bg-amber-600 text-white shadow-sm'
@@ -4237,6 +4258,7 @@ export default function Admin() {
                               </button>
                               <button
                                 type="button"
+                                aria-pressed={currentVal === 1}
                                 onClick={() => handleScoreChange(q.id, 1)}
                                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${currentVal === 1
                                   ? 'bg-brand-green text-white shadow-sm'
@@ -4261,6 +4283,13 @@ export default function Admin() {
                         </div>
                       );
                     })}
+                  </div>
+                  {validateSheet && missing.length > 0 && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{missingMessage}</p>}
+                  {scoreFeedback && <p role="alert" className="text-red-800 text-sm">{scoreFeedback}</p>}
+                  <p className="text-sm font-bold text-brand-green-dark">{currentTotalScore.toFixed(1)} / 16 · Recommended Role {tieBreaker && '(Tie-Breaker)'} · {recommendedRole}</p>
+                  <div className="flex flex-wrap justify-end gap-3 text-sm font-bold">
+                    <button type="button" className="rounded-xl border border-brand-green text-brand-green px-4 py-3" onClick={() => handleSaveInterviewScores('draft')}>Save Draft</button>
+                    <button type="button" className="rounded-xl bg-brand-green text-white px-4 py-3" onClick={() => handleSaveInterviewScores('next')}>Save &amp; Next →</button>
                   </div>
                 </fieldset>
               )}
@@ -4414,7 +4443,7 @@ export default function Admin() {
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                             {renderBox('Full Name', a.full_name)}
                             {renderBox('TNV ID', a.tnv_id)}
-                            {renderBox('Role / Position', a.appointment_title || a.role || a.preferred_designation)}
+                            {renderBox('Role / Position', memberTitle(a))}
                             {renderBox('Registration status', a.status || a.application_status)}
                             {renderBox('Registered on', a.created_at && new Date(a.created_at).toLocaleDateString('en-IN'))}
                             {renderBox('Mobile Number', a.phone)}
@@ -4617,6 +4646,18 @@ export default function Admin() {
                         Official TNV Leader Verified!
                       </h4>
                       <p className="text-xs text-brand-green-dark">{approvalSuccess}</p>
+                      {selectedApplicant.appointment_title && <form className="space-y-3" onSubmit={async e => {
+                        e.preventDefault();
+                        const request = evaluationRequest.current;
+                        setApproving(true);
+                        try {
+                          const result = await updateDirectoryContact(selectedApplicant.id, contact);
+                          if (request === evaluationRequest.current) setNotice({ error: !result.ok, message: result.ok ? 'Directory settings saved' : result.data?.error || 'Could not save directory settings' });
+                        } finally { setApproving(false); }
+                      }}>
+                        <AppointmentContact value={contact} onChange={setContact} disabled={scoreBusy || scoreLoadFailed}/>
+                        <button disabled={scoreBusy || scoreLoadFailed} className="rounded-xl bg-brand-green text-white p-3 text-sm font-bold">Save directory settings</button>
+                      </form>}
                       <button
                         type="button"
                         onClick={handleCloseEvaluation}
@@ -4635,44 +4676,29 @@ export default function Admin() {
                         </div>
                       )}
                       {sheetComplete && scoresDirty && <p className="text-sm">Your interview changes will be saved before approval.</p>}
-                      {!roles.length && !approvalError && <p role="status">No active designations loaded. <button type="button" className="underline" onClick={loadPortalData}>Reload</button></p>}
                       {approvalError && (
                         <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                           {approvalError}
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold text-neutral-800 mb-1">
-                            Assigned Wing *
-                          </label>
-                          <select
-                            required disabled={approving} value={assignedWing}
-                            onChange={(e) => setAssignedWing(e.target.value)}
-                            className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs bg-white focus:ring-2 focus:ring-brand-green font-semibold"
-                          >
-                            <option value="">Select wing</option>
-                            {WINGS.map(w => (
-                              <option key={w} value={w}>{w}</option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-neutral-800 mb-1">
-                            Designated Leadership Role *
-                          </label>
-                          <select
-                            required disabled={approving} value={selectedRole}
-                            onChange={(e) => setAssignedRole(e.target.value)}
-                            className="w-full p-2.5 rounded-xl border border-neutral-300 text-xs bg-white focus:ring-2 focus:ring-brand-green font-semibold"
-                          >
-                            {roles.map(r=><option key={r.id}>{r.label}</option>)}
-
-                          </select>
-                        </div>
-                      </div>
+                      <label className="block text-xs font-bold text-neutral-800">Designated Leadership Role *
+                        <select required disabled={approving} value={selectedRole} onChange={e => setAssignedRole(e.target.value)} className="block mt-1 w-full p-3 rounded-xl border border-neutral-300 bg-white">
+                          <option value={recommendedRole}>★ Recommended {tieBreaker && '(Tie-Breaker)'} · {recommendedRole}</option>
+                          {Object.entries({ ...roleGroups, Other: customRoles }).map(([group, labels]) => {
+                            const options = labels.filter(label => label !== recommendedRole);
+                            return options.length ? <optgroup key={group} label={group}>{options.map(label => <option key={label}>{label}</option>)}</optgroup> : null;
+                          })}
+                        </select>
+                      </label>
+                      <p className="bg-brand-green-tint rounded-xl p-3 text-sm text-brand-green-dark">★ Recommended {tieBreaker && '(Tie-Breaker)'} · {recommendedRole} · {currentTotalScore.toFixed(1)} / 16</p>
+                      <label className="block text-xs font-bold">Assigned Wing / Department (optional)
+                        <select disabled={approving} value={assignedWing} onChange={e => setAssignedWing(e.target.value)} className="block w-full p-2.5 mt-1 rounded-xl border border-neutral-300 bg-white">
+                          <option value="">No assigned wing</option>
+                          {WINGS.map(w => <option key={w}>{w}</option>)}
+                        </select>
+                      </label>
+                      <AppointmentContact value={contact} onChange={setContact} disabled={scoreBusy}/>
 
                       <div>
                         <label className="block text-xs font-bold text-neutral-800 mb-1">
@@ -4688,7 +4714,7 @@ export default function Admin() {
 
                       <button
                         type="submit"
-                        disabled={portfolioLocked || !assignedWing || scoreBusy || !sheetComplete || !roles.some(r => r.label === selectedRole)}
+                        disabled={portfolioLocked || scoreBusy || sheetUnavailable}
                         className="disabled:opacity-50 disabled:cursor-not-allowed w-full py-3 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-black text-sm shadow-md transition-all flex items-center justify-center gap-2 font-display"
                       >
                         {approving ? (
@@ -4820,7 +4846,7 @@ function MemberActivity({member}){
  return ()=>{active=false}
  },[member.id])
  return <section className="my-3 text-xs space-y-2">
- <p>{member.appointment_title||member.role||'Volunteer'} · {profileDistrict(member)?.zone} · {member.membership_paid?'Paid member':'Volunteer · '+member.status}</p>
+ <p>{memberTitle(member)} · {profileDistrict(member)?.zone} · {member.membership_paid?'Paid member':'Volunteer · '+member.status}</p>
  {info?.calls?<History calls={info.calls}/>:info?'Call history unavailable':'Loading call history…'}
  <details><summary className="font-bold cursor-pointer">Participation history</summary>
  {info?.history?<><p>{info.history.stats?.tasks_completed||0} tasks completed · {info.history.stats?.present||0} events attended</p>

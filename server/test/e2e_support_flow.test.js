@@ -55,6 +55,7 @@ async function runE2eSupportTests() {
       name: 'Ananya Raman',
       mobile: '9840123456',
       email: 'ananya@example.com',
+      district: 'Coimbatore', category: 'Partnership',
       subject: 'CSR Collaboration in Coimbatore',
       message: 'Our corporate team wants to sponsor 500 saplings for the greening drive.'
     }
@@ -139,6 +140,9 @@ async function runE2eSupportTests() {
   await support.handle({ method: 'GET' }, res5, '/api/support/admin/tickets', {});
   const adminDesk = res5._json();
   assert.strictEqual(adminDesk.ok, true);
+  const enquiry = adminDesk.items.find(t => t.ticket_number === visitorTicketNum);
+  assert.equal(enquiry.member_district, 'Coimbatore');
+  assert.equal(enquiry.category, 'Partnership');
   assert.strictEqual(adminDesk.metrics.total, 2);
   assert.strictEqual(adminDesk.metrics.new, 2);
   assert.strictEqual(adminDesk.metrics.resolved, 0);

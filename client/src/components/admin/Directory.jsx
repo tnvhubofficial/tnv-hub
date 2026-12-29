@@ -1,3 +1,4 @@
+import { appointmentRoles, recommendedRole } from '../../../../server/lib/tnvRoles.mjs';
 import MemberName from './MemberName.jsx';
 import FeedbackForm from '../form/Feedback.jsx';
 import { useState } from 'react';
@@ -12,7 +13,7 @@ export async function directory(resource, method = 'GET', body) {
 const input = 'rounded-lg border border-neutral-300 bg-white p-2 text-xs min-w-0';
 const action =
   'rounded-lg border border-brand-green/30 px-3 py-2 text-xs text-brand-green-dark font-bold hover:bg-brand-green-tint';
-export const recommend = (roles, score) => roles.find((r) => score >= r.min)?.label || 'Unassigned';
+
 const local = (value) => {
   const d = value ? new Date(value) : new Date();
   return new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -155,9 +156,8 @@ export function Editor({
                   {key === 'appointment_title' ? (
                     <select className={input} name={key} defaultValue={row[key] || ''}>
                       <option value="">No appointment</option>
-                      {roles.map((r) => (
-                        <option key={r.id}>{r.label}</option>
-                      ))}
+                      {[...new Set([...appointmentRoles, ...roles.map(r => r.label)])].map(label =>
+                        <option key={label}>{label}</option>)}
                     </select>
                   ) : (
                     <input
@@ -247,7 +247,7 @@ export function Roster({ members, roles, open, call, master, setRoles }) {
     Number(a.scored_count) >= 16 ? 'Complete' : a.scored_count ? 'Partial' : 'Unscored';
   const role = (a) =>
     a.appointment_title ||
-    (a.scored_count ? recommend(roles, a.total_score) : a.preferred_designation || 'Unassigned');
+    (a.scored_count ? recommendedRole(a.total_score) : a.preferred_designation || 'Unassigned');
   const labels = [...new Set([...roles.map((r) => r.label), ...members.map(role)])];
   const update = (k) => (e) => set({ ...filters, [k]: e.target.value });
   const values = { Role: role, District: district, Evaluation: evaluation, Approval: status };
@@ -348,6 +348,7 @@ export function Roster({ members, roles, open, call, master, setRoles }) {
       {master && (
         <details>
           <summary className="text-sm cursor-pointer">Manage designations</summary>
+          <p className="text-xs text-neutral-600">Custom designations are available for manual appointments. Interview recommendations use the seven TNV selection bands.</p>
           {roles.map((r) => (
             <div className="flex gap-2 justify-between items-center text-xs py-1" key={r.id}>
               {r.min}+ · {r.label}

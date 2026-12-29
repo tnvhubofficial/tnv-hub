@@ -12,7 +12,7 @@ export default defineConfig({
   ],
   server: {
     port: 5173,
-    fs: { allow: ['.', '../server/lib/publicDisplay.mjs'] },
+    fs: { allow: ['.', '../server/lib/publicDisplay.mjs', '../server/lib/tnvRoles.mjs', '../server/data/designations.json', '../server/data/contactZones.json'] },
     // The Node server (server.js on main) serves /api during development
     proxy: {
       '/api': {

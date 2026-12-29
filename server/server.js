@@ -414,6 +414,9 @@ function ensureInMemoryDemoAdmin() {
 }
 
 const inMemoryCallLogs = [];
+const { appointmentRoles, recommendedRole, WINGS: appointmentWings } = require('./lib/tnvRoles.mjs');
+const { validateContact, publicContact } = require('./lib/appointmentContact');
+const inMemoryDrafts = new Map();
 const inMemoryScores = [];
 const inMemoryVerifications = [];
 const inMemoryAuditLogs = [];
@@ -1554,7 +1557,7 @@ async function routeRequest(req, res) {
   // Phase 1 routes: NGO registration and portal, member extras (Chennai zone/ward,
   // linked NGO, ₹365 programme), admin access scopes, message log, event attendance
   const phase1 = createPhase1({
-    inMemoryScores, inMemoryCallLogs,
+    inMemoryScores, inMemoryDrafts, inMemoryCallLogs,
     writing,
     supabaseBridge,
     getAuthUser,
@@ -7442,6 +7445,7 @@ async function routeRequest(req, res) {
     for (let i = inMemoryCallLogs.length - 1; i >= 0; i--) {
       if (inMemoryCallLogs[i].profile_id === profileId) inMemoryCallLogs.splice(i, 1);
     }
+    inMemoryDrafts.delete(profileId);
     for (let i = inMemoryScores.length - 1; i >= 0; i--) {
       if (inMemoryScores[i].profile_id === profileId) inMemoryScores.splice(i, 1);
     }
@@ -7721,6 +7725,47 @@ async function routeRequest(req, res) {
     if (user?.role !== 'master_admin') return sendJson(res,403,{error:'Master Admin required.'});
     return sendJson(res,409,{error:'The standard 16-question rubric is locked.'});
   }
+  if (req.method === 'GET' && pathname === '/api/public/contacts') {
+    try {
+      const contacts = [];
+      if (supabaseBridge.isConfigured()) {
+        for (let offset = 0; ; offset += 500) {
+          const rows = await supabaseBridge.adminRows('appointed_contacts', '?order=id&limit=500&offset=' + offset);
+          contacts.push(...rows.flatMap(row => publicContact(row, row.directory_contact)));
+          if (rows.length < 500) break;
+        }
+      } else {
+        for (const v of inMemoryVerifications) {
+          contacts.push(...publicContact(inMemoryProfiles.find(p => p.id === v.profile_id), v.directory_contact));
+        }
+      }
+      return sendJson(res, 200, { contacts });
+    } catch {
+      return sendJson(res, 503, { error: 'Directory temporarily unavailable.' });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/appointment-contact') {
+    const user = await getAuthUser(req);
+    if (!['master_admin', 'dept_admin'].includes(user?.role)) return sendJson(res, 403, { error: 'Admin required.' });
+    try {
+      const { profile_id, contact } = JSON.parse(await getTaskReqRawBody(req));
+      const settings = validateContact(contact);
+      if (!contact || !settings || typeof profile_id !== 'string' || !profile_id) return sendJson(res, 400, { error: 'Check jurisdiction and official contact information.' });
+      if (supabaseBridge.isConfigured()) {
+        const rows = await supabaseBridge.adminRows('verifications', '?profile_id=eq.' + encodeURIComponent(profile_id) + '&select=profile_id', 'PATCH', { directory_contact: settings });
+        if (!rows.length) return sendJson(res, 404, { error: 'Appointment not found.' });
+      } else {
+        const record = inMemoryVerifications.find(v => v.profile_id === profile_id);
+        if (!record) return sendJson(res, 404, { error: 'Appointment not found.' });
+        record.directory_contact = settings;
+      }
+      return sendJson(res, 200, { success: true });
+    } catch {
+      return sendJson(res, 503, { error: 'Could not update directory settings.' });
+    }
+  }
+
   // --- GET /api/admin/scores (Task T7) ---
   if (req.method === 'GET' && pathname === '/api/admin/scores') {
     const user = await getAuthUser(req);
@@ -7739,8 +7784,13 @@ async function routeRequest(req, res) {
 
     if (supabaseBridge.isConfigured()) {
       try {
-        const scores = await supabaseBridge.getInterviewScores(token, profileId);
-        return sendJson(res, 200, { scores });
+        const filter = '?profile_id=eq.' + encodeURIComponent(profileId);
+        const [scores, [evaluation], [verification]] = await Promise.all([
+          supabaseBridge.getInterviewScores(token, profileId),
+          supabaseBridge.adminRows('interview_evaluations', filter),
+          supabaseBridge.adminRows('verifications', filter + '&select=directory_contact')
+        ]);
+        return sendJson(res, 200, { scores, draft: evaluation?.draft, recommendedRole: evaluation?.recommended_role, contact: verification?.directory_contact });
       } catch {
         return sendJson(res, 502, { error: 'Could not load saved interview scores.' });
       }
@@ -7748,7 +7798,9 @@ async function routeRequest(req, res) {
 
     const scores = inMemoryScores.filter(s => s.profile_id === profileId);
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ scores }));
+    return res.end(JSON.stringify({ scores, draft: inMemoryDrafts.get(profileId),
+      recommendedRole: scores[0]?.recommendedRole,
+      contact: inMemoryVerifications.find(v => v.profile_id === profileId)?.directory_contact }));
   }
 
   // --- POST /api/admin/save-scores (Task T7 / Step 10) ---
@@ -7763,7 +7815,7 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { profile_id, scores, tie_breaker = false } = JSON.parse(bodyStr || '{}');
+        const { profile_id, scores, draft = false, tie_breaker = false } = JSON.parse(bodyStr || '{}');
         if (typeof profile_id !== 'string' || !profile_id || !Array.isArray(scores)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: 'profile_id and scores array are required' }));
@@ -7772,12 +7824,14 @@ async function routeRequest(req, res) {
         const bank = supabaseBridge.isConfigured() ? await supabaseBridge.getInterviewQuestions(true).catch(() => null) : STANDARD_QUESTIONS;
         if (!Array.isArray(bank)) return sendJson(res, 502, { error: 'Could not load the interview questions.' });
         const allowed = new Set(bank.filter(q=>q.active).map(q=>Number(q.id)));
-        if (allowed.size !== 16 || !scores.length || typeof tie_breaker !== 'boolean' ||
+        if (allowed.size !== 16 || !scores.length || typeof draft !== 'boolean' || typeof tie_breaker !== 'boolean' ||
             scores.some(x => !x || !['string','number'].includes(typeof x.question_id) ||
-              !/^\d+$/.test(x.question_id) || !allowed.delete(Number(x.question_id)) || ![0,0.5,1].includes(x.score) ||
-              typeof (x.note ?? '') !== 'string' || x.note?.length > 4000) || (tie_breaker && allowed.size)) {
+              !/^\d+$/.test(x.question_id) || !allowed.delete(Number(x.question_id)) || (!(draft && x.score === null) && ![0,0.5,1].includes(x.score)) ||
+              typeof (x.note ?? '') !== 'string' || x.note?.length > 4000) || ((draft || tie_breaker) && allowed.size)) {
           return sendJson(res,400,{error:'Check the active questions, marks and remarks. Tie-break requires a complete sheet.'});
         }
+        const suggestion = !draft && !allowed.size
+          ? recommendedRole(scores.reduce((n, item) => n + item.score, tie_breaker ? 0.5 : 0)) : null;
         for (const item of scores) {
           item.tie_breaker = tie_breaker;
           item.note = sanitizeGlobalMultiLine(String(item.note || ''));
@@ -7787,7 +7841,7 @@ async function routeRequest(req, res) {
 
         if (supabaseBridge.isConfigured()) {
           try {
-            const result = await supabaseBridge.saveScores(token, profile_id, scores);
+            const result = await supabaseBridge.saveScores(token, profile_id, scores, draft, suggestion);
             if (result?.success) return sendJson(res, 200, result);
             return sendJson(res, result?.status || 502, { error: result?.error || 'Score write failed' });
           } catch {
@@ -7795,6 +7849,12 @@ async function routeRequest(req, res) {
           }
         }
 
+        if (draft) {
+          if (!inMemoryProfiles.some(p => p.id === profile_id)) return sendJson(res, 404, { error: 'Applicant not found.' });
+          inMemoryDrafts.set(profile_id, scores);
+          return sendJson(res, 200, { success: true, is_complete: false });
+        }
+        inMemoryDrafts.delete(profile_id);
         // In-memory score saving
         scores.forEach(item => {
           const qId = parseInt(item.question_id);
@@ -7817,7 +7877,10 @@ async function routeRequest(req, res) {
         });
 
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ success: true, saved_count: scores.length }));
+        const saved = inMemoryScores.filter(s => s.profile_id === profile_id);
+        const label = saved.length === 16 ? recommendedRole(saved.reduce((n, s) => n + s.score, saved.some(s => s.tie_breaker) ? 0.5 : 0)) : null;
+        saved.forEach(s => { s.recommendedRole = label; });
+        return res.end(JSON.stringify({ success: true, saved_count: scores.length, recommendedRole: label, is_complete: saved.length === 16 }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
@@ -7838,11 +7901,13 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { profile_id, role, wing_id, notes = '' } = JSON.parse(bodyStr || '{}');
+        const { profile_id, role, wing_id, notes = '', contact } = JSON.parse(bodyStr || '{}');
+        const settings = validateContact(contact);
+        if (!settings) return sendJson(res, 400, { error: 'Check jurisdiction and official contact information.' });
         if (typeof notes !== 'string' || notes.length > 4000) return sendJson(res, 400, { error: 'Invalid appointment remarks.' });
         const remarks = sanitizeGlobalMultiLine(notes.trim());
         const wingName = typeof wing_id === 'string' && !/^\d+$/.test(wing_id) ? wing_id : null;
-        if (wing_id != null && !(wingName ? ['Youth Wing','Women Wing','Students Wing','Social Action Wing'].includes(wingName)
+        if (wing_id != null && !(wingName ? appointmentWings.includes(wingName)
           : ['string','number'].includes(typeof wing_id) && Number.isSafeInteger(Number(wing_id)) && Number(wing_id) > 0)) {
           return sendJson(res, 400, { error: 'Select a valid wing.' });
         }
@@ -7856,7 +7921,7 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Only the Master Admin can assign admin roles.' }));
         }
         const assignedRole = role || 'volunteer';
-        if (assignedRole !== 'volunteer' && !(await phase1.designations()).some(r => r.label === assignedRole)) {
+        if (assignedRole !== 'volunteer' && !appointmentRoles.includes(assignedRole) && !(await phase1.designations()).some(r => r.label === assignedRole)) {
           return sendJson(res,400,{error:'Select an active designation.'});
         }
         const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
@@ -7869,12 +7934,12 @@ async function routeRequest(req, res) {
               const {requests,canAppoint}=require('./routes/migrated');
               const edits=await supabaseBridge.getSupabaseSnapshot(requests,{strict:true,bypassCache:true})||{};
               if(!canAppoint(candidate,edits,user.role))return sendJson(res,409,{error:'Master Admin portfolio approval is required before appointment.'});
-              if(!role||!wing_id)return sendJson(res,400,{error:'Choose an appointment designation and wing.'});
+              if(!role)return sendJson(res,400,{error:'Choose an appointment designation.'});
             }
             const result = await supabaseBridge.approveApplicant(token, {
               profile_id,
               role: assignedRole,
-              wing_id: wingName ? null : Number(wing_id) || null, wing_name: wingName, remarks
+              wing_id: wingName ? null : Number(wing_id) || null, wing_name: wingName, remarks, contact: settings
             });
             if (result?.tnv_id || result?.profile?.tnv_id) {
               const status = result.status || result.profile?.status || 'approved';
@@ -7916,6 +7981,7 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Applicant is already approved' }));
         }
 
+        if (inMemoryDrafts.has(profile_id)) return sendJson(res, 409, { error: 'Save the current draft before approval.' });
         // Verify all active questions are scored
         const applicantScores = inMemoryScores.filter(s => s.profile_id === profile_id);
         const scoredQuestionIds = new Set(applicantScores.map(s => s.question_id));
@@ -7946,17 +8012,15 @@ async function routeRequest(req, res) {
         target.appointment_title = assignedRole;
         target.role = 'volunteer';
         target.tnv_id = tnvId;
-        if (wingName) target.wing_name = wingName;
-        else if (wing_id) target.wing_id = Number(wing_id);
-        if (!target.wing_name && target.wing_to_join) {
-          target.wing_name = target.wing_to_join.split('—')[0].trim();
-        }
+        target.wing_name = wingName;
+        target.wing_id = wingName ? null : Number(wing_id) || null;
 
         inMemoryVerifications.push({
           profile_id,
           appointment_remarks: remarks,
           total_score: totalScore,
-          recommended_role: assignedRole,
+          recommended_role: recommendedRole(totalScore),
+          directory_contact: settings,
           approved_by: user.id,
           approved_at: nowIso
         });

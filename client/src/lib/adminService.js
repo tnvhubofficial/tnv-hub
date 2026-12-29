@@ -50,7 +50,7 @@ export async function getScores(profile_id) {
   return await api(`/api/admin/scores?profile_id=${encodeURIComponent(profile_id)}`, { token });
 }
 
-export async function saveScores({ profile_id, scores, notes = {}, tie_breaker, total_score, suggested_role }) {
+export async function saveScores({ profile_id, scores, draft, notes = {}, tie_breaker, total_score, suggested_role }) {
   const token = getToken();
   let formattedScores = scores;
   if (!Array.isArray(scores) && typeof scores === 'object' && scores !== null) {
@@ -63,11 +63,15 @@ export async function saveScores({ profile_id, scores, notes = {}, tie_breaker, 
   return await api('/api/admin/save-scores', {
     method: 'POST',
     token,
-    body: { profile_id, scores: formattedScores, tie_breaker, total_score, suggested_role }
+    body: { profile_id, scores: formattedScores, draft, tie_breaker, total_score, suggested_role }
   });
 }
 
-export async function approveApplicant({ profile_id, role, assigned_role, wing_id, assigned_wing, decision, notes }) {
+export function updateDirectoryContact(profile_id, contact) {
+  return api('/api/admin/appointment-contact', { method: 'POST', token: getToken(), body: { profile_id, contact } });
+}
+
+export async function approveApplicant({ profile_id, contact, role, assigned_role, wing_id, assigned_wing, decision, notes }) {
   const token = getToken();
   return await api('/api/admin/approve', {
     method: 'POST',
@@ -75,7 +79,7 @@ export async function approveApplicant({ profile_id, role, assigned_role, wing_i
     body: {
       profile_id,
       role: role || assigned_role || 'volunteer',
-      wing_id: wing_id || null,
+      wing_id: wing_id || null, contact,
       decision,
       notes
     }

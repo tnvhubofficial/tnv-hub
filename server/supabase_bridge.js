@@ -1104,14 +1104,14 @@ async function getInterviewScores(jwt, profileId) {
 /**
  * 18. Save Interview Scores RPC
  */
-async function saveScores(jwt, profileId, scores) {
+async function saveScores(jwt, profileId, scores, draft, recommendedRole) {
   try {
     const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/save_scores`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/save_evaluation`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        p_profile_id: profileId,
+        p_profile_id: profileId, p_draft: draft, p_role: recommendedRole,
         scores
       })
     });
@@ -1128,13 +1128,13 @@ async function saveScores(jwt, profileId, scores) {
 /**
  * 19. Approve Applicant (Edge Function with RPC fallback)
  */
-async function approveApplicant(jwt, { profile_id, role, wing_id, wing_name, remarks }) {
+async function approveApplicant(jwt, { profile_id, role, wing_id, wing_name, remarks, contact }) {
   try {
     const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
 
-    const rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/appoint_with_details', {
+    const rpcRes = await fetch(SUPABASE_URL + '/rest/v1/rpc/appoint_with_contact', {
       method: 'POST', headers,
-      body: JSON.stringify({p_profile_id:profile_id,p_title:role,p_wing_id:wing_id, p_wing_name:wing_name, p_remarks:remarks})
+      body: JSON.stringify({p_profile_id:profile_id,p_title:role,p_wing_id:wing_id, p_wing_name:wing_name, p_remarks:remarks,p_contact:contact})
     });
     if (!rpcRes.ok) {
       const err = await rpcRes.json().catch(() => ({}));

@@ -6,6 +6,7 @@ import { getCurrentUser } from './lib/authService.js';
 import AppShell from './components/AppShell.jsx';
 import Landing from './pages/Landing.jsx';
 
+const Contact = lazy(() => import('./pages/Contact.jsx'));
 const Register = lazy(() => import('./pages/Register.jsx'));
 const Join = lazy(() => import('./pages/Join.jsx'));
 const SupportingMember = lazy(() => import('./pages/SupportingMember.jsx'));
@@ -87,6 +88,7 @@ export default function App() {
         {!memberEvents && <Route path="/events" element={<Events />} />}
         {!memberEvents && <Route path="/events/:eventId" element={<Events />} />}
         <Route path="/districts/:districtSlug" element={<District />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/volunteers" element={<Volunteers />} />
         <Route path="/volunteer/:slug" element={<VolunteerPortfolio />} />

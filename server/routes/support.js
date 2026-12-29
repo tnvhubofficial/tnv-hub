@@ -513,22 +513,24 @@ function createSupportRoutes({
         return true;
       }
 
+      const district = require('../data/districts.json').find(d => d.name === body.district)?.name;
+      const category = ['General Enquiry', 'Volunteering', 'Disaster Relief', 'Partnership', 'Grievance'].includes(body.category) ? body.category : 'general';
       const ticketNumber = generateTicketNumber('visitor_query');
       const now = new Date().toISOString();
       const newTicket = {
         id: crypto.randomUUID ? crypto.randomUUID() : 'qry-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
         ticket_number: ticketNumber,
         type: 'visitor_query',
-        inquiry_type: 'Enquiry',
+        inquiry_type: category === 'Grievance' ? 'Complaint' : 'Enquiry',
         owner_role: 'visitor',
-        category: 'general',
+        category,
         status: 'new',
         name,
         mobile,
         email,
         member_id: null,
         member_reg_id: null,
-        member_district: null,
+        member_district: district || null,
         member_wing: null,
         is_approved: false,
         subject: subject || 'General Visitor Enquiry',

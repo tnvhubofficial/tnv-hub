@@ -12,6 +12,7 @@ async function testInterview() {
   marks[1] = 1;
   delete marks[20];
   const partial = interviewSheet(questions, marks);
+  assert.deepEqual(partial.missing, ['Q1']);
   assert.equal(partial.count, 15);
   assert.equal(partial.complete, false);
   assert.equal(partial.scores[1], undefined);
@@ -25,5 +26,14 @@ async function testInterview() {
   assert.equal(full.complete, true);
   assert.equal(full.scores[20], 0);
   assert.equal(full.total, 15);
+  const bands = require('../data/designations.json');
+  const { computeResult } = await import('../../client/src/utils/selectionScoring.ts');
+  for (const [i, min] of [15, 13, 11, 9, 7, 5].entries()) {
+    const scores = [...Array(min - 1).fill(1), 0.5, ...Array(16 - min).fill(0)];
+    assert.equal(computeResult(scores, false).roleLabel, bands[i + 1].label);
+    assert.equal(computeResult(scores, true).roleLabel, bands[i].label);
+  }
+  assert.equal(computeResult(Array(16).fill(0), false).roleLabel, 'Volunteer / Lead Volunteer');
+  assert.equal(computeResult(Array(16).fill(1), true).final, 16.5);
 }
 testInterview().catch(err => { console.error(err); process.exitCode = 1; });

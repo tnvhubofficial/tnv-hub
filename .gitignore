@@ -22,6 +22,7 @@ Thumbs.db
 .idea/
 .claude/
 *.log
+client/.tnv-test-*/
 
 # Local Reference Clones (preserved independently)
 tnv-selection-next-master/

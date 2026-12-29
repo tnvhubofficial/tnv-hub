@@ -206,6 +206,13 @@ const validPayload = (overrides = {}) => ({
   assert.strictEqual((await operation('roles','DELETE',role)).roles.length,7);
   const scores=Array.from({length:16},(_,i)=>({question_id:i+1,score:1,note:'Answer '+i}));
   assert.strictEqual((await post('/api/admin/save-scores',{profile_id:applicantId,scores,tie_breaker:true},adminHeaders)).statusCode,200);
+  const draft = scores.map((s,i) => ({...s, score:i===3 ? null : s.score}));
+  assert.equal((await post('/api/admin/save-scores',{profile_id:applicantId,scores:draft,draft:true},adminHeaders)).statusCode,200);
+  const review=(await get('/api/admin/scores?profile_id='+applicantId,adminHeaders)).data;
+  assert.equal((await post('/api/admin/approve',{profile_id:applicantId,role:'District Manager'},adminHeaders)).statusCode,409);
+  assert.equal(review.draft[3].score,null);
+  assert.equal(review.draft[3].note,'Answer 3');
+  assert.equal(review.recommendedRole,'District Coordinator / Additional District Coordinator');
   const saved=(await get('/api/admin/scores?profile_id='+applicantId,adminHeaders)).data.scores;
   assert.strictEqual(saved.length,16);
   assert.strictEqual(saved[15].note,'Answer 15');
@@ -365,6 +372,21 @@ const validPayload = (overrides = {}) => ({
   assert.strictEqual(approveRes.data.status, 'approved', 'Status must transition to approved');
   assert(approveRes.data.tnv_id && approveRes.data.tnv_id.startsWith('TNV-'), 'Official TNV ID generated');
   assert.strictEqual(approveRes.data.role, 'District Coordinator / Additional District Coordinator', 'Assigned role must match');
+  const directory = async () => (await get('/api/public/contacts')).data.contacts;
+  assert.deepEqual(await directory(), []);
+  const settings = { profile_id: applicantId, contact: { district: 'Chennai', showInPublicDirectory: true } };
+  const update = (headers) => post('/api/admin/appointment-contact',settings,headers);
+  assert.equal((await update({})).statusCode,403);
+  assert.equal((await update(adminHeaders)).statusCode,200);
+  const [contact] = await directory();
+  assert.equal(contact.district,'Chennai');
+  assert.equal(contact.wing,'Social Action Wing');
+  assert.equal(contact.phone,'');
+  assert.equal(contact.email,'');
+  assert.equal(contact.id,undefined);
+  settings.contact.showInPublicDirectory=false;
+  await update(adminHeaders);
+  assert.deepEqual(await directory(), []);
   pass(`Step 11: Applicant verified & approved! TNV ID: ${approveRes.data.tnv_id}, Role: ${approveRes.data.role}`);
 
   // 10. Verify Queue Updates Immediately

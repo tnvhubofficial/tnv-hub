@@ -1,3 +1,4 @@
+import { memberTitle } from '../../../server/lib/tnvRoles.mjs';
 import { PortfolioDetails, RenewalNotice } from '../components/PortfolioDetails.jsx';
 import MembershipHighlights from '../components/MembershipHighlights.jsx';
 import { membershipSummary, displayDate, anniversary } from '../lib/membershipSummary.mjs';
@@ -4579,7 +4580,7 @@ export default function Dashboard() {
                             {profile.full_name}
                           </h3>
                           <p className="font-sans font-bold text-[0.5938rem] leading-tight text-[#873a10] uppercase tracking-wider mt-0.5 truncate">
-                            {profile.appointment_title || profile.role || profile.preferred_designation || 'Volunteer'}
+                            {memberTitle(profile)}
                           </p>
                         </div>
 
@@ -5817,7 +5818,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
     { label: 'Registration saved', done: true, note: formatDate(profile.created_at) },
     { label: 'Membership fee', done: isPaid, note: 'Optional · ' + membershipSummary(profile).status },
     { label: 'Admin call and interview', done: isApproved || called, note: isApproved || called ? 'Done' : 'Our team will call you' },
-    { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.appointment_title || profile.role || 'Approved') : 'Pending' },
+    { label: 'Approval and role', done: isApproved, note: isApproved ? (memberTitle(profile)) : 'Pending' },
     { label: 'ID card and appointment letter', done: isApproved, note: isApproved ? 'Issued' : 'After approval' }
   ];
   return (
