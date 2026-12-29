@@ -43,13 +43,12 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  process.env.TNV_ACTIVATION_EMAIL_ENABLED='true';
  assert.equal((await run(admin,'invitations',{ids:[ban.id]})).status,409);
  const recipients=(await run(admin,'invitations')).data.groups.ready;
- assert.equal((await run(admin,'invitations',{ids:[user],recipients})).data.sent,1);
+ assert.equal((await run(admin,'invitations',{ids:[user],recipients,language:'en'})).data.sent,1);
  assert.equal(p.blocked,true);
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
  for(const format of [sent[0].text,sent[0].html]){
-   assert.match(format,/வணக்கம் Example/);
+   assert.doesNotMatch(format,/[\u0B80-\u0BFF]/);
    assert.match(format,/Dear Example/);
-   assert.match(format,/24 மணி நேரம்/);
    assert.match(format,/24 hours/);
    assert.match(format,/Submit for approval/);
  }
@@ -66,10 +65,10 @@ test('custom invitations target only selected people and enforce the 100-person 
  const {run,sent}=mock(Array.from({length:100},(_,i)=>({id:require('node:crypto').randomUUID(),full_name:'Volunteer '+i,email:i+'@example.invalid'})));
  const info=(await run(admin,'invitations')).data;
  const list=info.groups.ready;
- const template={...info.defaults,subject:'Hello {{name}}',message:'<hello> {{name}}',button:'Join TNV'};
- assert.equal((await run(admin,'invitation-template',{template,version:null})).status,200);
- assert.equal((await run(admin,'invitations')).data.template.subject,template.subject);
- const batch=(recipients,previewOnly=false)=>run(admin,'invitations',{ids:recipients.map(r=>r.id),recipients,template,previewOnly});
+ const template={...info.templates.en.defaults,subject:'Hello {{name}}',message:'<hello> {{name}}',button:'Join TNV'};
+ assert.equal((await run(admin,'invitation-template',{language:'en',template,version:null})).status,200);
+ assert.equal((await run(admin,'invitations')).data.templates.en.template.subject,template.subject);
+ const batch=(recipients,previewOnly=false)=>run(admin,'invitations',{ids:recipients.map(r=>r.id),recipients,language:'en',template,previewOnly});
  assert.equal((await batch(list)).status,409);
  assert.equal((await batch([list[2],list[2]])).status,409);
  assert.equal((await batch([{...list[2],email:'wrong@example.invalid'}])).status,409);
@@ -98,4 +97,23 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  assert.equal(snap.sync_member_extras.records[user].emergency_contact.relationship,'Sibling');
  assert.equal((await run(admin,'reviews',decision('approve'))).status,409);
  assert.throws(()=>validate({emergency_phone:p.phone,emergency_relationship:'Sibling'},p,[]));
+});
+
+test('Tamil invitation uses only the selected format and keeps English independent',async()=>{
+ Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
+ const {run,sent}=mock();
+ const {templates,groups}= (await run(admin,'invitations')).data;
+ const template={...templates.ta.defaults,subject:'வணக்கம் {{name}}'};
+ assert.equal((await run(admin,'invitation-template',{language:'ta',template,version:null})).status,200);
+ const updated=(await run(admin,'invitations')).data.templates;
+ assert.deepEqual(updated.en,templates.en);
+ const batch={ids:[user],recipients:groups.ready,template:updated.ta.template};
+ assert.equal((await run(admin,'invitations',{...batch,language:'invalid'})).status,400);
+ assert.equal((await run(admin,'invitations',{...batch,language:'ta'})).data.sent,1);
+ assert.equal(sent[0].subject,'வணக்கம் Example');
+ for(const content of [sent[0].html,sent[0].text]){
+   assert.match(content,/வணக்கம் Example/);
+   assert.match(content,/24 மணி நேரம்/);
+   assert.doesNotMatch(content,/Dear Example|24 hours|Activate account/);
+ }
 });

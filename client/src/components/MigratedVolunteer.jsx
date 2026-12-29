@@ -95,16 +95,20 @@ export function ActivationBatches(){
   const [size,setSize]=useState(10),[retry,setRetry]=useState(false);
   const [search,setSearch]=useState(''),[chosen,setChosen]=useState([]);
   const [preview,setPreview]=useState(null),[working,setWorking]=useState(false);
-  const [draft,setDraft]=useState(null),[saved,setSaved]=useState(null);
+  const [language,setLanguage]=useState('ta');
+  const [drafts,setDrafts]=useState({}),[savedFormats,setSavedFormats]=useState({});
+  const draft=drafts[language],saved=savedFormats[language],format=data?.templates?.[language];
+  const setDraft=value=>setDrafts(old=>({...old,[language]:value}));
+  const languageLabel=language==='ta'?'தமிழ்':'English';
   const [editing,setEditing]=useState(false);
   const groups=data?.groups, mail=data?.mail;
-  const template=draft??saved?.template??data?.template;
+  const template=draft??saved?.template??format?.template;
   const list=groups?(retry?groups.retry:groups.ready):[];
   const matches=list.filter(p=>(p.name+' '+p.email).toLowerCase().includes(search.trim().toLowerCase()));
   const selection=chosen.length?chosen:matches.slice(0,size);
   const locked=working||busy;
   const valid=template&&Object.values(template).every(v=>v.trim());
-  const sample=(preview||selection)[0]?.name||'Volunteer';
+  const sample=(preview||selection)[0]?.name||(language==='ta'?'தன்னார்வலர்':'Volunteer');
   const fill=text=>text.trim().replaceAll('{{name}}',()=>sample);
   const reset=()=>{setPreview(null);setMessage('')};
   function toggle(person){
@@ -114,8 +118,8 @@ export function ActivationBatches(){
   async function save(){
     setWorking(true);setMessage('');
     const result=await api('/api/migration/invitation-template',{method:'POST',token:getToken(),
-      body:{template,version:saved?.version??data.version}});
-    if(result.ok){setSaved(result.data);setDraft(null);setEditing(false)}
+      body:{language,template,version:saved?.version??format.version}});
+    if(result.ok){setSavedFormats(old=>({...old,[language]:result.data}));setDraft(null);setEditing(false)}
     setMessage(result.ok?'Email format saved for future batches.':result.data?.error||'Could not save format.');
     setWorking(false);
   }
@@ -123,7 +127,7 @@ export function ActivationBatches(){
     if(locked||!preview?.length||!data.enabled)return;
     const batch=preview;
     setWorking(true);setPreview(null);
-    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,template,previewOnly});
+    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,language,template,previewOnly});
     setMessage('Checking all '+batch.length+' recipients…');
     if(!await sendPart(batch,true)){setWorking(false);return}
     // Keep SMTP requests short enough for a serverless deployment. Never refill from the roster.
@@ -142,7 +146,7 @@ export function ActivationBatches(){
   }
   return <section className={card+' mb-5'}>
     <div className="flex gap-3 justify-between items-center"><h2 className={heading}>Previous website · Account activation</h2>
-      <button className={secondary} disabled={locked} onClick={()=>{reset();setChosen([]);setSaved(null);setDraft(null);load()}}>Refresh</button></div>
+      <button className={secondary} disabled={locked} onClick={()=>{reset();setChosen([]);setSavedFormats({});setDrafts({});load()}}>Refresh</button></div>
     {groups&&<>
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">{[['Ready',groups.ready.length],['Invited',groups.sent],['Activated',groups.activated],['Retry',groups.retry.length],['Processing',groups.processing],['Restricted',groups.restricted]].map(([label,n])=><div className="rounded-xl bg-neutral-50 border p-3" key={label}><p className="text-xl font-bold text-brand-green-dark">{n}</p>{label}</div>)}</div>
       {!data.enabled?<p className="rounded-lg bg-amber-50 text-amber-950 p-3">Sending disabled. You can still select volunteers, preview emails and save the format.</p>:<p>{mail.from} · {mail.remaining_today} sends remaining today</p>}
@@ -168,26 +172,33 @@ export function ActivationBatches(){
         <fieldset className="min-w-0 rounded-xl bg-neutral-50 p-4 space-y-3" disabled={locked}>
           <div className="flex flex-wrap justify-between gap-2 items-center"><h3 className={heading}>Activation email</h3>
             <button className={secondary} onClick={()=>{reset();setEditing(!editing)}}>{editing?'Show preview':'Edit format'}</button></div>
+          <div role="group" aria-label="Activation email language" className="inline-flex rounded-xl bg-neutral-200 p-1">
+            {Object.entries({ta:'தமிழ்',en:'English'}).map(([code,label])=>
+              <button type="button" key={code} lang={code} aria-pressed={language===code}
+                className={'rounded-lg px-5 py-2 text-sm font-semibold '+(language===code?'bg-brand-green-dark text-white':'text-neutral-700 hover:bg-white')}
+                onClick={()=>{if(language!==code){reset();setLanguage(code)}}}>{label}</button>)}
+          </div>
+          <p className="text-sm">This batch will use {languageLabel} only.</p>
           {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
             {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
               const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};
               return <label className="block" key={k}>{label}{k==='message'||k==='closing'?<textarea rows={k==='message'?14:3} {...props}/>:<input {...props}/>}</label>
             })}
-            <button className={btn} disabled={!valid} onClick={save}>Save format</button> <button className={secondary} onClick={()=>{reset();setDraft(data.defaults)}}>Restore default</button>
+            <button className={btn} disabled={!valid} onClick={save}>Save format</button> <button className={secondary} onClick={()=>{reset();setDraft(format.defaults)}}>Restore default</button>
           </>:<>
             <p className="text-xs text-neutral-600">Preview for {sample}</p>
             <p className="font-bold break-words">{fill(template.subject)}</p>
             <div className="bg-white rounded-xl p-4 space-y-4 border break-words">
-              <h3 className={heading}>Tamil Nadu Volunteers</h3>
+              <h3 className={heading}>{format.heading}</h3>
               <p className="whitespace-pre-wrap">{fill(template.message)}</p>
               <span className={btn+' inline-block max-w-full'}>{fill(template.button)}</span>
               <p className="whitespace-pre-wrap">{fill(template.closing)}</p>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-600">{data.footer}</p>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-600">{format.footer}</p>
             </div></>}
           {draft&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
         </fieldset>
       </div>
-      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients</h3>
+      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients · {languageLabel}</h3>
         <ul className="max-h-48 overflow-auto space-y-1">{preview.map(p=><li className="break-all" key={p.id}>{p.name} · {p.email}</li>)}</ul>
         {preview.length>mail.remaining_today&&<p>Choose fewer recipients to stay within today’s allowance.</p>}
         <button className={btn} disabled={locked||!data.enabled||preview.length>mail.remaining_today} onClick={send}>Send {preview.length} activation {preview.length===1?'email':'emails'}</button> <button className={secondary} disabled={locked} onClick={()=>setPreview(null)}>Cancel</button></div>}

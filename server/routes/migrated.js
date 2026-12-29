@@ -6,10 +6,13 @@ const eligible = p => p && p.registered_on_previous_site === true && p.blocked =
   p.status === 'pending' && !p.role && held.includes(p.blocked_reason);
 const fail = (status, message) => { throw Object.assign(new Error(message), { http: status }); };
 const day = 86400000;
-const templateKey='tnv_activation_template_v1';
-const defaults={
-  subject:'உங்கள் TNV கணக்கைச் செயல்படுத்துங்கள் | Activate your Tamil Nadu Volunteers account',
-  message:`வணக்கம் {{name}},
+const formats={
+  ta:{
+    heading:'தமிழ்நாடு தன்னார்வலர்கள்',
+    footer:`இந்த இணைப்பு 24 மணி நேரம் மட்டுமே செல்லுபடியாகும். இதை யாருடனும் பகிர வேண்டாம். இணைப்பு காலாவதியானால் புதிய இணைப்பை TNV நிர்வாகியிடம் கேட்கவும். இது உங்கள் கணக்கு இல்லையெனில் இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்.`,
+    defaults:{
+      subject:'உங்கள் TNV கணக்கைச் செயல்படுத்துங்கள்',
+      message:`வணக்கம் {{name}},
 
 தமிழ்நாடு தன்னார்வலர்கள் அமைப்புடன் இணைந்து சேவையாற்றியதற்கு நன்றி. பழைய இணையதளத்தில் நீங்கள் பதிவு செய்த விவரங்களைப் புதிய TNV Hub தளத்திற்கு மாற்றியுள்ளோம். நீங்கள் மீண்டும் பதிவு செய்ய வேண்டியதில்லை.
 
@@ -20,9 +23,17 @@ const defaults={
 3. உங்கள் முகப்புப் பக்கத்தில் “Volunteer Profile” பகுதியைத் திறந்து, “Review my registration details” என்பதைத் தேர்ந்தெடுக்கவும்.
 4. விவரங்களைத் திருத்தவோ, “Not filled” எனக் காட்டப்படும் இடங்களை நிரப்பவோ “Edit portfolio” என்பதை அழுத்தவும். பின்னர் “Submit for approval” என்பதை அழுத்தவும்.
 
-நிர்வாகி ஒப்புதல் அளித்த பிறகே மாற்றங்கள் உங்கள் சுயவிவரத்தில் புதுப்பிக்கப்படும். புதிய அடையாள அட்டையையும் நியமனக் கடிதத்தையும் பெற முதன்மை நிர்வாகியின் தனி ஒப்புதல் தேவை.
-
-Dear {{name}},
+நிர்வாகி ஒப்புதல் அளித்த பிறகே மாற்றங்கள் உங்கள் சுயவிவரத்தில் புதுப்பிக்கப்படும். புதிய அடையாள அட்டையையும் நியமனக் கடிதத்தையும் பெற முதன்மை நிர்வாகியின் தனி ஒப்புதல் தேவை.`,
+      button:'கணக்கைச் செயல்படுத்தவும்',
+      closing:'உங்கள் சேவைக்கு நன்றி!\nதமிழ்நாடு தன்னார்வலர்கள்'
+    }
+  },
+  en:{
+    heading:'Tamil Nadu Volunteers',
+    footer:`This private link expires in 24 hours. Please don’t share it. If it expires, ask a TNV admin for a new link. If this account isn’t yours, ignore this email.`,
+    defaults:{
+      subject:'Activate your Tamil Nadu Volunteers account',
+      message:`Dear {{name}},
 
 Thank you for volunteering with Tamil Nadu Volunteers. We’ve moved your registration details from our previous website to TNV Hub. You don’t need to register again.
 
@@ -34,13 +45,16 @@ How to activate your account
 4. To correct a detail or complete a field marked “Not filled”, choose “Edit portfolio”, make your changes, then select “Submit for approval”.
 
 Your changes will appear after an admin approves them. Your new ID card and appointment letter require separate approval from the Master Admin.`,
-  button:'கணக்கைச் செயல்படுத்தவும் | Activate account',
-  closing:'உங்கள் சேவைக்கு நன்றி!\nThank you for your service!\nTamil Nadu Volunteers'
+      button:'Activate account',
+      closing:'Thank you for your service!\nTamil Nadu Volunteers'
+    }
+  }
 };
-const footer=`இந்த இணைப்பு 24 மணி நேரம் மட்டுமே செல்லுபடியாகும். இதை யாருடனும் பகிர வேண்டாம். இணைப்பு காலாவதியானால் புதிய இணைப்பை TNV நிர்வாகியிடம் கேட்கவும். இது உங்கள் கணக்கு இல்லையெனில் இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்.
-
-This private link expires in 24 hours. Please don’t share it. If it expires, ask a TNV admin for a new link. If this account isn’t yours, ignore this email.`;
-function templateFor(input=defaults) {
+function templateKey(language){
+  if(language!=='ta'&&language!=='en') fail(400,'Select Tamil or English.');
+  return 'tnv_activation_template_v1_'+language;
+}
+function templateFor(input) {
   const result={};
   for (const [key,max] of Object.entries({subject:150,message:3000,button:70,closing:400})) {
     const text=input?.[key];
@@ -50,14 +64,15 @@ function templateFor(input=defaults) {
   }
   return result;
 }
-function renderInvite(template,person,link) {
-  const name=String(person.name||'Volunteer').replace(/[\r\n]+/g,' ');
+function renderInvite(template,person,link,language) {
+  const {heading,footer}=formats[language];
+  const name=String(person.name||(language==='ta'?'தன்னார்வலர்':'Volunteer')).replace(/[\r\n]+/g,' ');
   const fill=s=>s.replaceAll('{{name}}',()=>name);
   const html=s=>fill(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
   return {
     subject:fill(template.subject),
     text:fill(template.message)+'\n\n'+fill(template.button)+'\n'+link+'\n\n'+fill(template.closing)+'\n\n'+footer,
-    html:'<div style="font:16px/1.65 Arial,sans-serif;color:#16352c;max-width:600px"><h2>Tamil Nadu Volunteers</h2><p>'+html(template.message)+'</p><p><a style="display:inline-block;background:#145640;color:white;padding:12px 18px;border-radius:8px" href="'+link+'">'+html(template.button)+'</a></p><p>'+html(template.closing)+'</p><small>'+html(footer)+'</small></div>'
+    html:'<div style="font:16px/1.65 Arial,sans-serif;color:#16352c;max-width:600px"><h2>'+heading+'</h2><p>'+html(template.message)+'</p><p><a style="display:inline-block;background:#145640;color:white;padding:12px 18px;border-radius:8px" href="'+link+'">'+html(template.button)+'</a></p><p>'+html(template.closing)+'</p><small>'+html(footer)+'</small></div>'
   };
 }
 const limits = {
@@ -130,12 +145,12 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     if(!result.length) fail(409,'Invitation changed. Refresh before trying again.');
     return detail;
   }
-  async function invite(p,actor,template) {
+  async function invite(p,actor,template,language) {
     const token=p.id+'.'+crypto.randomBytes(32).toString('hex');
     const link=siteUrl('/activate-account')+'#'+token;
     const record=await change(p.id,p.revision,{state:'sending',actor,hash:digest(token),email:p.email,expires:Date.now()+day});
     const result=await mailer.send({kind:'volunteer_activation',to:p.email,
-      ...renderInvite(template,p,link)},{queueOverLimit:false});
+      ...renderInvite(template,p,link,language)},{queueOverLimit:false});
     const success=result.status==='sent';
     await change(p.id,record.revision,{...record,state:success?'sent':'failed'});
     return success;
@@ -264,17 +279,22 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
         return reply({requests:Object.values(queue).filter(x=>x.state==='pending'||x.state==='applying'),districts});
       }
       if(route==='POST invitation-template'){
-        const current=await read(templateKey,versions);
+        const key=templateKey(body.language);
+        const current=await read(key,versions);
         if((current.version||null)!==body.version) fail(409,'Template changed. Refresh before saving.');
         const saved={template:templateFor(body.template),version:crypto.randomUUID()};
-        await write(templateKey,saved,versions);
+        await write(key,saved,versions);
         return reply(saved);
       }
       if(route==='GET invitations'||route==='POST invitations'){
         const {groups,mail,enabled}=await roster();
         if(req.method==='GET'){
-          const saved=await read(templateKey,versions);
-          return reply({groups,mail,enabled,defaults,footer,template:saved.template||defaults,version:saved.version||null});
+          const templates={};
+          for(const [language,format] of Object.entries(formats)){
+            const saved=await read(templateKey(language),versions);
+            templates[language]={...format,template:saved.template||format.defaults,version:saved.version||null};
+          }
+          return reply({groups,mail,enabled,templates});
         }
         const list=body.retry?groups.retry:groups.ready;
         const eligibleById=new Map(list.map(p=>[p.id,p]));
@@ -285,10 +305,11 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
             return !p||!uuid.test(id)||body.recipients?.[i]?.email!==p.email||
               body.recipients[i].name!==p.name||body.recipients[i].revision!==p.revision;
           })) fail(409,'Check Gmail settings, available quota and recipients. Refresh before sending.');
-        const template=templateFor(body.template);
+        templateKey(body.language);
+        const template=templateFor(body.template??formats[body.language].defaults);
         if(body.previewOnly===true)return reply({count:ids.length});
         let sent=0;
-        for(const id of ids) if(await invite(eligibleById.get(id),user.id,template))sent++;
+        for(const id of ids) if(await invite(eligibleById.get(id),user.id,template,body.language))sent++;
         return reply({sent,failed:ids.length-sent});
       }
       fail(404,'Unknown action.');
