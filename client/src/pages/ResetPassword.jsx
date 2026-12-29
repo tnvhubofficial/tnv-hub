@@ -15,7 +15,9 @@ export default function ResetPassword({activation=false}) {
     if(!activation||!token)return;
     let active=true;
     api('/api/migration/invitation-view',{method:'POST',body:{token}}).then(res=>{
-      if(active&&res.ok)setInvitation(res.data);
+      if(!active)return;
+      if(res.ok)setInvitation(res.data);
+      else if(res.status===400||res.status===403)setInvitation({invalid:true});
     });
     return ()=>{active=false};
   },[activation,token,searchParams]);
@@ -98,13 +100,16 @@ export default function ResetPassword({activation=false}) {
           {ta ? 'கணக்கைச் செயல்படுத்தவும்' : activation ? 'Activate your account' : 'Set New Password'}
         </h1>
         <p className="mt-2 text-sm text-neutral-600">
-          {invitation?.expired?(ta?'இந்த இணைப்பு காலாவதியாகிவிட்டது.':'Your activation link has expired.'):ta?'உங்கள் கணக்கிற்கு வலுவான கடவுச்சொல்லை அமைக்கவும்.':'Create a strong password for your Tamil Nadu Volunteers account.'}
+          {invitation?.invalid?(ta?'இந்த இணைப்பு செல்லாது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.':'This link is invalid or has already been used.'):invitation?.expired?(ta?'இந்த இணைப்பு காலாவதியாகிவிட்டது.':'Your activation link has expired.'):ta?'உங்கள் கணக்கிற்கு வலுவான கடவுச்சொல்லை அமைக்கவும்.':'Create a strong password for your Tamil Nadu Volunteers account.'}
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm border border-neutral-200 rounded-2xl sm:px-10">
-          {invitation?.expired ? <div className="space-y-4 text-sm" lang={language}>
+          {invitation?.invalid ? <p className="text-sm" lang={language}>
+            {ta?'சமீபத்திய மின்னஞ்சலில் உள்ள இணைப்பைப் பயன்படுத்தவும். கணக்கு ஏற்கனவே செயல்படுத்தப்பட்டிருந்தால் ':'Open the link in your latest invitation. If you already activated your account, '}
+            <Link className="underline font-semibold" to="/login">{ta?'உள்நுழையவும்':'sign in'}</Link>.
+          </p> : invitation?.expired ? <div className="space-y-4 text-sm" lang={language}>
             {renewed?<p role="status">{ta?'புதிய இணைப்பு அனுப்பப்பட்டது. உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.':'New link sent. Check your inbox and spam folder. Use the latest email to activate your account.'}</p>:<>
               <p>{ta?'புதிய இணைப்பு உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சல் முகவரிக்கு அனுப்பப்படும். அது 30 நாட்களுக்குச் செல்லுபடியாகும்.':'We’ll email a new 30-day link to your registered address. You don’t need admin approval to request it.'}</p>
               <p>{ta?'10 நிமிடங்களுக்கு ஒரு முறை, 24 மணி நேரத்தில் 3 முறை வரை கோரலாம்.':'One request every 10 minutes, up to 3 in 24 hours.'}</p>
