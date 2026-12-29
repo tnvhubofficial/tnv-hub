@@ -6,6 +6,34 @@ const eligible = p => p && p.registered_on_previous_site === true && p.blocked =
   p.status === 'pending' && !p.role && held.includes(p.blocked_reason);
 const fail = (status, message) => { throw Object.assign(new Error(message), { http: status }); };
 const day = 86400000;
+const templateKey='tnv_activation_template_v1';
+const defaults={
+  subject:'Activate your Tamil Nadu Volunteers account',
+  message:'Dear {{name}},\n\nWe have moved your volunteer profile to the new Tamil Nadu Volunteers website. Set your password, then sign in with your registered email.\n\nOpen Volunteer Profile to review your details and submit any corrections for approval.',
+  button:'Activate account and set password',
+  closing:'Thank you for volunteering with us.\nTamil Nadu Volunteers'
+};
+function templateFor(input=defaults) {
+  const result={};
+  for (const [key,max] of Object.entries({subject:150,message:3000,button:70,closing:400})) {
+    const text=input?.[key];
+    if(typeof text!=='string'||!text.trim()||text.length>max||
+      (['subject','button'].includes(key)&&/[\r\n]/.test(text))) fail(400,'Check the email '+key+'.');
+    result[key]=text.trim();
+  }
+  return result;
+}
+function renderInvite(template,person,link) {
+  const name=String(person.name||'Volunteer').replace(/[\r\n]+/g,' ');
+  const fill=s=>s.replaceAll('{{name}}',()=>name);
+  const html=s=>fill(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
+  const footer='This private link expires in 24 hours. If this account is not yours, ignore this email.';
+  return {
+    subject:fill(template.subject),
+    text:fill(template.message)+'\n\n'+fill(template.button)+'\n'+link+'\n\n'+fill(template.closing)+'\n\n'+footer,
+    html:'<div style="font:16px/1.55 Arial,sans-serif;color:#16352c;max-width:560px"><h2>Tamil Nadu Volunteers</h2><p>'+html(template.message)+'</p><p><a style="display:inline-block;background:#145640;color:white;padding:12px 18px;border-radius:8px" href="'+link+'">'+html(template.button)+'</a></p><p>'+html(template.closing)+'</p><small>'+footer+'</small></div>'
+  };
+}
 const limits = {
   full_name:100, phone:10, dob:10, gender:30, marital_status:30, blood_group:5,
   father_or_husband_name:100, emergency_relationship:60, emergency_phone:10,
@@ -76,14 +104,12 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     if(!result.length) fail(409,'Invitation changed. Refresh before trying again.');
     return detail;
   }
-  async function invite(p,actor) {
+  async function invite(p,actor,template) {
     const token=p.id+'.'+crypto.randomBytes(32).toString('hex');
     const link=siteUrl('/activate-account')+'#'+token;
     const record=await change(p.id,p.revision,{state:'sending',actor,hash:digest(token),email:p.email,expires:Date.now()+day});
-    const msg='Your Tamil Nadu Volunteers profile has been transferred. Set your password within 24 hours, then sign in with your registered email. Open Volunteer Profile to review your details and submit corrections for approval.';
-    const result=await mailer.send({kind:'volunteer_activation',to:p.email,subject:'Activate your Tamil Nadu Volunteers account',
-      text:msg+'\n\n'+link+'\n\nIf this account is not yours, ignore this email.',
-      html:'<h2>Tamil Nadu Volunteers</h2><p>'+msg+'</p><p><a href="'+link+'">Activate account and set password</a></p><p>If this account is not yours, ignore this email.</p>'},{queueOverLimit:false});
+    const result=await mailer.send({kind:'volunteer_activation',to:p.email,
+      ...renderInvite(template,p,link)},{queueOverLimit:false});
     const success=result.status==='sent';
     await change(p.id,record.revision,{...record,state:success?'sent':'failed'});
     return success;
@@ -211,15 +237,32 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
         if(req.method==='POST')return reply(await review(user,body,versions,queue));
         return reply({requests:Object.values(queue).filter(x=>x.state==='pending'||x.state==='applying'),districts});
       }
+      if(route==='POST invitation-template'){
+        const current=await read(templateKey,versions);
+        if((current.version||null)!==body.version) fail(409,'Template changed. Refresh before saving.');
+        const saved={template:templateFor(body.template),version:crypto.randomUUID()};
+        await write(templateKey,saved,versions);
+        return reply(saved);
+      }
       if(route==='GET invitations'||route==='POST invitations'){
         const {groups,mail,enabled}=await roster();
-        if(req.method==='GET')return reply({groups,mail,enabled});
+        if(req.method==='GET'){
+          const saved=await read(templateKey,versions);
+          return reply({groups,mail,enabled,defaults,template:saved.template||defaults,version:saved.version||null});
+        }
         const list=body.retry?groups.retry:groups.ready;
+        const eligibleById=new Map(list.map(p=>[p.id,p]));
         const ids=body.ids;
-        if(!enabled || !Array.isArray(ids)||!ids.length||ids.length>10||ids.length>mail.remaining_today||
-          ids.some((id,i)=>!uuid.test(id)||id!==list[i]?.id)) fail(409,'Check Gmail settings, available quota and recipients. Refresh before sending.');
+        if(!enabled || !Array.isArray(ids)||!ids.length||ids.length>100||ids.length>mail.remaining_today||
+          new Set(ids).size!==ids.length||ids.some((id,i)=>{
+            const p=eligibleById.get(id);
+            return !p||!uuid.test(id)||body.recipients?.[i]?.email!==p.email||
+              body.recipients[i].name!==p.name||body.recipients[i].revision!==p.revision;
+          })) fail(409,'Check Gmail settings, available quota and recipients. Refresh before sending.');
+        const template=templateFor(body.template);
+        if(body.previewOnly===true)return reply({count:ids.length});
         let sent=0;
-        for(const p of list.slice(0,ids.length)) if(await invite(p,user.id))sent++;
+        for(const id of ids) if(await invite(eligibleById.get(id),user.id,template))sent++;
         return reply({sent,failed:ids.length-sent});
       }
       fail(404,'Unknown action.');

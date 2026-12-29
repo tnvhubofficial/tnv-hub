@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {createMigration,eligible,validate}=require('../routes/migrated');
 const user='cf7a9d97-3401-462c-8191-6da76b54c890';
 const admin={id:'admin',role:'master_admin'};
-function mock(){
+function mock(extra=[]){
  const p={id:user,full_name:'Example',email:'tester@example.invalid',phone:'9123456789',registered_on_previous_site:true,status:'pending',blocked:true,blocked_reason:'Previous website inactive - review before activation'};
  const ban={...p,id:'cf7a9d97-3401-462c-8191-6da76b54c891',blocked_reason:'Blocked on previous website'};
  const sent=[],log=[],snap={};
@@ -13,15 +13,16 @@ function mock(){
  activateImportedUser:async()=>{authCount++;return true},
  adminRows:async(table,q,method,data)=>{
  if(table==='profiles'){
-   if(!method)return [p,ban];
+   if(!method)return [p,ban,...extra.map(person=>({...p,...person}))];
    Object.assign(p,data);return [p]
  }
  if(!method)return structuredClone(log);
  if(method==='POST'){log.push(data);return [data]}
- if(!q.includes('revision=eq.'+log[0].detail.revision))return [];
- Object.assign(log[0],data);return [log[0]]
+ const record=log.find(r=>q.includes('revision=eq.'+r.detail.revision));
+ if(!record)return [];
+ Object.assign(record,data);return [record]
  }};
- const mailer={status:async()=>({provider:'smtp',configured:true,remaining_today:5}),
+ const mailer={status:async()=>({provider:'smtp',configured:true,remaining_today:150}),
  send:async(msg,opts)=>{assert.equal(opts.queueOverLimit,false);sent.push(msg);return {status:'sent'}}};
  const handle=createMigration({db,mailer,getAuthUser:async req=>req.user,readBody:async req=>JSON.stringify(req.body),sendJson:(res,status,data)=>Object.assign(res,{status,data}),districts:[]});
  async function run(who,action,body){
@@ -41,7 +42,8 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
  process.env.TNV_ACTIVATION_EMAIL_ENABLED='true';
  assert.equal((await run(admin,'invitations',{ids:[ban.id]})).status,409);
- assert.equal((await run(admin,'invitations',{ids:[user]})).data.sent,1);
+ const recipients=(await run(admin,'invitations')).data.groups.ready;
+ assert.equal((await run(admin,'invitations',{ids:[user],recipients})).data.sent,1);
  assert.equal(p.blocked,true);
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
  const token=sent[0].text.split('#')[1].split('\n')[0];
@@ -51,6 +53,26 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.equal((await activate(token)).status,200);
  assert.equal((await activate(token)).status,400);
  assert.equal(authCount(),1);assert.equal(p.blocked,false);assert.equal(p.status,'pending');assert.equal(ban.blocked,true);
+});
+test('custom invitations target only selected people and enforce the 100-person cap',async()=>{
+ Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
+ const {run,sent}=mock(Array.from({length:100},(_,i)=>({id:require('node:crypto').randomUUID(),full_name:'Volunteer '+i,email:i+'@example.invalid'})));
+ const info=(await run(admin,'invitations')).data;
+ const list=info.groups.ready;
+ const template={...info.defaults,subject:'Hello {{name}}',message:'<hello> {{name}}',button:'Join TNV'};
+ assert.equal((await run(admin,'invitation-template',{template,version:null})).status,200);
+ assert.equal((await run(admin,'invitations')).data.template.subject,template.subject);
+ const batch=(recipients,previewOnly=false)=>run(admin,'invitations',{ids:recipients.map(r=>r.id),recipients,template,previewOnly});
+ assert.equal((await batch(list)).status,409);
+ assert.equal((await batch([list[2],list[2]])).status,409);
+ assert.equal((await batch([{...list[2],email:'wrong@example.invalid'}])).status,409);
+ assert.equal((await batch(list.slice(1),true)).data.count,100);
+ assert.equal(sent.length,0);
+ assert.equal((await batch(list.slice(1).reverse())).data.sent,100);
+ assert.equal(sent[0].subject,'Hello Volunteer 99');
+ assert.match(sent[0].html,/&lt;hello&gt; Volunteer 99/);
+ assert.equal(new Set(sent.map(m=>m.to)).size,100);
+ assert.equal(sent.some(m=>m.to===list[0].email),false);
 });
 test('profile changes wait for approval, rejected values stay private',async()=>{
  const {p,run,snap}=mock();

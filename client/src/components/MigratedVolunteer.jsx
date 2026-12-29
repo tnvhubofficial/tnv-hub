@@ -92,30 +92,106 @@ export function ReviewEdits({onChange}){
 }
 export function ActivationBatches(){
   const {data,busy,message,setMessage,load}=usePortal('invitations');
-  const [size,setSize]=useState(5),[retry,setRetry]=useState(false),[preview,setPreview]=useState(null);
-  const groups=data?.groups,mail=data?.mail;
-  const next=groups?(retry?groups.retry:groups.ready).slice(0,Math.min(size,mail.remaining_today)):[];
+  const [size,setSize]=useState(10),[retry,setRetry]=useState(false);
+  const [search,setSearch]=useState(''),[chosen,setChosen]=useState([]);
+  const [preview,setPreview]=useState(null),[working,setWorking]=useState(false);
+  const [draft,setDraft]=useState(null),[saved,setSaved]=useState(null);
+  const [editing,setEditing]=useState(false);
+  const groups=data?.groups, mail=data?.mail;
+  const template=draft??saved?.template??data?.template;
+  const list=groups?(retry?groups.retry:groups.ready):[];
+  const matches=list.filter(p=>(p.name+' '+p.email).toLowerCase().includes(search.trim().toLowerCase()));
+  const selection=chosen.length?chosen:matches.slice(0,size);
+  const locked=working||busy;
+  const valid=template&&Object.values(template).every(v=>v.trim());
+  const sample=(preview||selection)[0]?.name||'Volunteer';
+  const fill=text=>text.trim().replaceAll('{{name}}',()=>sample);
+  const reset=()=>{setPreview(null);setMessage('')};
+  function toggle(person){
+    reset();
+    setChosen(old=>old.some(p=>p.id===person.id)?old.filter(p=>p.id!==person.id):[...old,person]);
+  }
+  async function save(){
+    setWorking(true);setMessage('');
+    const result=await api('/api/migration/invitation-template',{method:'POST',token:getToken(),
+      body:{template,version:saved?.version??data.version}});
+    if(result.ok){setSaved(result.data);setDraft(null);setEditing(false)}
+    setMessage(result.ok?'Email format saved for future batches.':result.data?.error||'Could not save format.');
+    setWorking(false);
+  }
   async function send(){
-    const ids=preview.map(p=>p.id);setPreview(null);setMessage('');
-    const result=await load({ids,retry});
-    if(result)setMessage(result.sent+' sent · '+result.failed+' failed');
-    await load();
+    if(locked||!preview?.length||!data.enabled)return;
+    const batch=preview;
+    setWorking(true);setPreview(null);
+    const sendPart=(recipients,previewOnly=false)=>load({ids:recipients.map(p=>p.id),recipients,retry,template,previewOnly});
+    setMessage('Checking all '+batch.length+' recipients…');
+    if(!await sendPart(batch,true)){setWorking(false);return}
+    // Keep SMTP requests short enough for a serverless deployment. Never refill from the roster.
+    let sent=0,failed=0,stopped=false;
+    for(let start=0;start<batch.length;start+=5){
+      setMessage('Sending '+(start+1)+'–'+Math.min(start+5,batch.length)+' of '+batch.length+'. Keep this page open.');
+      const result=await sendPart(batch.slice(start,start+5));
+      if(!result){stopped=true;break}
+      sent+=result.sent;failed+=result.failed;
+      if(result.failed){stopped=true;break}
+    }
+    setChosen([]);setSearch('');
+    const refreshed=await load();
+    setMessage(sent+' sent · '+failed+' failed'+(stopped||!refreshed?' · Refresh and check status before retrying.':''));
+    setWorking(false);
   }
   return <section className={card+' mb-5'}>
     <div className="flex gap-3 justify-between items-center"><h2 className={heading}>Previous website · Account activation</h2>
-      <button className={secondary} disabled={busy} onClick={()=>{setPreview(null);setMessage('');load()}}>Refresh</button></div>
-    <p>Each volunteer receives a private password setup link valid for 24 hours. This list excludes restricted accounts.</p>
+      <button className={secondary} disabled={locked} onClick={()=>{reset();setChosen([]);setSaved(null);setDraft(null);load()}}>Refresh</button></div>
     {groups&&<>
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">{[['Ready',groups.ready.length],['Invited',groups.sent],['Activated',groups.activated],['Retry',groups.retry.length],['Processing',groups.processing],['Restricted',groups.restricted]].map(([label,n])=><div className="rounded-xl bg-neutral-50 border p-3" key={label}><p className="text-xl font-bold text-brand-green-dark">{n}</p>{label}</div>)}</div>
-      {!data.enabled?<p className="rounded-lg bg-amber-50 text-amber-950 p-3">Sending disabled. Configure Gmail SMTP in the server environment, then refresh.</p>:<p>{mail.from} · {mail.remaining_today} sends remaining today</p>}
-      <div className="flex flex-wrap items-end gap-3">
-        <label>Recipients<select className={field} disabled={busy} value={String(retry)} onChange={e=>{setRetry(e.target.value==='true');setPreview(null)}}><option value="false">New invitations</option><option value="true">Failed or expired</option></select></label>
-        <label>Batch size<select disabled={busy} className={field} value={size} onChange={e=>{setSize(Number(e.target.value));setPreview(null)}}>{[1,5,10].map(n=><option key={n}>{n}</option>)}</select></label>
-        <button disabled={busy||!next.length} className={secondary} onClick={()=>setPreview(next)}>Preview batch</button>
+      {!data.enabled?<p className="rounded-lg bg-amber-50 text-amber-950 p-3">Sending disabled. You can still select volunteers, preview emails and save the format.</p>:<p>{mail.from} · {mail.remaining_today} sends remaining today</p>}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <fieldset className="min-w-0 space-y-3" disabled={locked}>
+          <legend className={heading}>Choose volunteers</legend>
+          <div className="grid grid-cols-2 gap-2">
+            <label>Recipients<select className={field} value={String(retry)} onChange={e=>{reset();setRetry(e.target.value==='true');setChosen([]);setSearch('')}}><option value="false">New invitations</option><option value="true">Failed or expired</option></select></label>
+            <label>Batch size<select className={field} value={size} disabled={!!chosen.length} onChange={e=>{reset();setSize(Number(e.target.value))}}>{[1,5,10,25,50,75,100].map(n=><option key={n}>{n}</option>)}</select></label>
+          </div>
+          <label className="block font-semibold">Search by name or email<input type="search" className={field} placeholder="Enter a name or email address" value={search} onChange={e=>{reset();setSearch(e.target.value)}}/></label>
+          <p className="text-neutral-600">{matches.length} matches · Tick names to send only to those volunteers. Selections stay when you search again.</p>
+          {chosen.length>0&&<div className="rounded-lg bg-emerald-50 p-3"><button className="float-right underline" onClick={()=>{reset();setChosen([])}}>Clear selection</button>
+            <strong>{chosen.length} selected · Maximum 100</strong>
+            <div className="max-h-28 overflow-auto mt-2">{chosen.map(p=><button className="block text-left break-all py-1" key={p.id} onClick={()=>toggle(p)}>× {p.email}</button>)}</div></div>}
+          <div className="divide-y border rounded-xl max-h-60 overflow-y-auto">{matches.map(p=>{
+            const checked=chosen.some(a=>a.id===p.id);
+            return <label key={p.id} className={'flex gap-3 items-center p-3 cursor-pointer '+(checked?'bg-emerald-50':'')}><input type="checkbox" checked={checked} disabled={!checked&&chosen.length>=100} onChange={()=>toggle(p)}/>
+              <span className="break-all">{p.name}<small className="block text-neutral-600">{p.email}</small></span></label>
+          })}{!matches.length&&<p className="p-4">No eligible volunteers match.</p>}</div>
+          <button className={secondary} disabled={!selection.length||!valid} onClick={()=>{setPreview([...selection]);setEditing(false);setMessage('')}}>Preview {chosen.length?'selected':'first'} {selection.length} {search&&!chosen.length?'matches':'recipients'}</button>
+        </fieldset>
+        <fieldset className="min-w-0 rounded-xl bg-neutral-50 p-4 space-y-3" disabled={locked}>
+          <div className="flex flex-wrap justify-between gap-2 items-center"><h3 className={heading}>Activation email</h3>
+            <button className={secondary} onClick={()=>{reset();setEditing(!editing)}}>{editing?'Show preview':'Edit format'}</button></div>
+          {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
+            {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
+              const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};
+              return <label className="block" key={k}>{label}{k==='message'||k==='closing'?<textarea rows={k==='message'?7:2} {...props}/>:<input {...props}/>}</label>
+            })}
+            <button className={btn} disabled={!valid} onClick={save}>Save format</button> <button className={secondary} onClick={()=>{reset();setDraft(data.defaults)}}>Restore default</button>
+          </>:<>
+            <p className="text-xs text-neutral-600">Preview for {sample}</p>
+            <p className="font-bold break-words">{fill(template.subject)}</p>
+            <div className="bg-white rounded-xl p-4 space-y-4 border break-words">
+              <h3 className={heading}>Tamil Nadu Volunteers</h3>
+              <p className="whitespace-pre-wrap">{fill(template.message)}</p>
+              <span className={btn+' inline-block max-w-full'}>{fill(template.button)}</span>
+              <p className="whitespace-pre-wrap">{fill(template.closing)}</p>
+              <p className="text-xs text-neutral-600">This private link expires in 24 hours. If this account is not yours, ignore this email.</p>
+            </div></>}
+          {draft&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
+        </fieldset>
       </div>
-      {preview&&<div className="space-y-3 rounded-xl bg-neutral-50 p-4"><ul className="space-y-1">{preview.map(p=><li className="break-all" key={p.id}>{p.name} · {p.email}</li>)}</ul>
-        <button className={btn} disabled={busy||!data.enabled} onClick={send}>Send {preview.length} activation {preview.length===1?'email':'emails'}</button> <button className={secondary} onClick={()=>setPreview(null)}>Cancel</button></div>}
+      {preview&&<div className="space-y-3 rounded-xl border p-4"><h3 className={heading}>Confirm {preview.length} recipients</h3>
+        <ul className="max-h-48 overflow-auto space-y-1">{preview.map(p=><li className="break-all" key={p.id}>{p.name} · {p.email}</li>)}</ul>
+        {preview.length>mail.remaining_today&&<p>Choose fewer recipients to stay within today’s allowance.</p>}
+        <button className={btn} disabled={locked||!data.enabled||preview.length>mail.remaining_today} onClick={send}>Send {preview.length} activation {preview.length===1?'email':'emails'}</button> <button className={secondary} disabled={locked} onClick={()=>setPreview(null)}>Cancel</button></div>}
     </>}
-    <p role="status">{busy?'Working…':message}</p>
+    <p role="status">{message||(busy?'Loading…':'')}</p>
   </section>
 }
