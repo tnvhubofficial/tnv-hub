@@ -235,7 +235,7 @@ const validPayload = (overrides = {}) => ({
 
   // 5. Master Admin Reveal Aadhaar (Task T5 / Step 7)
   console.log('\n[STEP 5] Testing Master Admin Aadhaar Reveal (Task T5)...');
-  const revealRes = await post('/api/admin/reveal-aadhaar', { profile_id: applicantId }, adminHeaders);
+  const revealRes = await post('/api/admin/reveal-aadhaar', { profile_id: applicantId, admin_password: 'AdminPassword2026!' }, adminHeaders);
   assert.strictEqual(revealRes.statusCode, 200, 'Reveal Aadhaar should succeed for Master Admin');
   assert.strictEqual(revealRes.data.aadhaar, testAadhaar, 'Revealed Aadhaar must match original 12 digits');
   assert.strictEqual(revealRes.data.audited, true, 'Audit log flag must be true');

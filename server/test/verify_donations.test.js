@@ -96,9 +96,9 @@ async function run() {
     ok(partial.status === 400 && partial.data.field === 'branch_name', 'Partial bank details rejected');
     const badPan = await call('POST', '/api/donations', gift({ pan_number: '123' }));
     ok(badPan.status === 400 && badPan.data.field === 'pan_number', 'PAN is checked');
-    const d1 = await call('POST', '/api/donations', gift({ campaign_id: campId }));
+    const d1 = await call('POST', '/api/donations', gift({ campaign_id: campId, district:'Chennai' }));
     ok(d1.status === 201 && d1.data.status === 'pending_verification' && !d1.data.receipt_no && !d1.data.pdf_url, 'A new donation waits for verification, with no receipt yet');
-    const dup = await call('POST', '/api/donations', gift({ campaign_id: campId }));
+    const dup = await call('POST', '/api/donations', gift({ campaign_id: campId, district:'Chennai' }));
     ok(dup.status === 409, 'The same UTR cannot be used twice');
     const d2 = await call('POST', '/api/donations', gift({ utr: '', screenshot: PNG, donor_name: 'Meena', donor_email: '', is_anonymous: true, donor_phone: '9840033333', pan_number: '', bank_name: '', branch_name: '' }));
     ok(d2.status === 201, 'A donation with a screenshot is accepted');
@@ -107,6 +107,7 @@ async function run() {
     const one = listed.data.donations.find(d => d.id === d1.data.reference);
     ok(listed.data.donations.length === 2 && !('screenshot' in listed.data.donations[0]) && listed.data.donations.find(d => d.id === d2.data.reference).has_proof, 'Admin list loads, without screenshot images');
     ok(one.taxDeductionRequested && one.pan_number === 'ABCDE1234F' && !listed.data.donations.find(d => d.id === d2.data.reference).taxDeductionRequested, 'Only complete details marked for filing');
+    ok(one.district === 'Chennai', 'District saved for guest donation filtering');
     ok(one.campaign_title === camp.data.campaign.title, 'Campaign name follows the selected ID');
     const proof = await call('GET', `/api/admin/donations/${d2.data.reference}/proof`, undefined, A);
     ok(proof.status === 200 && proof.data.screenshot === PNG, 'Admin can open the payment screenshot');

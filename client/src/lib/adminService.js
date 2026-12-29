@@ -17,7 +17,7 @@ export async function revealAadhaar(profile_id, admin_password) {
   return await api('/api/admin/reveal-aadhaar', {
     method: 'POST',
     token,
-    body: { profile_id, admin_password, master_key: admin_password, require_password: true }
+    body: { profile_id, admin_password }
   });
 }
 

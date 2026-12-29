@@ -17,7 +17,7 @@ const STATUS = { ACTIVE: { label: 'Active', tone: 'green' }, PAUSED: { label: 'P
 const METHODS = ['UPI', 'Bank transfer', 'Standing instruction', 'Cheque', 'Cash'];
 const ordinal = n => `${n}${[, 'st', 'nd', 'rd'][(n % 100 >> 3 ^ 1 && n % 10)] || 'th'}`;
 
-export default function AdminAutoPay() {
+export default function AdminAutoPay({ onChanged }) {
   const [state, setState] = useState({ loading: true, pledges: [], stats: null, error: '' });
   const [tab, setTab] = useState('ACTIVE');
   const [query, setQuery] = useState('');
@@ -52,7 +52,7 @@ export default function AdminAutoPay() {
     { label: 'Overdue', value: st.overdue_count, note: st.overdue_count ? 'Past the due date with no payment recorded' : 'Nothing overdue', attention: st.overdue_count ? 'rose' : null }
   ];
 
-  const done = text => { setModal(null); setNotice({ tone: 'ok', text }); load(); };
+  const done = text => { onChanged?.(); setModal(null); setNotice({ tone: 'ok', text }); load(); };
 
   const exportCsv = () => downloadCsv(`TNV_pledges_${today}.csv`,
     ['Donor', 'Phone', 'Email', 'Amount (INR)', 'Frequency', 'Day', 'Method', 'Status', 'Next due', 'Payments', 'Received (INR)', 'Last paid'],

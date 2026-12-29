@@ -54,8 +54,26 @@ async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, det
     GlobalFonts.registerFromPath(require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-latin-400-normal.woff'), 'Receiptlatin');
     GlobalFonts.registerFromPath(require.resolve('@fontsource/noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff'), 'Receipttamil');
   }
+  const rows = [['Received From',fullName],['Rupees (in words)',rupees(amount)]];
+  for (const [label, value] of [['Address',details.address], ['PAN Number',details.pan_number || details.pan],
+    ['Bank Name',details.bank_name], ['Branch Name',details.branch_name]]) {
+    if (String(value || '').trim()) rows.push([label,value]);
+  }
+  let y = 164;
+  function wrap(value) {
+    const lines = [];
+    for (const word of (String(value || '').trim() || '—').match(/\S{1,76}/gu)) {
+      if (!lines.length || (lines.at(-1) + word).length > 76) lines.push('');
+      lines[lines.length-1] += word + ' ';
+    }
+    return lines;
+  }
+  const noteLines = details.taxDeductionRequested && note ? wrap(note) : [];
+  const bodyBottom = rows.reduce((bottom, [,value]) => bottom + 25 + (wrap(value).length-1)*13, y);
+  const footer = bodyBottom + noteLines.length * 14 + 96;
   const pdf = new PDFDocument();
-  const c = pdf.beginPage(842, 595);
+  const c = pdf.beginPage(660, footer + 40);
+  c.translate(-91, 8);
   const band = (x,y,w,h) => {
     const g = c.createLinearGradient(x,y+h,x+w,y);
     g.addColorStop(0,'#24313b');
@@ -88,7 +106,7 @@ async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, det
   c.strokeStyle = '#888';
   c.lineWidth = 0.65;
   const date = new Date(paidAt).toLocaleDateString('en-GB',{ timeZone: 'Asia/Kolkata' }).replaceAll('/','-');
-  const values = [receiptNo,'₹' + Number(amount).toLocaleString('en-IN'),gatewayRef,'PAYMENT_SUCCESS',date];
+  const values = [receiptNo,'Rs. ' + Number(amount).toLocaleString('en-IN'),gatewayRef,'PAYMENT_SUCCESS',date];
   let x = 108;
   ['Receipt No','Amount','Transaction ID','Status','Date'].forEach((label,i) => {
     const w = [108,84,140,189,105][i];
@@ -97,17 +115,6 @@ async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, det
     text(values[i],x+w/2,153,11,w-6);
     x += w;
   });
-  const rows = [['Received From',fullName],['Rupees (in words)',rupees(amount)],['Address',details.address]];
-  if (details.taxDeductionRequested) rows.push(['PAN Number',details.pan_number],['Bank Name',details.bank_name],['Branch Name',details.branch_name]);
-  let y = 164;
-  function wrap(value) {
-    const lines = [];
-    for (const word of (String(value || '').trim() || '—').match(/\S{1,76}/gu)) {
-      if (!lines.length || (lines.at(-1) + word).length > 76) lines.push('');
-      lines[lines.length-1] += word + ' ';
-    }
-    return lines;
-  }
   for (const [label,value] of rows) {
     const lines = wrap(value);
     const h = 25 + (lines.length-1)*13;
@@ -118,17 +125,17 @@ async function receiptPdf({ receiptNo, paidAt, fullName, gatewayRef, amount, det
     y += h;
   }
   if (details.taxDeductionRequested && note) {
-    for (const line of wrap(note)) {
+    for (const line of noteLines) {
       y += 14;
       text(line,109,y,10,620,'#355548','','left');
     }
   }
-  y = Math.min(y, 475);
+
   text(config.thanks,108,y+58,14,440,'#101010','italic bold','left');
   const signature = await signatureImage(loadImage);
   if (signature) c.drawImage(signature, 624, y+8, 80, 26);
   [config.signatory,'(Coordinator)',config.name,'Authorised Signatory'].forEach((line,i) => text(line,664,y+47+i*12,10,134));
-  const footer = Math.min(y+120, 568);
+
   band(103,footer,636,20);
   text(config.contact,421,footer+14,10,620,white);
   c.strokeRect(103,4,636,footer+16);

@@ -1,3 +1,4 @@
+import ReceiptButton from '../components/ReceiptButton.jsx';
 import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState, useEffect, useId } from 'react';
@@ -319,17 +320,13 @@ export default function Donate() {
             {/* Direct Receipt PDF Download */}
             {submittedResult.pdf_url && (
               <div className="mt-6">
-                <a
-                  href={submittedResult.pdf_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-sm shadow-md hover:shadow-lg transition-all"
+                <ReceiptButton number={submittedResult.receipt_no} pdfUrl={submittedResult.pdf_url} className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-sm shadow-md hover:shadow-lg transition-all"
                 >
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                   <span>{'Download Payment Acknowledgment Receipt (PDF)'}</span>
-                </a>
+                </ReceiptButton>
               </div>
             )}
 

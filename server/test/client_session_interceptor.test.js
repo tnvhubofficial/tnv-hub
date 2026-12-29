@@ -11,6 +11,9 @@ async function run() {
   const session = await import('../../client/src/lib/session.js');
   session.saveToken('old', 'refresh');
   const request = signal => api('/api/my-profile', { token: 'old', signal });
+  global.fetch = async () => Response.json({code:'invalid_admin_password'}, {status:401});
+  assert.equal((await api('/api/admin/reveal-aadhaar',{token:'old'})).status,401);
+  assert.equal(session.getToken(),'old');
   let refreshes = 0;
   global.fetch = async (path, options) => {
     if (path === '/api/auth/refresh') {

@@ -302,7 +302,10 @@ async function run() {
       admin_password: 'WrongPassword!',
       require_password: true
     }, adminToken);
-    assert.strictEqual(badUnlock.status, 403);
+    assert.strictEqual(badUnlock.status, 401);
+    assert.strictEqual(badUnlock.data.code, 'invalid_admin_password');
+    const missing = await call('POST', '/api/admin/reveal-aadhaar', {profile_id: schoolRow.id, require_password: false}, adminToken);
+    assert.strictEqual(missing.status, 400);
 
     const goodUnlock = await call('POST', '/api/admin/reveal-aadhaar', {
       profile_id: schoolRow.id,
