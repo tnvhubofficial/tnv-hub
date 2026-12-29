@@ -46,6 +46,13 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  assert.equal((await run(admin,'invitations',{ids:[user],recipients})).data.sent,1);
  assert.equal(p.blocked,true);
  assert.equal((await run(admin,'invitations',{ids:[user]})).status,409);
+ for(const format of [sent[0].text,sent[0].html]){
+   assert.match(format,/வணக்கம் Example/);
+   assert.match(format,/Dear Example/);
+   assert.match(format,/24 மணி நேரம்/);
+   assert.match(format,/24 hours/);
+   assert.match(format,/Submit for approval/);
+ }
  const token=sent[0].text.split('#')[1].split('\n')[0];
  assert(!JSON.stringify(log).includes(token));
  const activate=t=>run(null,'activate',{token:t,password:'test-example-only'});

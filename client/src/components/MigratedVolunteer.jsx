@@ -171,7 +171,7 @@ export function ActivationBatches(){
           {editing?<><p>Use <code>{'{{name}}'}</code> for each volunteer’s name. The private link and expiry notice are automatic.</p>
             {Object.entries({subject:'Subject',message:'Message',button:'Button label',closing:'Sign-off'}).map(([k,label])=>{
               const props={className:field,value:template[k],maxLength:{subject:150,message:3000,button:70,closing:400}[k],onChange:e=>{reset();setDraft({...template,[k]:e.target.value})}};
-              return <label className="block" key={k}>{label}{k==='message'||k==='closing'?<textarea rows={k==='message'?7:2} {...props}/>:<input {...props}/>}</label>
+              return <label className="block" key={k}>{label}{k==='message'||k==='closing'?<textarea rows={k==='message'?14:3} {...props}/>:<input {...props}/>}</label>
             })}
             <button className={btn} disabled={!valid} onClick={save}>Save format</button> <button className={secondary} onClick={()=>{reset();setDraft(data.defaults)}}>Restore default</button>
           </>:<>
@@ -182,7 +182,7 @@ export function ActivationBatches(){
               <p className="whitespace-pre-wrap">{fill(template.message)}</p>
               <span className={btn+' inline-block max-w-full'}>{fill(template.button)}</span>
               <p className="whitespace-pre-wrap">{fill(template.closing)}</p>
-              <p className="text-xs text-neutral-600">This private link expires in 24 hours. If this account is not yours, ignore this email.</p>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-600">{data.footer}</p>
             </div></>}
           {draft&&<p className="text-xs text-amber-900">Unsaved format applies to this batch only.</p>}
         </fieldset>
