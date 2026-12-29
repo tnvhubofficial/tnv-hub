@@ -21,6 +21,7 @@ import { getToken } from '../lib/session.js';
 import Spinner from '../components/Spinner.jsx';
 import FieldWorkList from '../components/FieldWorkList.jsx';
 import PortfolioCard from '../components/PortfolioCard.jsx';
+import { VolunteerEdits } from '../components/MigratedVolunteer.jsx';
 import { getPortfolio, portfolioPath } from '../lib/portfolio.js';
 import BirthdayBanner from '../components/BirthdayBanner.jsx';
 import SupportInquiryBox from '../components/SupportInquiryBox.jsx';
@@ -4143,7 +4144,7 @@ export default function Dashboard() {
           )}
 
           <BirthdayBanner />
-          {activeTab === 'collaboration' && <PortfolioCard workspace />}
+          {activeTab === 'collaboration' && <div className="space-y-5"><VolunteerEdits/><PortfolioCard workspace /></div>}
 
           {/* =============================================================== */}
           {/* VIEW 1: VOLUNTEER PROFILE SECTION (Requirement 4)               */}
@@ -4151,6 +4152,7 @@ export default function Dashboard() {
           {activeTab === 'profile' && (
             <div className="space-y-6 animate-in fade-in duration-200">
               {/* Profile Hero Header Card */}
+              <VolunteerEdits/>
               <div className="rounded-2xl border border-brand-green-tint bg-white p-6 sm:p-8 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                   <div className="flex items-center gap-5">

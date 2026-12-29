@@ -1,4 +1,5 @@
 import EmergencyContact from '../components/EmergencyContact.jsx';
+import { PreviousSiteBadge } from '../components/MigratedVolunteer.jsx';
 import { siteUrl } from '../lib/publicDisplay.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -236,6 +237,7 @@ export default function VolunteerPortfolio() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <h1 className="font-display text-2xl font-bold text-neutral-ink sm:text-3xl">{p.full_name}</h1>
+                {p.registered_on_previous_site && <PreviousSiteBadge/>}
                 <p className="mt-1 text-sm text-neutral-muted">
                   TNV Volunteer · <span className="font-mono">{p.tnv_id}</span>{since ? ` · Member since ${new Date(since).getFullYear()}` : ''}
                 </p>

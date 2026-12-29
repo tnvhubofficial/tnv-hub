@@ -1,0 +1,232 @@
+const crypto = require('node:crypto');
+const { siteUrl } = require('../lib/publicDisplay.mjs');
+const uuid = /^[a-f0-9-]{36}$/i;
+const held = ['Pending activation - email on hold','Previous website inactive - review before activation'];
+const eligible = p => p && p.registered_on_previous_site === true && p.blocked === true &&
+  p.status === 'pending' && !p.role && held.includes(p.blocked_reason);
+const fail = (status, message) => { throw Object.assign(new Error(message), { http: status }); };
+const day = 86400000;
+const limits = {
+  full_name:100, phone:10, dob:10, gender:30, marital_status:30, blood_group:5,
+  father_or_husband_name:100, emergency_relationship:60, emergency_phone:10,
+  address:300, district_id:3, pincode:6, occupation:100, qualification:100,
+  employer_name:120, previous_experience:600, motivation:600, mode_of_work:50,
+  availability_days:60, availability_hours:60, skills:400
+};
+function validate(patch, current, districts) {
+  const changes = {};
+  for (const [k,v] of Object.entries(patch || {})) {
+    if (!Object.hasOwn(limits,k) || typeof v !== 'string' || !v.trim() || v.length > limits[k] || /[<>\x00]/.test(v))
+      fail(400,'Check your entries and remove unsupported characters.');
+    if (v.trim() !== current[k]) changes[k] = v.trim();
+  }
+  if (!Object.keys(changes).length) fail(400,'Change at least one field.');
+  const input = {...current,...changes};
+  if (changes.district_id && !districts.some(d=>String(d.id)===changes.district_id)) fail(400,'Select a valid district.');
+  if (changes.pincode && !/^[1-9]\d{5}$/.test(input.pincode)) fail(400,'Enter a six-digit pincode.');
+  if (changes.dob && (!/^\d{4}-\d{2}-\d{2}$/.test(input.dob) || !Number.isFinite(Date.parse(input.dob)) ||
+    new Date(input.dob).toISOString().slice(0,10)!==input.dob || input.dob<'1900-01-01' || Date.parse(input.dob)>=Date.now())) fail(400,'Enter a valid date of birth.');
+  for (const k of ['phone','emergency_phone']) if (changes[k] && !/^[6-9]\d{9}$/.test(changes[k])) fail(400,'Enter a valid ten-digit mobile number.');
+  if ((changes.emergency_phone || changes.emergency_relationship) && !(input.emergency_phone && input.emergency_relationship)) fail(400,'Enter both emergency contact fields.');
+  if (input.emergency_phone && input.phone===input.emergency_phone) fail(400,'Use a different number for emergencies.');
+  return changes;
+}
+
+function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
+  const rows = db.adminRows;
+  const read = async (key,versions) => await db.getSupabaseSnapshot(key,{versions,strict:true,bypassCache:true}) || {};
+  async function write(key,data,versions) {
+    if (!await db.saveSupabaseSnapshot(key,data,versions)) fail(409,'Another update was saved. Refresh and try again.');
+  }
+  const digest = value => crypto.createHmac('sha256',db.SECRET_KEY).update('tnv-activate-v1:'+value).digest('hex');
+  const slot = id => digest('slot:'+id).slice(0,32).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/,'$1-$2-$3-$4-$5');
+  const invitations = 'tnv_activation_v1';
+  const requests = 'tnv_profile_requests_v1';
+  async function all(table,query) {
+    const out=[];
+    for(let offset=0;;) {
+      const page=await rows(table,query+'&order=id.asc&limit=500&offset='+offset);
+      if (!page.length) return out;
+      out.push(...page);
+      if (page.length<500) return out;
+      offset+=page.length;
+    }
+  }
+  async function roster() {
+    const [members,log,mail]=await Promise.all([
+      all('profiles','?registered_on_previous_site=eq.true&select=id,full_name,email,status,role,blocked,blocked_reason,registered_on_previous_site'),
+      all('audit_log','?action=eq.'+invitations+'&select=id,target,detail'),mailer.status()
+    ]);
+    const byId=new Map(log.map(row=>[row.id,row.detail]));
+    const groups={ready:[],retry:[],sent:0,activated:0,restricted:0,processing:0};
+    for (const p of members) {
+      const prior=byId.get(slot(p.id));
+      if(!eligible(p)) { groups[prior?.state==='activated'?'activated':'restricted']++; continue; }
+      if(prior?.state==='sent' && prior.expires>Date.now()) groups.sent++;
+      else if(prior && ['sending','using'].includes(prior.state) && prior.updated>Date.now()-600000) groups.processing++;
+      else groups[prior?'retry':'ready'].push({id:p.id,name:p.full_name,email:p.email,revision:prior?.revision});
+    }
+    return {groups,mail,enabled:process.env.TNV_ACTIVATION_EMAIL_ENABLED==='true' &&
+      mail.configured && mail.provider==='smtp' && Boolean(process.env.SMTP_USER && process.env.SMTP_PASS)};
+  }
+  async function change(id,prior,data) {
+    const detail={...data,revision:crypto.randomUUID(),updated:Date.now()};
+    const result=prior ? await rows('audit_log','?id=eq.'+slot(id)+'&action=eq.'+invitations+'&detail->>revision=eq.'+prior,'PATCH',{detail})
+      : await rows('audit_log','','POST',{id:slot(id),action:invitations,target:id,detail});
+    if(!result.length) fail(409,'Invitation changed. Refresh before trying again.');
+    return detail;
+  }
+  async function invite(p,actor) {
+    const token=p.id+'.'+crypto.randomBytes(32).toString('hex');
+    const link=siteUrl('/activate-account')+'#'+token;
+    const record=await change(p.id,p.revision,{state:'sending',actor,hash:digest(token),email:p.email,expires:Date.now()+day});
+    const msg='Your Tamil Nadu Volunteers profile has been transferred. Set your password within 24 hours, then sign in with your registered email. Open Volunteer Profile to review your details and submit corrections for approval.';
+    const result=await mailer.send({kind:'volunteer_activation',to:p.email,subject:'Activate your Tamil Nadu Volunteers account',
+      text:msg+'\n\n'+link+'\n\nIf this account is not yours, ignore this email.',
+      html:'<h2>Tamil Nadu Volunteers</h2><p>'+msg+'</p><p><a href="'+link+'">Activate account and set password</a></p><p>If this account is not yours, ignore this email.</p>'},{queueOverLimit:false});
+    const success=result.status==='sent';
+    await change(p.id,record.revision,{...record,state:success?'sent':'failed'});
+    return success;
+  }
+  async function activate({token,password}) {
+    if (typeof token!=='string' || !/^[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(token)) fail(400,'Invalid activation link.');
+    if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) fail(400,'Use at least 8 characters and at most 72 bytes.');
+    const id=token.split('.')[0];
+    const [row]=await rows('audit_log','?id=eq.'+slot(id)+'&action=eq.'+invitations+'&target=eq.'+id+'&select=detail');
+    const rec=row?.detail;
+    if(rec?.state!=='sent'||rec.expires<=Date.now()||rec.hash!==digest(token)) fail(400,'This link expired or was used. Request a fresh invitation from TNV.');
+    const p=await db.getProfileById(id);
+    if(!eligible(p)||p.email!==rec.email) fail(403,'Please contact TNV to verify your account.');
+    const claim=await change(id,rec.revision,{...rec,state:'using'});
+    if(!await db.activateImportedUser(id,p.email,password)){
+      await change(id,claim.revision,{...rec,state:'sent'});
+      fail(400,'Password setup failed. Try a stronger password or contact TNV.');
+    }
+    const filter='?id=eq.'+id+'&blocked=eq.true&registered_on_previous_site=eq.true&status=eq.pending&blocked_reason=eq.'+encodeURIComponent(p.blocked_reason)+'&email=eq.'+encodeURIComponent(rec.email);
+    const saved=await rows('profiles',filter,'PATCH',{blocked:false,blocked_reason:null,blocked_at:null});
+    if(!saved.length) fail(409,'Account status changed. Contact TNV.');
+    await change(id,claim.revision,{state:'activated',actor:rec.actor});
+    return {ok:true};
+  }
+
+  async function profile(id,versions) {
+    const [p,extra]=await Promise.all([db.getProfileById(id),read('sync_member_extras',versions)]);
+    if(!p?.registered_on_previous_site) fail(403,'This profile is not a previous website account.');
+    const ex=extra.records?.[id]||{};
+    const current={};
+    for(const k of Object.keys(limits)){
+      const v=k.startsWith('emergency_') ? ex.emergency_contact?.[k.slice(10)] : p[k]??ex[k];
+      current[k]=Array.isArray(v)?v.join(', '):String(v??'');
+    }
+    return {current,extra,p};
+  }
+  async function review(user,body,versions,queue) {
+    const item=queue[body.id];
+    if(!item || item.state!=='pending'||body.revision!==item.revision) fail(409,'This request has changed.');
+    if(!['approve','reject'].includes(body.decision)) fail(400,'Choose a decision.');
+    const {current,p,extra}=await profile(item.id,versions);
+    if(p.blocked || item.id===user.id) fail(403,'Cannot review this profile.');
+    if(body.decision==='approve'){
+      if(Object.keys(item.changes).some(k=>current[k]!==item.before[k] && current[k]!==item.changes[k])) fail(409,'The profile changed. Reject this request and ask for a fresh submission.');
+      const remaining=Object.fromEntries(Object.entries(item.changes).filter(([k,v])=>current[k]!==v));
+      const patch=Object.keys(remaining).length?validate(remaining,current,districts):{};
+      const values={...current,...item.changes};
+      const fields={...patch};
+      for(const k of ['availability_days','availability_hours','emergency_phone','emergency_relationship']) delete fields[k];
+      if(fields.district_id) fields.district_id=Number(fields.district_id);
+      if(fields.skills) fields.skills=fields.skills.split(',').map(s=>s.trim()).filter(Boolean);
+      if(fields.phone && (await rows('profiles','?select=id&phone=eq.'+fields.phone+'&id=neq.'+item.id)).length) fail(409,'Phone number already in use.');
+      item.state='applying';
+      item.by=user.id;
+      item.at=Date.now();
+      await write(requests,queue,versions);
+      try{
+        if(Object.keys(fields).length){
+          const guard=p.updated_at?'&updated_at=eq.'+encodeURIComponent(p.updated_at):'';
+          const updated=await rows('profiles','?id=eq.'+item.id+'&blocked=eq.false&registered_on_previous_site=eq.true'+guard+'&select=id','PATCH',{...fields,updated_at:new Date().toISOString()});
+          if(!updated.length) fail(409,'Profile no longer available.');
+        }
+        extra.records ||= {};
+        const ex=extra.records[item.id] ||= {};
+        for(const k of Object.keys(item.changes)) if(!k.startsWith('emergency_') && k!=='district_id') ex[k]=k==='skills'?values[k].split(',').map(s=>s.trim()).filter(Boolean):values[k];
+        if(item.changes.emergency_phone||item.changes.emergency_relationship) ex.emergency_contact={phone:values.emergency_phone,relationship:values.emergency_relationship};
+        await write('sync_member_extras',extra,versions);
+      }catch(error){
+        item.state='pending';
+        await finishReview(item);
+        throw error;
+      }
+    }
+    item.state=body.decision==='approve'?'approved':'rejected';
+    item.note=String(body.note||'').trim().slice(0,300);
+    item.by=user.id;
+    item.at=Date.now();
+    if(body.decision==='approve') await finishReview(item);
+    else await write(requests,queue,versions);
+    db.clearAuthProfileCache?.();
+    return {ok:true};
+  }
+
+  // Other volunteers may submit changes while an admin's decision is being applied.
+  async function finishReview(item){
+    for(let attempt=0;attempt<3;attempt++){
+      const versions=new Map();
+      const latest=await read(requests,versions);
+      if(latest[item.id]?.revision!==item.revision || latest[item.id].state!=='applying')break;
+      latest[item.id]=item;
+      if(await db.saveSupabaseSnapshot(requests,latest,versions))return;
+    }
+    fail(409,'Refresh to check the status of this decision.');
+  }
+  return async function handle(req,res,path){
+    if(!path.startsWith('/api/migration/')) return false;
+    res.setHeader('Cache-Control','private, no-store');
+    const route=req.method+' '+path.slice('/api/migration/'.length);
+    const reply=data=>{sendJson(res,200,data);return true};
+    try{
+      const body=req.method==='POST'?JSON.parse(await readBody(req)): {};
+      if(route==='POST activate')return reply(await activate(body));
+      const user=await getAuthUser(req);
+      if(!user || user.role==='ngo') fail(403,'Sign in to continue.');
+      const versions=new Map();
+      if(route==='GET profile'||route==='POST profile'){
+        if(!db.isConfigured())return reply({legacy:false});
+        const p=await db.getProfileById(user.id);
+        if(!p?.registered_on_previous_site) return reply({legacy:false});
+        if(p.blocked) fail(403,'Account not activated.');
+        const {current}=await profile(user.id,versions);
+        const queue=await read(requests,versions);
+        if(req.method==='POST'){
+          if(['pending','applying'].includes(queue[p.id]?.state)) fail(409,'You already have an open request.');
+          const changes=validate(body.changes,current,districts);
+          queue[p.id]={id:p.id,name:p.full_name,revision:crypto.randomUUID(),at:Date.now(),state:'pending',changes,
+            before:Object.fromEntries(Object.keys(changes).map(k=>[k,current[k]]))};
+          await write(requests,queue,versions);
+        }
+        return reply({legacy:true,current,request:queue[p.id],districts,expiry:p.previous_membership_expiry});
+      }
+      if(user.role!=='master_admin')fail(403,'Master Admin required.');
+      if(route==='GET reviews'||route==='POST reviews'){
+        const queue=await read(requests,versions);
+        if(req.method==='POST')return reply(await review(user,body,versions,queue));
+        return reply({requests:Object.values(queue).filter(x=>x.state==='pending'||x.state==='applying'),districts});
+      }
+      if(route==='GET invitations'||route==='POST invitations'){
+        const {groups,mail,enabled}=await roster();
+        if(req.method==='GET')return reply({groups,mail,enabled});
+        const list=body.retry?groups.retry:groups.ready;
+        const ids=body.ids;
+        if(!enabled || !Array.isArray(ids)||!ids.length||ids.length>10||ids.length>mail.remaining_today||
+          ids.some((id,i)=>!uuid.test(id)||id!==list[i]?.id)) fail(409,'Check Gmail settings, available quota and recipients. Refresh before sending.');
+        let sent=0;
+        for(const p of list.slice(0,ids.length)) if(await invite(p,user.id))sent++;
+        return reply({sent,failed:ids.length-sent});
+      }
+      fail(404,'Unknown action.');
+    }catch(e){
+      sendJson(res,e.http||503,{error:e.http?e.message:'Could not complete the request. Refresh to check its status.'});
+      return true;
+    }
+  };
+}
+module.exports={createMigration,eligible,validate};

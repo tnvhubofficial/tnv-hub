@@ -1,4 +1,5 @@
 import EmergencyContact from '../components/EmergencyContact.jsx';
+import { ActivationBatches, ReviewEdits, PreviousSiteBadge } from '../components/MigratedVolunteer.jsx';
 import { interviewSheet } from '../lib/interviewSheet.mjs';
 import MemberName, { MemberDirectory } from '../components/admin/MemberName.jsx';
 import ReceiptButton from '../components/ReceiptButton.jsx';
@@ -147,6 +148,7 @@ const NAV_LABELS = {
   'members-pending': 'Pending Approval',
   'members-active': 'Active Members',
   'members-all': 'All Members',
+  'members-edits': 'Portfolio approvals',
   'members-paid': 'Paid Members (₹365)',
   'members-blocked': 'Blocked Members',
   'members-ngo': 'Organisation Members',
@@ -2016,7 +2018,7 @@ export default function Admin() {
       menus: [
         {
           id: 'members', module: 'members', label: 'Members Management', icon: 'users', badge: metrics.totalApplicants,
-          items: [...memberNav, { id: 'add-member', label: 'Add Member' }]
+          items: [...memberNav, ...(isMasterAdmin ? [{ id:'members-edits',label:'Portfolio approvals' }] : []), { id: 'add-member', label: 'Add Member' }]
         },
         {
           id: 'collab', module: 'collab', label: 'Collaborations', icon: 'briefcase',
@@ -3261,8 +3263,11 @@ export default function Admin() {
             <AdminAutoPay />
           ) : activeNav.startsWith('messages-') ? (
             <SendMessage members={applicants} initialTab={activeNav === 'messages-notices' ? 'notices' : 'compose'} />
+          ) : activeNav === 'members-edits' && isMasterAdmin ? (
+            <ReviewEdits onChange={loadPortalData}/>
           ) : activeNav === 'emailManagement' ? (
-            <EmailManagement members={applicants} adminEmail={getCurrentUser()?.email || ''} />
+            <>{isMasterAdmin && <ActivationBatches/>}
+            <EmailManagement members={applicants} adminEmail={getCurrentUser()?.email || ''} /></>
           ) : activeNav === 'programmes' ? (
             <ProgrammeMembers
               members={applicants}
@@ -4447,6 +4452,7 @@ export default function Admin() {
 
                     {/* Candidate Primary Info & Badges */}
                     <div className="flex-1 min-w-0 text-center sm:text-left space-y-2">
+                      {selectedApplicant.registered_on_previous_site && <PreviousSiteBadge/>}
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                         <h4 className="font-display text-lg font-black text-brand-green-dark">
                           {selectedApplicant.full_name}

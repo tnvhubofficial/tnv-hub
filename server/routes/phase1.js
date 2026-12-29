@@ -785,6 +785,7 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     return {
       full_name: p.full_name,
       tnv_id: p.tnv_id,
+      registered_on_previous_site: p.registered_on_previous_site === true,
       photo_path: p.photo_path || p.photo_url || null,
       role: p.appointment_title || ROLE_NAMES[p.role] || p.role || p.preferred_designation || 'Volunteer',
       preferred_designation: p.preferred_designation || null,

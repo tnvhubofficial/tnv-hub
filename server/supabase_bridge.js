@@ -831,7 +831,7 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
   const media = photos || proof;
   const fields = media ? 'id,district_name,assembly_constituency' + (photos ? ',photo_path' : '')
     : compact ? compactQueueFields : '*';
-  const filter = member ? '&id=eq.' + encodeURIComponent(member) : media ? '&id=in.(' + media + ')' : '&order=created_at.desc';
+  const filter = member ? '&id=eq.' + encodeURIComponent(member) : media ? '&id=in.(' + media + ')' : '&order=created_at.desc,id.asc';
   const url = SUPABASE_URL + '/rest/v1/admin_queue?select=' + fields + filter;
   const headers = jwt ? getUserHeaders(jwt) : getServiceHeaders();
   let queue = [];
@@ -849,6 +849,17 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
     queue = await res.json();
   }
 
+  if (!member && !media && Array.isArray(queue) && queue.length) {
+    const size = queue.length;
+    while (queue.length % size === 0) {
+      const page = await fetch(url + '&limit=' + size + '&offset=' + queue.length,
+        { headers: res.ok ? headers : getServiceHeaders() });
+      if (!page.ok) throw new Error('Member directory page failed.');
+      const next = await page.json();
+      if (!next.length || next[0].id === queue[0].id) break;
+      queue.push(...next);
+    }
+  }
   // Augment queue with payment proofs so Admin Payment Tracking displays proofs & pending status accurately
   try {
     if (Array.isArray(proofs) && Array.isArray(queue)) {
@@ -876,7 +887,15 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
   } catch (_e) {}
 
   const summary = new Map(summaries.map(row => [row.id, row]));
-  return queue.map(row => ({ ...row, ...summary.get(row.id) }));
+  const imported = new Set();
+  if (!media && !directory && queue.some(r => /^legacy_\d+$/.test(r.username))) {
+    for (let offset = 0; ; offset += 500) {
+      const ids = await adminRows('profiles','?registered_on_previous_site=eq.true&select=id&order=id&limit=500&offset='+offset);
+      ids.forEach(p=>imported.add(p.id));
+      if (ids.length < 500) break;
+    }
+  }
+  return queue.map(row => ({ ...row, ...summary.get(row.id), registered_on_previous_site: imported.has(row.id) }));
 }
 
 
@@ -1355,7 +1374,20 @@ async function updateUserPassword(userId, newPassword) {
   return res.ok;
 }
 
+async function activateImportedUser(id, email, password) {
+  const url = SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(id);
+  const headers = getServiceHeaders();
+  const check = await fetch(url, {headers});
+  if (!check.ok) return false;
+  const user = await check.json();
+  if (user.id !== id || user.email !== email || !user.app_metadata?.previous_site ||
+      user.email_confirmed_at || user.last_sign_in_at || Date.parse(user.banned_until)>Date.now()) return false;
+  const response = await fetch(url, {method:'PUT', headers, body:JSON.stringify({password,email_confirm:true})});
+  return response.ok;
+}
+
 module.exports = {
+  activateImportedUser,
   getProfilePhoto,
   SECRET_KEY,
   getSupabaseSnapshot,

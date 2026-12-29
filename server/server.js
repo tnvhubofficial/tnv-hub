@@ -1536,6 +1536,11 @@ async function routeRequest(req, res) {
   });
 
   req.phase1 = phase1;
+  if (pathname.startsWith('/api/migration/')) {
+    return require('./routes/migrated').createMigration({
+      db: supabaseBridge, mailer, getAuthUser, sendJson, readBody: getTaskReqRawBody, districts: DISTRICTS
+    })(req, res, pathname);
+  }
 
   if (/^\/api\/(admin\/)?events\/[^/]+\/polls(?:\/|$)/.test(pathname)) {
     return require('./routes/polls')({

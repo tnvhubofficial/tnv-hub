@@ -79,6 +79,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/activate-account" element={<ResetPassword activation />} />
         <Route path="/donate" element={<Donate />} />
         <Route path="/polls" element={<Navigate replace to="/events" />} />
         <Route path="/campaigns" element={<Campaigns />} />

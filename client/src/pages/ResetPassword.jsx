@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api.js';
 
-export default function ResetPassword() {
+export default function ResetPassword({activation=false}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
+  const token = activation ? window.location.hash.slice(1) : searchParams.get('token') || '';
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -38,7 +38,7 @@ export default function ResetPassword() {
     }
 
     setLoading(true);
-    const res = await api('/api/auth/reset-password', {
+    const res = await api(activation ? '/api/migration/activate' : '/api/auth/reset-password', {
       method: 'POST',
       body: { token, password }
     });
@@ -59,7 +59,7 @@ export default function ResetPassword() {
           <img src="/tnv-logo.png" alt="TNV Logo" className="h-16 w-16 mx-auto rounded-full bg-white shadow-sm p-1" />
         </Link>
         <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold text-neutral-ink font-display">
-          Set New Password
+          {activation ? 'Activate your account' : 'Set New Password'}
         </h1>
         <p className="mt-2 text-sm text-neutral-600">
           Create a strong password for your Tamil Nadu Volunteers account.
@@ -75,7 +75,7 @@ export default function ResetPassword() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h2 className="text-lg font-bold text-neutral-ink">Password Reset Successfully!</h2>
+        <h2 className="text-lg font-bold text-neutral-ink">{activation ? 'Account activated' : 'Password Reset Successfully!'}</h2>
               <p className="mt-2 text-xs text-neutral-600">
                 Redirecting you to the sign in portal...
               </p>
@@ -135,7 +135,7 @@ export default function ResetPassword() {
                 disabled={loading}
                 className="w-full btn bg-brand-green text-white hover:bg-brand-green-dark rounded-xl py-2.5 text-sm font-bold shadow-sm transition-all"
               >
-                {loading ? 'Updating Password...' : 'Save New Password'}
+                {loading ? 'Updating Password...' : activation ? 'Set password and activate' : 'Save New Password'}
               </button>
             </FeedbackForm>
           )}
