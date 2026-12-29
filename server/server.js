@@ -1225,6 +1225,8 @@ function refuseHostedFallback(res, err, what) {
 // Email (Resend, Zoho ZeptoMail or log-only; see server/mail/mailer.js)
 const mailer = createMailer({
   supabaseBridge,
+  onQueuedResult: entry => donations.recordDelivery(entry),
+  canSendQueued: entry => donations.isCurrentEmail(entry),
   // Rebuild deferred attachments without storing private PDFs in the mail log.
   async receiptAttachments({ kind, meta, to }) {
     const base = siteUrl();
@@ -1245,7 +1247,7 @@ const mailer = createMailer({
 async function notify(message) {
   try {
     if (Array.isArray(message)) await mailer.sendMany(message.filter(m => m.to));
-    else if (message?.to) await mailer.send(message);
+    else if (message?.to) return await mailer.send(message);
   } catch (err) {
     console.error('[mail] notification failed:', err.message);
   }

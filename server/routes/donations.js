@@ -124,7 +124,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
 
   // What admins see in lists (proof images are fetched one at a time)
   const adminDonation = d => {
-    const { screenshot, ...rest } = d;
+    const { screenshot, submissionHash, payloadHash, proofId, ...rest } = d;
     return { ...rest, has_proof: Boolean(d.has_proof || screenshot) };
   };
 
@@ -202,23 +202,66 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
     d.rejection_reason = null;
   }
 
-  async function emailReceipt(d, req) {
-    if (!d.donor_email || !notify || !mailTemplates || !mailTemplates.donationReceipt) return;
-    await notify({
-      to: d.donor_email,
-      toName: d.is_anonymous ? null : d.donor_name,
-      ...mailTemplates.donationReceipt({
-        donor_name: d.is_anonymous ? 'friend' : d.donor_name,
-        amount: d.amount,
-        receipt_no: d.receipt_no,
-        campaign_title: d.campaign_title,
+  // Reserve a specific delivery in the same versioned write as the donation.
+  // Only a deliberate admin resend advances the attempt for this revision.
+  function reserveEmail(d, stage, resend = false) {
+    const prefix = stage + 'Email';
+    const attempt = resend ? (d[prefix + 'Attempt'] || 0) + 1 : 0;
+    const base = stage === 'approval' ? 'donation-receipt-' + d.receipt_no : 'donation-ack-' + d.id + '-' + d.revision;
+    d[prefix + 'Attempt'] = attempt;
+    d[prefix + 'Key'] = attempt ? base + '-resend-' + attempt : base;
+    d[prefix + 'Status'] = d.donor_email ? 'sending' : 'no_email';
+    d[prefix + 'StartedAt'] = new Date().toISOString();
+    if (!resend) d[prefix + 'SentAt'] = null;
+  }
+
+  async function isCurrentEmail(entry) {
+    const { donation_id, donation_stage } = entry.meta;
+    const list = await readList(KEYS.donations, new Map());
+    const d = list.find(row => row.id === donation_id);
+    return d && d[donation_stage + 'EmailKey'] === entry.idempotency_key &&
+      d.donor_email === entry.to && d.status === (donation_stage === 'ack' ? 'pending_verification' : 'verified');
+  }
+
+  async function recordDelivery(entry) {
+    const { donation_id, donation_stage } = entry.meta;
+    const prefix = donation_stage + 'Email';
+    // Never overwrite an approval or a newer correction while waiting for mail.
+    for (let i = 0; i < 3; i++) {
+      const versions = new Map();
+      const list = await readList(KEYS.donations, versions);
+      const d = list.find(row => row.id === donation_id);
+      if (!d || d[prefix + 'Key'] !== entry.idempotency_key) return;
+      d[prefix + 'Status'] = entry.status;
+      if (entry.status === 'sent') d[prefix + 'SentAt'] = entry.sent_at;
+      if (await supabaseBridge.saveSupabaseSnapshot(KEYS.donations, list, versions)) return d;
+    }
+    throw new Error('Could not persist donation email status.');
+  }
+
+  async function sendDonationEmail(d, stage, req) {
+    if (!d.donor_email) return;
+    const approval = stage === 'approval';
+    const donor_name = d.is_anonymous ? 'friend' : d.donor_name;
+    const meta = { donation_id: d.id, donation_stage: stage, ...(approval ? { receipt_no: d.receipt_no } : {}) };
+    const idempotencyKey = d[stage + 'EmailKey'];
+    try {
+      const content = approval ? mailTemplates.donationReceipt({
+        donor_name, amount: d.amount, receipt_no: d.receipt_no, campaign_title: d.campaign_title,
         receipt_url: `${publicBaseUrl(req)}${receiptPath(d.receipt_no)}`,
         verify_url: `${publicBaseUrl(req)}/verify/donation/${encodeURIComponent(d.receipt_no)}`
-      }),
-      kind: 'donation',
-      meta: { donation_id: d.id, receipt_no: d.receipt_no },
-      idempotencyKey: `donation-receipt-${d.receipt_no}`
-    });
+      }) : mailTemplates.donationAcknowledgment({ donor_name, amount: d.amount, id: d.id, utr: d.utr });
+      const entry = await notify({
+        ...content, to: d.donor_email, toName: d.is_anonymous ? null : d.donor_name,
+        kind: approval ? 'donation' : 'donation_ack', meta, idempotencyKey
+      });
+      const saved = await recordDelivery({ meta, idempotency_key: idempotencyKey,
+        status: entry?.status || 'failed', sent_at: entry?.sent_at });
+      if (saved) Object.assign(d, saved);
+    } catch (error) {
+      // A saved payment must still receive a confirmation on provider/storage faults.
+      console.error('[donation mail]', error.message);
+    }
   }
 
   // ---- generic register helpers ----
@@ -258,14 +301,35 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         await saveList('receipt_settings', [{ taxFooterNote }]);
         return ok({ taxFooterNote });
       }
-      if (pathname === '/api/donations' && method === 'POST') {
+      const edit = pathname.match(/^\/api\/donations\/([^/]+)$/);
+      if ((pathname === '/api/donations' && method === 'POST') || (edit && method === 'PUT')) {
         const admin = await adminFrom(req);
         const input = await body();
         const v = validateDonation(input, { admin: Boolean(admin) });
         if (v.error) return fail(400, v.error, { field: v.field });
 
         const list = await loadList(KEYS.donations);
-        if (v.value.utr && list.some(d => d.utr === v.value.utr && d.status !== 'rejected')) {
+        // Guests keep this random capability in the submitting tab only. A public
+        // reference, phone or UTR alone must never grant edit access.
+        const submissionHash = typeof input.submissionKey === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.submissionKey)
+          ? crypto.createHash('sha256').update(input.submissionKey).digest('hex') : null;
+        if (input.submissionKey != null && !submissionHash) return fail(400, 'Invalid submission key.');
+        const previous = submissionHash && list.find(row => row.submissionHash === submissionHash);
+        const revision = input.revision ?? 1;
+        if (edit && (!previous || previous.id !== edit[1])) return fail(403, 'Use the original submission to update these details.');
+        if (previous && previous.status !== 'pending_verification') return fail(409, 'This payment has already been reviewed.');
+        const payloadHash = crypto.createHash('sha256').update(JSON.stringify([v.value, input.campaign_id])).digest('hex');
+        if (previous && revision === previous.revision && previous.payloadHash !== payloadHash) {
+          return fail(409, 'This submission was already saved. Check the original details before retrying.');
+        }
+        if (previous && (revision === previous.revision || previous.payloadHash === payloadHash)) {
+          return ok({ reference: previous.id, amount: previous.amount, status: previous.status,
+            utr: previous.utr, submitted_at: previous.updated_at || previous.created_at, revision: previous.revision });
+        }
+        if (edit ? revision !== previous.revision + 1 : previous || revision !== 1) {
+          return fail(409, 'These donation details have changed. Check the latest submission.');
+        }
+        if (v.value.utr && list.some(d => d !== previous && d.utr === v.value.utr && d.status !== 'rejected')) {
           return fail(409, 'A donation with this UTR number is already recorded. If you paid twice, contact us with both references.', { field: 'utr' });
         }
 
@@ -278,7 +342,8 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         try { viewer = await getAuthUser(req); } catch (_e) {}
         const { screenshot, ...value } = v.value;
         const d = {
-          id: newId('don'),
+          id: previous?.id || newId('don'),
+          submissionHash, payloadHash, revision,
           ...value,
           has_proof: Boolean(screenshot),
           tier_label: str(input.tier_label).slice(0, 120) || (camp ? `Campaign: ${camp.title}` : 'General donation'),
@@ -291,19 +356,34 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
           receipt_no: null,
           created_at: new Date().toISOString()
         };
-        if (screenshot) await saveList(proofKey(d.id), [screenshot]);
+        if (previous) {
+          d.created_at = previous.created_at;
+          d.updated_at = new Date().toISOString();
+          d.source = previous.source;
+          d.volunteer_id = previous.volunteer_id;
+          d.recorded_by = previous.recorded_by;
+        }
+        if (screenshot) {
+          d.proofId = previous ? newId('proof') : d.id;
+          await saveList(proofKey(d.proofId), [screenshot]);
+        }
 
         // The admin desk can confirm money already received (cash counted, bank credit seen)
-        const confirmNow = Boolean(admin && input.confirm_received);
+        const confirmNow = Boolean(!previous && admin && input.confirm_received);
         if (confirmNow) await issueReceipt(list, d, admin);
 
-        list.unshift(d);
+        const stage = confirmNow ? 'approval' : 'ack';
+        reserveEmail(d, stage);
+        if (previous) list[list.indexOf(previous)] = d;
+        else list.unshift(d);
         await saveList(KEYS.donations, list);
-        if (confirmNow) await emailReceipt(d, req);
+        const delivery = sendDonationEmail(d, stage, req);
+        if (process.env.VERCEL && !confirmNow) require('@vercel/functions').waitUntil(delivery);
+        else await delivery;
 
         return ok({
           status: d.status,
-          reference: d.id,
+          reference: d.id, revision, utr: d.utr, submitted_at: d.updated_at || d.created_at,
           receipt_no: d.receipt_no,
           amount: d.amount,
           pdf_url: d.receipt_no ? receiptPath(d.receipt_no) : null,
@@ -323,14 +403,29 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
       if (proofMatch && method === 'GET') {
         if (!(await adminFrom(req))) return fail(403, 'Admin sign-in required.');
         const id = decodeURIComponent(proofMatch[1]);
-        let img = (await loadList(proofKey(id)))[0] || null;
-        if (!img) {
-          // Donations recorded before proofs were stored separately
-          const d = (await loadList(KEYS.donations)).find(x => x.id === id);
-          img = d && d.screenshot ? d.screenshot : null;
-        }
+        const donation = (await loadList(KEYS.donations)).find(row => row.id === id);
+        const img = donation?.has_proof ? (await loadList(proofKey(donation.proofId || id)))[0] : donation?.screenshot;
         if (!img) return fail(404, 'No payment screenshot was uploaded for this donation.');
         return ok({ screenshot: img });
+      }
+
+      if (pathname === '/api/admin/donations/resend' && method === 'POST') {
+        if (!await adminFrom(req)) return fail(403, 'Admin sign-in required.');
+        const input = await body();
+        const list = await loadList(KEYS.donations);
+        const d = list.find(row => row.id === input.donation_id);
+        if (!d) return fail(404, 'Donation not found.');
+        if (!d.donor_email) return fail(400, 'No donor email on record.');
+        const stage = d.status === 'verified' ? 'approval' : 'ack';
+        const prefix = stage + 'Email';
+        if (!['pending_verification','verified'].includes(d.status) || input.stage !== stage ||
+          input.lastKey !== (d[prefix + 'Key'] || null)) return fail(409, 'This donation changed. Refresh before resending.');
+        if (d[prefix + 'Status'] === 'queued' || (d[prefix + 'Status'] === 'sending' &&
+          Date.now() - Date.parse(d[prefix + 'StartedAt']) < 120000)) return fail(409, 'An email is already in progress.');
+        reserveEmail(d, stage, true);
+        await saveList(KEYS.donations, list);
+        await sendDonationEmail(d, stage, req);
+        return ok({ donation: adminDonation(d) });
       }
 
       if (pathname === '/api/admin/verify-donation' && method === 'POST') {
@@ -340,10 +435,12 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         const list = await loadList(KEYS.donations);
         const d = list.find(x => (input.donation_id && x.id === input.donation_id) || (input.receipt_no && x.receipt_no === input.receipt_no));
         if (!d) return fail(404, 'Donation not found.');
+        if ((d.revision || 1) !== (input.revision ?? 1)) return fail(409, 'The donor updated this payment. Refresh and review the latest details.');
         const action = input.action === 'reject' || input.action === 'flag' ? 'reject' : 'verify';
         if (action === 'verify') {
           if (d.status === 'verified') return fail(409, `Already verified (receipt ${d.receipt_no}).`);
           await issueReceipt(list, d, admin);
+          reserveEmail(d, 'approval');
         } else {
           if (d.status === 'verified') return fail(409, 'A verified donation with an issued receipt cannot be rejected. Cancel the receipt with your auditor instead.');
           const reason = str(input.reason);
@@ -354,7 +451,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
           d.rejected_by = admin.full_name || admin.username || admin.id;
         }
         await saveList(KEYS.donations, list);
-        if (action === 'verify') await emailReceipt(d, req);
+        if (action === 'verify') await sendDonationEmail(d, 'approval', req);
         return ok({ donation: adminDonation(d), status: d.status, receipt_no: d.receipt_no });
       }
 
@@ -865,7 +962,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
     }
   }
 
-  return { handle, receiptPath, findDonationByReceipt, donationPdf };
+  return { handle, receiptPath, findDonationByReceipt, donationPdf, recordDelivery, isCurrentEmail };
 }
 
 module.exports = { createDonations, KEYS };

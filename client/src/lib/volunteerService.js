@@ -48,10 +48,11 @@ export async function recordPayment({ profile_id, utr, payment_mode = 'UPI_QR', 
   });
 }
 
-export async function recordDonation(payload) {
+export async function recordDonation(payload, reference) {
   const token = getToken();
-  return await api('/api/donations', {
-    method: 'POST',
+  return await api(reference ? '/api/donations/' + encodeURIComponent(reference) : '/api/donations', {
+    method: reference ? 'PUT' : 'POST',
+    timeoutMs: 30000,
     token: token || undefined,
     body: payload
   });

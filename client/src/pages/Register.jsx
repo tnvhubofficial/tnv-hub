@@ -1,3 +1,4 @@
+import RegistrationChooser, { registrationUrl } from '../components/RegistrationChooser.jsx';
 import FeedbackForm, { notify } from '../components/form/Feedback.jsx';
 import { useEffect, useRef, useState, useMemo, Fragment } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -1303,31 +1304,25 @@ function InstitutionForm({ districts }) {
   );
 }
 
-export default function Register({ embeddedAdmin = false, onAdminSuccess, portfolio, onPortfolioSubmit, onCancelEdit }) {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  // Admin "Add Member" mode (/register?admin=1): an admin registers a volunteer on their
-  // behalf, so the new member's session must not replace the admin's own sign-in.
-  const adminMode =
-    isAdminUser(getCurrentUser()) &&
-    (embeddedAdmin || searchParams.get('admin') === '1');
-  const TYPES = ['individual', 'club', 'institution'];
-  const qTypeParam = searchParams.get('type');
-  const qPlanParam = searchParams.get('plan');
-  const initialType = !portfolio && !adminMode && TYPES.includes(qTypeParam) ? qTypeParam : 'individual';
-  const [regType, setRegType] = useState(initialType);
+const registrationTypes = new Map([
+  ['volunteer', 'individual'], ['individual', 'individual'],
+  ['collaboration', 'institution'], ['institution', 'institution'], ['club', 'club']
+]);
 
+export default function Register(props) {
+  const [params] = useSearchParams();
+  const adminMode = isAdminUser(getCurrentUser()) && (props.embeddedAdmin || params.get('admin') === '1');
+  const regType = props.portfolio || adminMode ? 'individual' : registrationTypes.get(params.get('type'));
   useEffect(() => {
-    const qType = searchParams.get('type');
-    // Plain /register is the volunteer form, also when coming from another tab of this page
-    if (!portfolio && !adminMode) setRegType(TYPES.includes(qType) ? qType : 'individual');
-  }, [searchParams]);
+    if (!props.portfolio && !adminMode) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [regType, props.portfolio, adminMode]);
+  if (!regType) return <RegistrationChooser params={params}/>;
+  return <RegistrationForm key={regType} {...props} adminMode={adminMode} regType={regType} searchParams={params}/>;
+}
 
-  const handleSwitchType = type => {
-    setRegType(type);
-    setStep(0);
-    setSearchParams({ type });
-  };
+function RegistrationForm({ adminMode, regType, searchParams, onAdminSuccess, portfolio, onPortfolioSubmit, onCancelEdit }) {
+  const navigate = useNavigate();
+  const qPlanParam = searchParams.get('plan');
   const isClub = regType === 'club';
   const isVolunteer = true;
   const activeSteps = portfolio ? VOLUNTEER_STEPS.slice(0, 4) : VOLUNTEER_STEPS;
@@ -1935,6 +1930,7 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess, portfo
   return (
     <section className="bg-neutral-bg pt-8 pb-24 sm:pt-12 sm:pb-28 antialiased">
       <div className="container-page max-w-[1440px]">
+        {!portfolio && !adminMode && <Link to={registrationUrl(searchParams)} className="inline-flex items-center min-h-11 mb-2 text-sm font-bold text-brand-green-dark hover:underline">← Change registration type</Link>}
         {portfolio ? <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold text-brand-green-dark">Edit portfolio</h2>
           <button type="button" className="font-semibold underline" disabled={isSubmitting} onClick={onCancelEdit}>Cancel</button>
@@ -1947,60 +1943,23 @@ export default function Register({ embeddedAdmin = false, onAdminSuccess, portfo
             <span>Official Tamil Nadu Volunteers Portal</span>
           </span>
           <h1 className="text-2xl font-extrabold text-brand-green-dark sm:text-3xl lg:text-4xl font-display">
-            {adminMode ? 'Add Member' : regType === 'institution' ? 'Institution / NGO / Organization Registration' : isClub ? 'Register with a TNV Club' : 'Register as Volunteer'}
+            {adminMode ? 'Add Member' : regType === 'institution' ? 'Collaborate with Tamil Nadu Volunteers' : isClub ? 'Register a TNV Club' : 'Register as Volunteer'}
           </h1>
-          <p className="mt-2 text-sm sm:text-base text-neutral-muted max-w-prose">
+          <p className={regType === 'institution' || isClub
+            ? 'mt-3 text-sm text-brand-green-dark bg-white rounded-xl border border-emerald-200 border-l-4 border-l-[#eab308] p-4'
+            : 'mt-2 text-sm sm:text-base text-neutral-muted max-w-prose'}>
             {adminMode ? (
               <>
                 Register a volunteer on their behalf. They will appear under Pending Approval, and you stay signed in as admin.{' '}
                 <Link to="/admin" className="font-semibold text-brand-green underline">Back to admin</Link>
               </>
             ) : regType === 'institution'
-              ? 'Partner with Tamil Nadu Volunteers for campus chapters, CSR initiatives, disaster response and environmental programmes across all 40 districts and regions.'
+              ? 'Collaborate with Tamil Nadu Volunteers — Register your institution, NGO, organization, or company to officially tie up with TNV for joint initiatives and community impact.'
               : isClub
-                ? 'Join a TNV Club in your school, college, workplace or neighbourhood. After registering, our team will call you to verify your details.'
+                ? 'Register a TNV Club chapter for your campus or community and organize youth-led volunteer activities with TNV.'
                 : 'Join the statewide network of civic leaders across all 40 districts and regions. After registering, our team will conduct a telephone interview to verify your details.'}
           </p>
         </div>}
-
-        {/* Pathway Switcher Tabs */}
-        <div className={adminMode || portfolio ? 'hidden' : undefined}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 rounded-2xl bg-neutral-200/70 p-1.5 border border-neutral-300/80 shadow-xs mb-6">
-            <button
-              type="button"
-              onClick={() => handleSwitchType('individual')}
-              className={`min-h-tap py-2.5 px-3 rounded-xl font-display text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${regType === 'individual'
-                ? 'bg-brand-green-dark text-white shadow-sm'
-                : 'text-neutral-700 hover:text-neutral-900'
-                }`}
-            >
-              <span className="text-base">👤</span>
-              <span>Volunteer</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchType('institution')}
-              className={`min-h-tap py-2.5 px-3 rounded-xl font-display text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${regType === 'institution'
-                ? 'bg-brand-green-dark text-white shadow-sm'
-                : 'text-neutral-700 hover:text-neutral-900'
-                }`}
-            >
-              <span className="text-base">🏛️</span>
-              <span>Institution / NGO / Organization</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchType('club')}
-              className={`min-h-tap py-2.5 px-3 rounded-xl font-display text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2 ${regType === 'club'
-                ? 'bg-brand-green-dark text-white shadow-sm'
-                : 'text-neutral-700 hover:text-neutral-900'
-                }`}
-            >
-              <span className="text-base">🤝</span>
-              <span>TNV Clubs</span>
-            </button>
-          </div>
-        </div>
 
         {regType === 'institution' ? (
           <InstitutionForm districts={REGISTRATION.districts} />

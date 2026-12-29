@@ -1,4 +1,4 @@
-import ReceiptButton from '../components/ReceiptButton.jsx';
+import DonationConfirmation from '../components/DonationConfirmation.jsx';
 import ReceiptFields, { receiptErrors } from '../components/ReceiptFields.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { useState, useEffect, useId } from 'react';
@@ -39,6 +39,9 @@ export default function Donate() {
   const [paymentInitiated, setPaymentInitiated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Keep edit authority in this tab, never in a public reference URL.
+  const [submissionKey, setSubmissionKey] = useState(() => crypto.randomUUID());
+  const [editing, setEditing] = useState(null);
   const [submittedResult, setSubmittedResult] = useState(null);
 
   // Active Session 10-Minute Timeout Timer
@@ -182,11 +185,11 @@ export default function Donate() {
       const digits = clean.replace(/\D/g, '');
       if (!/^[6-9]\d{9}$/.test(digits)) return 'Enter a valid 10-digit Indian mobile number starting with 6–9.';
     }
-    if (key === 'email') {
+    if (key === 'email' && (clean || details.pan_number?.trim())) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean.toLowerCase())) return 'Enter a valid email address.';
     }
     if (key === 'utr' && clean) {
-      if (!/^[A-Za-z0-9\-]{6,30}$/.test(clean)) return 'UTR / reference ID must be 6–30 alphanumeric characters.';
+      if (!/^\d{12}$/.test(clean)) return 'Enter the 12-digit UTR from your payment app.';
     }
     return '';
   };
@@ -224,6 +227,8 @@ export default function Donate() {
 
     try {
       const res = await recordDonation({
+        submissionKey,
+        revision: (editing?.revision || 0) + 1,
         amount: activeAmount,
         donor_name: isAnonymous ? '' : donorName.trim(),
         donor_phone: cleanPhone,
@@ -235,12 +240,13 @@ export default function Donate() {
         tier_label: linkedCampaign ? `Campaign: ${linkedCampaign.title}` : activeTierLabel,
         campaign_id: linkedCampaign ? linkedCampaign.id : (campaignParam || undefined),
         campaign_title: linkedCampaign ? linkedCampaign.title : undefined
-      });
+      }, editing?.reference);
 
       setLoading(false);
 
       if (res.ok && res.data?.success) {
         setSubmittedResult({ ...res.data, donor_email: donorEmail.trim() });
+        setEditing(null);
         return res;
       } else {
         setError(res.data?.error || 'Failed to submit donation. Please verify details and try again.');
@@ -252,6 +258,9 @@ export default function Donate() {
   };
 
   const handleReset = () => {
+    setSubmissionKey(crypto.randomUUID());
+    setEditing(null);
+    setPaymentInitiated(false);
     setSubmittedResult(null);
     setSelectedTier(365);
     setCustomAmount('');
@@ -268,9 +277,24 @@ export default function Donate() {
   };
 
   return (
-    <div className="min-h-screen bg-neutral-light py-10 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-neutral-light pt-5 pb-16 sm:py-10 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto">
-        {/* Header Banner */}
+        {submittedResult ? (
+          <DonationConfirmation result={submittedResult} reset={handleReset} edit={() => {
+            setEditing(submittedResult);
+            setSubmittedResult(null);
+            setPaymentInitiated(false);
+            handleRefreshSession();
+            window.scrollTo(0,0);
+          }}/>
+        ) : <>
+        {editing ? <div className="mb-5 bg-white border rounded-2xl p-5">
+          <h1 className="font-bold text-xl text-brand-green-dark">Update payment details</h1>
+          <p className="mt-2 text-sm">Correct your existing payment for {editing.reference}. You don’t need to pay again.</p>
+          <button type="button" className="mt-3 text-sm font-bold text-brand-green underline" onClick={()=>{
+            setSubmittedResult(editing); setEditing(null); setError('');
+          }}>Back to confirmation</button>
+        </div> :
         <div className="text-center mb-8 sm:mb-10">
           <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-brand-green/10 text-brand-green-dark mb-3 shadow-xs">
             <svg className="w-4 h-4 text-brand-green" fill="currentColor" viewBox="0 0 20 20">
@@ -284,74 +308,11 @@ export default function Donate() {
           <p className="mt-2 text-sm sm:text-base text-neutral-600 max-w-2xl mx-auto">
             100% of public contributions directly fund grassroots volunteer toolkits, educational stationery, disaster readiness, and community learning centers across 38 districts.
           </p>
-        </div>
+        </div>}
 
-        {/* VIEW A: SUCCESS & RECEIPT CONFIRMATION */}
-        {submittedResult ? (
-          <div className="bg-white rounded-3xl shadow-sm border border-emerald-200 p-8 sm:p-10 text-center max-w-xl mx-auto animate-fadeIn">
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-4 shadow-xs">
-              <svg className="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-neutral-ink font-display">
-              Nandri! Thank you for your support
-            </h2>
-            <p className="mt-2 text-neutral-600 text-sm">
-              Your contribution of <strong className="text-brand-green-dark font-bold text-base">₹{submittedResult.amount}</strong> has been received for checking. We confirm every payment against the trust’s bank statement, then send your {'payment acknowledgment receipt'}{submittedResult.donor_email ? <> to <strong>{submittedResult.donor_email}</strong></> : ''}. This usually takes one to two working days.
-            </p>
-
-            {/* Receipt Summary Card */}
-            <div className="mt-6 rounded-2xl bg-neutral-50 border border-neutral-200 p-4 text-left text-xs space-y-2">
-              <div className="flex justify-between border-b border-neutral-200 pb-2">
-                <span className="text-neutral-500 font-medium">Your reference:</span>
-                <span className="font-mono font-bold text-brand-green-dark">{submittedResult.reference}</span>
-              </div>
-              <div className="flex justify-between border-b border-neutral-200 pb-2">
-                <span className="text-neutral-500 font-medium">Donor Name:</span>
-                <span className="font-bold text-neutral-800">{isAnonymous ? 'Anonymous Civic Supporter' : (donorName || 'Civic Supporter')}</span>
-              </div>
-              <div className={`flex justify-between `}>
-                <span className="text-neutral-500 font-medium">Organization PAN:</span>
-                <span className="font-mono font-bold text-neutral-800">{TRUST.pan}</span>
-              </div>
-            </div>
-
-            {/* Direct Receipt PDF Download */}
-            {submittedResult.pdf_url && (
-              <div className="mt-6">
-                <ReceiptButton number={submittedResult.receipt_no} pdfUrl={submittedResult.pdf_url} className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-brand-green hover:bg-brand-green-dark text-white font-bold text-sm shadow-md hover:shadow-lg transition-all"
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  <span>{'Download Payment Acknowledgment Receipt (PDF)'}</span>
-                </ReceiptButton>
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-col sm:flex-row gap-2.5 justify-center">
-              <p className="w-full text-xs text-neutral-500 sm:order-last">Keep the reference above if you need to contact us about this donation.</p>
-              <Link
-                to="/"
-                className="btn border border-neutral-300 text-neutral-700 hover:bg-neutral-50 rounded-xl px-5 py-2.5 text-xs font-bold"
-              >
-                Back to Home
-              </Link>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="btn bg-neutral-100 hover:bg-neutral-200 text-neutral-800 rounded-xl px-5 py-2.5 text-xs font-bold"
-              >
-                Make Another Contribution
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* VIEW B: MAIN DONATION WORKFLOW */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Left Column (7 cols): Donation Tiers & Donor Form */}
-            <div className="lg:col-span-7 bg-white rounded-3xl shadow-sm border border-neutral-200 p-6 sm:p-8">
+            <div className={(editing ? "lg:col-span-12" : "lg:col-span-7") + " bg-white rounded-3xl shadow-sm border border-neutral-200 p-5 sm:p-8"}>
               {/* LINKED CAMPAIGN BANNER IF ANY */}
               {linkedCampaign && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -492,10 +453,10 @@ export default function Donate() {
                     </div>
                     <div>
                       <label htmlFor="donor-email" className="block text-xs font-bold text-neutral-700 mb-1">
-                        Email Id (for receipt) *
+                        Email for confirmation and receipt {details.pan_number?.trim() ? '*' : '(optional)'}
                       </label>
                       <input
-                        id="donor-email" required
+                        id="donor-email" required={Boolean(details.pan_number?.trim())}
                         type="email"
                         placeholder="donor@example.com"
                         value={donorEmail}
@@ -510,7 +471,7 @@ export default function Donate() {
                   {/* SCREENSHOT PROOF UPLOAD DROPZONE */}
                   <div className="pt-2">
                     <label className="block text-xs font-bold text-neutral-800 mb-1">
-                      Upload Payment Screenshot (No typing required) *
+                      Payment screenshot (optional if you enter a UTR)
                     </label>
                     <p className="text-[0.6875rem] text-neutral-500 mb-2">
                       After completing your payment in GPay, PhonePe, Paytm, or BHIM, capture a screenshot and upload it here.
@@ -569,9 +530,9 @@ export default function Donate() {
                       UPI Reference / UTR Number (Optional if screenshot uploaded)
                     </label>
                     <input
-                      id="donor-utr"
+                      id="donor-utr" inputMode="numeric" maxLength={12}
                       type="text"
-                      placeholder="12-digit UPI reference ID (optional)"
+                      placeholder="12-digit UPI reference ID"
                       value={utrNumber}
                       onChange={(e) => setUtrNumber(e.target.value.trim())}
                       className="w-full px-3.5 py-2 rounded-xl border border-neutral-300 focus:ring-2 focus:ring-brand-green text-xs font-mono"
@@ -604,7 +565,7 @@ export default function Donate() {
                       </span>
                     ) : (
                       <>
-                        <span>Submit Contribution of ₹{activeAmount}</span>
+                        <span>{editing ? 'Update payment details' : 'Submit contribution of ₹' + activeAmount}</span>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                         </svg>
@@ -616,7 +577,7 @@ export default function Donate() {
             </div>
 
             {/* Right Column (5 cols): Dynamic UPI QR, 1-Tap Mobile Intent & Bank Info */}
-            <div className="lg:col-span-5 space-y-6">
+            {!editing && <div className="lg:col-span-5 space-y-6">
               {/* Dynamic UPI Payment Card */}
               <div className="bg-white rounded-3xl shadow-sm border border-neutral-200 p-6 text-center">
                 <div className="flex items-center justify-between mb-2">
@@ -756,10 +717,10 @@ export default function Donate() {
                   {'✓ Official Payment Acknowledgment Receipt PDF is emailed once we confirm the payment with our bank.'}
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
-        )}
-        <ItemDonationForm />
+          {!editing && <ItemDonationForm />}
+        </>}
       </div>
     </div>
   );

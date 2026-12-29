@@ -239,7 +239,7 @@ export default function Login() {
 
             <p className="mt-10 text-center text-sm text-neutral-muted">
               Don’t have an account?{' '}
-              <Link to="/register" className="font-semibold text-brand-green hover:underline">Join as a volunteer</Link>
+              <Link to="/register" className="font-semibold text-brand-green hover:underline">Choose registration type</Link>
               {' '}or{' '}
               <Link to="/register?type=institution" className="font-semibold text-brand-green hover:underline">register an organisation</Link>
             </p>

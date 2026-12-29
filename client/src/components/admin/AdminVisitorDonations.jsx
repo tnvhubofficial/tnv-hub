@@ -5,7 +5,7 @@ import FeedbackForm from '../form/Feedback.jsx';
 import { useEffect, useState } from 'react';
 import Spinner from '../Spinner.jsx';
 import {
-  getDonationProof, verifyDonationCredit, createDonation, getAdminCampaigns, errorText
+  getDonationProof, verifyDonationCredit, resendDonationEmail, createDonation, getAdminCampaigns, errorText
 } from '../../lib/donationService.js';
 import {
   inr, formatDate, formatDateTime, btn, inputCls, Badge, Notice,
@@ -37,6 +37,13 @@ function Detail({ label, children, mono }) {
   );
 }
 
+export function deliveryLabel(d, stage) {
+  if (!d.donor_email) return 'No email provided';
+  const state = d[stage + 'EmailStatus'];
+  return ({ sending: 'Sending', sent: 'Sent', logged: 'Log only', failed: 'Failed',
+    queued: 'Queued', skipped: 'Skipped' })[state] || 'No email record';
+}
+
 export function ReviewModal({ donation: d, onClose, onDone }) {
   const [proof, setProof] = useState({ loading: Boolean(d.has_proof), src: '', error: '' });
   const [step, setStep] = useState('view'); // view | confirm | reject
@@ -44,6 +51,19 @@ export function ReviewModal({ donation: d, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const status = statusOf(d);
+  const stage = status === 'verified' ? 'approval' : 'ack';
+  const emailStatus = d[stage + 'EmailStatus'];
+  const waiting = emailStatus === 'queued' || (emailStatus === 'sending' &&
+    Date.now() - Date.parse(d[stage + 'EmailStartedAt']) < 120000);
+  async function resend() {
+    setBusy(true);
+    setError('');
+    const res = await resendDonationEmail(d, stage);
+    setBusy(false);
+    if (!res.ok) { setError(errorText(res)); return; }
+    const updated = res.data.donation;
+    onDone(updated, 'Email for ' + d.id + ' · ' + deliveryLabel(updated, stage));
+  }
 
   useEffect(() => {
     let live = true;
@@ -55,12 +75,12 @@ export function ReviewModal({ donation: d, onClose, onDone }) {
   const act = async action => {
     setBusy(true);
     setError('');
-    const res = await verifyDonationCredit({ donation_id: d.id, action, reason: action === 'reject' ? reason.trim() : undefined });
+    const res = await verifyDonationCredit({ donation_id: d.id, revision: d.revision, action, reason: action === 'reject' ? reason.trim() : undefined });
     setBusy(false);
     if (!res.ok) { setError(errorText(res)); return; }
     const updated = res.data.donation || { ...d, status: res.data.status, receipt_no: res.data.receipt_no };
     onDone(updated, action === 'verify'
-      ? `Verified. Receipt ${res.data.receipt_no} issued${d.donor_email ? ` and emailed to ${d.donor_email}` : ' (no email on record, so share the PDF with the donor)'}.`
+      ? `Verified. Receipt ${res.data.receipt_no} issued. Email · ${deliveryLabel(updated, 'approval')}.`
       : `Donation from ${d.donor_name || 'the donor'} marked as rejected.`);
   };
 
@@ -93,6 +113,7 @@ export function ReviewModal({ donation: d, onClose, onDone }) {
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
           <Detail label="Status"><Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge></Detail>
           <Detail label="Submitted">{formatDateTime(d.created_at)}</Detail>
+          {d.updated_at && <Detail label="Updated">{formatDateTime(d.updated_at)}</Detail>}
           <Detail label="Payment mode">{d.payment_channel}</Detail>
           <Detail label="UTR / reference" mono>{d.utr}</Detail>
           <Detail label="Phone">{d.donor_phone}</Detail>
@@ -105,6 +126,19 @@ export function ReviewModal({ donation: d, onClose, onDone }) {
           {status === 'rejected' && <Detail label="Reason for rejection">{d.rejection_reason || d.flag_reason}</Detail>}
         </dl>
 
+        <div className="rounded-xl border bg-neutral-50 p-3 text-xs space-y-2">
+          {['ack', 'approval'].map(key => {
+            const sent = d[key + 'EmailSentAt'];
+            return <p key={key}>
+              <strong>{key === 'ack' ? 'Acknowledgment' : 'Approval & receipt'}</strong> · {deliveryLabel(d, key)}
+              {sent && <span className="block text-neutral-600">Last sent {formatDateTime(sent)}</span>}
+            </p>;
+          })}
+          {d.donor_email && status !== 'rejected' && step === 'view' &&
+            <button type="button" disabled={busy || waiting} onClick={resend} className={btn.secondary}>
+              Resend Email
+            </button>}
+        </div>
         {d.has_proof && (
           <div>
             <p className="mb-1.5 text-xs text-neutral-muted">Payment screenshot from the donor</p>

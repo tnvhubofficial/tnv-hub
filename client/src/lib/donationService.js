@@ -111,5 +111,11 @@ export async function getDonationProof(id) {
   return res.ok ? { ok: true, screenshot: res.data?.screenshot } : { ok: false, error: errorText(res) };
 }
 
-export const verifyDonationCredit = ({ donation_id, receipt_no, action = 'verify', reason }) =>
-  authed('/api/admin/verify-donation', { method: 'POST', body: { donation_id, receipt_no, action, reason } });
+export const verifyDonationCredit = ({ donation_id, receipt_no, revision, action = 'verify', reason }) =>
+  authed('/api/admin/verify-donation', { method: 'POST', body: { donation_id, receipt_no, revision, action, reason } });
+
+export const resendDonationEmail = (donation, stage) =>
+  authed('/api/admin/donations/resend', {
+    method: 'POST', timeoutMs: 30000,
+    body: { donation_id: donation.id, stage, lastKey: donation[stage + 'EmailKey'] || null }
+  });

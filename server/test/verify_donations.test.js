@@ -16,6 +16,7 @@ process.env.TEMP = tmp;
 process.env.TMPDIR = tmp;
 delete process.env.SUPABASE_URL;
 delete process.env.VERCEL;
+process.env.MAIL_PROVIDER = 'log';
 
 let passed = 0;
 const ok = (cond, label) => { assert.ok(cond, label); passed += 1; console.log(`  ✓ ${label}`); };
@@ -205,6 +206,53 @@ async function run() {
     const cancel = await call('POST', `/api/recurring-pledges/${pl.data.pledge.id}/status`, { status: 'CANCELLED' }, A);
     const restart = await call('POST', `/api/recurring-pledges/${pl.data.pledge.id}/toggle`, undefined, A);
     ok(cancel.status === 200 && restart.status === 409, 'A cancelled pledge stays cancelled');
+
+    console.log('Donation feedback');
+    const originalFetch = global.fetch;
+    const sent = [];
+    global.fetch = async (url, opts) => {
+      assert.strictEqual(url, 'https://api.resend.com/emails');
+      sent.push(JSON.parse(opts.body));
+      return { ok: true, status: 200, text: async () => JSON.stringify({ id: 'mock-' + sent.length }) };
+    };
+    process.env.MAIL_PROVIDER = 'resend';
+    process.env.RESEND_API_KEY = 'offline-test';
+    try {
+      const input = gift({ submissionKey: crypto.randomUUID(), utr: '812345678931' });
+      const result = await call('POST', '/api/donations', input);
+      const id = result.data.reference;
+      const edit = '/api/donations/' + id;
+      const latest = async () => (await call('GET', '/api/donations', undefined, A)).data.donations.find(d => d.id === id);
+      await call('POST', '/api/donations', input);
+      ok(result.data.submitted_at && result.data.utr === input.utr && sent.length === 1 &&
+        sent[0].text.includes(input.utr) && !sent[0].attachments, 'One acknowledgment per submission, without a receipt');
+      const update = { ...input, revision: 2, utr: '812345678932' };
+      ok((await call('PUT', edit, { ...update, submissionKey: crypto.randomUUID() })).status === 403, 'Reference alone cannot authorize edits');
+      const updated = await call('PUT', edit, update);
+      await call('PUT', edit, update);
+      await call('PUT', edit, { ...update, revision: 3 });
+      const pending = await latest();
+      ok(updated.data.reference === id && pending.revision === 2 && pending.ackEmailSentAt &&
+        !pending.submissionHash && sent.length === 2 && sent[1].text.includes(update.utr), 'Only changed details trigger a fresh acknowledgment');
+      const verify = revision => call('POST', '/api/admin/verify-donation', { donation_id: id, action: 'verify', revision }, A);
+      ok((await verify(1)).status === 409, 'Admin must review corrected details');
+      const resend = (stage, lastKey, token) => call('POST', '/api/admin/donations/resend', { donation_id: id, stage, lastKey }, token);
+      ok((await resend('ack', pending.ackEmailKey, M)).status === 403, 'Only admins may resend');
+      await resend('ack', pending.ackEmailKey, A);
+      ok((await resend('ack', pending.ackEmailKey, A)).status === 409 && sent.length === 3, 'Repeated resend requests are ignored');
+      await verify(2);
+      const approved = await latest();
+      ok((await verify(2)).status === 409 && sent.length === 4 && sent[3].attachments[0].content &&
+        approved.approvalEmailSentAt && approved.ackEmailSentAt, 'Approval timestamps persist and the PDF is sent once');
+      await resend('approval', approved.approvalEmailKey, A);
+      ok(sent.length === 5 && sent[4].attachments[0].filename === sent[3].attachments[0].filename,
+        'Explicit approval resend uses the original receipt');
+      ok((await call('PUT', edit, update)).status === 409, 'Reviewed donations are locked');
+    } finally {
+      global.fetch = originalFetch;
+      process.env.MAIL_PROVIDER = 'log';
+      delete process.env.RESEND_API_KEY;
+    }
 
     console.log('Persistence');
     const snapshotFile = fs.readdirSync(tmp, { recursive: true }).some(f => String(f).includes('sync_campaigns'));

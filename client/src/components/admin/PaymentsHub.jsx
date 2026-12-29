@@ -3,7 +3,7 @@ import { profileDistrict } from '../../data/districts.js';
 import { api } from '../../lib/api.js';
 import { getToken } from '../../lib/session.js';
 import { getDonationsList, getCoordinatorDonations, getRecurringPledges } from '../../lib/donationService.js';
-import { DeskModal, ReviewModal } from './AdminVisitorDonations.jsx';
+import { DeskModal, ReviewModal, deliveryLabel } from './AdminVisitorDonations.jsx';
 import ReceiptButton from '../ReceiptButton.jsx';
 import PaymentFilterBar from './PaymentFilterBar.jsx';
 import { paymentState } from './PaymentReview.jsx';
@@ -286,6 +286,10 @@ export default function PaymentsHub({
                           >
                             {statuses[r.status]}
                           </Badge>
+                          {r.action && r.type !== 'membership' && r.status !== 'rejected' &&
+                            <small className="block mt-1 text-neutral-600">
+                              {r.receipt ? 'Receipt' : 'Acknowledgment'} · {deliveryLabel(r.action, r.receipt ? 'approval' : 'ack')}
+                            </small>}
                           {r.tax && <small className="block mt-1">Tax details provided</small>}
                         </td>
                         <td>

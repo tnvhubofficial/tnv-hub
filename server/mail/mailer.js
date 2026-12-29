@@ -131,7 +131,7 @@ const PROVIDERS = {
   }
 };
 
-function createMailer({ supabaseBridge, receiptAttachments }) {
+function createMailer({ supabaseBridge, receiptAttachments, canSendQueued, onQueuedResult }) {
   async function loadLog() {
     const snap = await supabaseBridge.getSupabaseSnapshot(LOG_KEY);
     if (Array.isArray(snap)) return snap;
@@ -234,6 +234,12 @@ function createMailer({ supabaseBridge, receiptAttachments }) {
     let sent = 0;
     for (const entry of waiting) {
       if (budget <= 0) break;
+      if (entry.meta?.donation_stage && canSendQueued && !await canSendQueued(entry)) {
+        entry.status = 'skipped';
+        entry.error = 'Donation has changed since this message was queued.';
+        delete entry.payload;
+        continue;
+      }
       const result = await deliver({ meta: entry.meta, to: entry.to, toName: entry.to_name, subject: entry.subject, html: entry.payload.html, text: entry.payload.text, kind: entry.kind, idempotencyKey: entry.idempotency_key }, cfg);
       entry.attempts = (entry.attempts || 0) + 1;
       entry.provider = result.provider || cfg.provider;
@@ -254,6 +260,11 @@ function createMailer({ supabaseBridge, receiptAttachments }) {
       }
     }
     if (waiting.length) await saveLog(log);
+    if (onQueuedResult) {
+      for (const entry of waiting) {
+        if (entry.meta?.donation_stage && entry.status !== 'queued') await onQueuedResult(entry);
+      }
+    }
     return { sent, still_queued: log.filter(e => e.status === 'queued').length };
   }
 

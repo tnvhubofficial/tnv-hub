@@ -82,21 +82,36 @@ ${portfolio_path ? `<p style="margin:0;font-size:14px">Your collaboration: <a hr
   return { subject, html, text };
 }
 
+function donationAcknowledgment({ donor_name, amount, utr, id }) {
+  const subject = 'Donation details received — verification pending';
+  const greeting = 'Thank you, ' + firstName(donor_name) + '!';
+  const summary = 'We received your payment details for ₹' + Number(amount).toLocaleString('en-IN') + '.';
+  const proof = utr ? 'Transaction / UTR ID: ' + utr : 'Payment proof: screenshot received';
+  const next = 'Our TNV team will verify your payment and email your official receipt once approved.';
+  const html = layout({
+    preheader: summary,
+    body: `<h1 style="font-size:22px;color:${BRAND.green}">${esc(greeting)}</h1>
+      <p>${esc(summary)}</p><p>${esc(proof)}<br>Reference ID: <strong>${esc(id)}</strong></p>
+      <p>Verification pending. ${esc(next)}</p>`
+  });
+  return { subject, html, text: [greeting, summary, proof, 'Reference ID: ' + id, 'Verification pending.', next].join('\n') };
+}
+
 // ---- Donation verified: receipt ----
 function donationReceipt({ donor_name, amount, receipt_no, campaign_title, receipt_url, verify_url }) {
   const amt = Number(amount || 0).toLocaleString('en-IN');
   const subject = `Your donation receipt ${receipt_no} – thank you for your gift`;
   const html = layout({
-    preheader: `We have received your contribution of ₹${amt}. Your donation receipt is ready.`,
+    preheader: `We have verified your donation of ₹${amt}. Your donation receipt is ready.`,
     body: `<h1 style="margin:0 0 12px;font-size:22px;color:${BRAND.green}">Thank you, ${esc(firstName(donor_name))}</h1>
-<p style="margin:0 0 12px">We have received your contribution of <strong>₹${esc(amt)}</strong>${campaign_title ? ` for <strong>${esc(campaign_title)}</strong>` : ''}. Your receipt number is <strong>${esc(receipt_no)}</strong>.</p>
+<p style="margin:0 0 12px">We have verified your donation of <strong>₹${esc(amt)}</strong>${campaign_title ? ` for <strong>${esc(campaign_title)}</strong>` : ''}. Your receipt number is <strong>${esc(receipt_no)}</strong>.</p>
 ${button(receipt_url, 'Download Donation Receipt')}
 <p style="margin:0;font-size:13px;color:${BRAND.muted}">Anyone can check this receipt is genuine at <a href="${esc(verify_url)}" style="color:${BRAND.green}">${esc(verify_url)}</a>.</p>`,
     footerNote: 'Please keep this email: the download link above is personal to you.'
   });
   const text = `Thank you, ${firstName(donor_name)}.
 
-We have received your contribution of ₹${amt}${campaign_title ? ` for ${campaign_title}` : ''}. Receipt number: ${receipt_no}.
+We have verified your donation of ₹${amt}${campaign_title ? ` for ${campaign_title}` : ''}. Receipt number: ${receipt_no}.
 
 Download your donation receipt: ${receipt_url}
 Check the receipt: ${verify_url}`;
@@ -517,7 +532,7 @@ module.exports = {
   welcome,
   approved,
   paymentVerified,
-  donationReceipt,
+  donationReceipt, donationAcknowledgment,
   ngoReceived,
   ngoDecision,
   collaborationLetter,
