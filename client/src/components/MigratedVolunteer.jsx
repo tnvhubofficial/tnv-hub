@@ -99,7 +99,7 @@ export function ReviewEdits({members,onChange,onReview}){
     }
   }
   return <section className="space-y-4">
-    <div className={card}><div className="flex items-center justify-between"><h2 className={heading}>Portfolio approvals</h2><button className={secondary} disabled={busy} onClick={()=>{setMessage('');load()}}>Refresh</button></div>
+    <div className={card}><div className="flex items-center justify-between"><h2 className={heading}>Member profile changes</h2><button className={secondary} disabled={busy} onClick={()=>{setMessage('');load()}}>Refresh</button></div>
     <p>Review corrections from volunteers registered on the previous website. Approving corrections does not release documents.</p>
     <p role="status">{message||(busy?'Loading…':data?.requests.length===0?'No pending requests.':'')}</p></div>
     {!selected&&data?.requests.map(item=><button key={item.revision} className={card+' w-full text-left hover:border-brand-green focus-visible:ring-2'} onClick={()=>{select(item.revision);setMessage('')}}>

@@ -184,6 +184,7 @@ function createDonations({ supabaseBridge, getAuthUser, sendJson, secretKey, not
         donor_name: isAnonymous ? 'Anonymous supporter' : donorName,
         donor_phone: phone,
         donor_email: email || null,
+        district: require('../data/districts.json').find(d => d.name === body.district)?.name || null,
         ...details,
         utr: utr || null,
         payment_channel: channel,

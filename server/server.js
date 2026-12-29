@@ -616,7 +616,7 @@ async function membershipPdf(baseUrl, payment, member) {
     receiptNo: payment.receipt_no, paidAt: payment.paid_at,
     fullName: details.full_name || member.full_name || member.username,
     gatewayRef: payment.gateway_ref, amount: payment.amount_inr,
-    details, note: await receiptNote(details), verifyUrl: baseUrl + '/dashboard?tab=membership'
+    details, note: await receiptNote(details), verifyUrl: baseUrl + '/verify/donation/' + encodeURIComponent(payment.receipt_no)
   });
 }
 
@@ -1630,6 +1630,15 @@ async function routeRequest(req, res) {
 
   if (await phase1.handle(req, res, pathname, parsedUrl.query)) return;
   if (await mailRoutes.handle(req, res, pathname, parsedUrl.query)) return;
+  // Confirm membership receipt validity without returning member or tax details.
+  if (req.method === 'GET' && /^\/api\/verify-receipt\/(M(%2F|\/)RCP-\d+|TNV-R-[\d-]+)$/i.test(pathname)) {
+    const payment = await memberReceipt(decodeURIComponent(pathname.split('verify-receipt/')[1]));
+    if (!payment) return sendJson(res, 404, { verified: false });
+    return sendJson(res, 200, { verified: true, receipt: {
+      receipt_no: payment.receipt_no, amount: payment.amount_inr, created_at: payment.paid_at,
+      membership: true, tier_label: 'Membership fee'
+    } });
+  }
   if (await donations.handle(req, res, pathname, parsedUrl.query)) return;
   if (await supportRoutes.handle(req, res, pathname, parsedUrl.query)) return;
   if (await projectsRoutes.handle(req, res, pathname, parsedUrl.query)) return;
@@ -6611,6 +6620,7 @@ async function routeRequest(req, res) {
       targetUser = { ...targetUser, photo_path: await supabaseBridge.getProfilePhoto(targetUser.id) };
     }
 
+    if (targetUser.tnv_id) res.setHeader('X-Verification-Path', '/verify/member/' + phase1.memberVerifyCode(targetUser.tnv_id));
     const pdfBuf = generateIdCardPdfBinary(targetUser, {
       paidAt: await latestPaidAt(targetUser),
       verifyUrl: targetUser.tnv_id ? `${publicBaseUrl(req)}/verify/member/${phase1.memberVerifyCode(targetUser.tnv_id)}` : null
@@ -6933,7 +6943,7 @@ async function routeRequest(req, res) {
           return {
             ...derived,
             canonical_payment_status: derived.payment_status,
-            payment_status: legacyPayStatus
+            payment_submitted_at: p.payment_submitted_at, payment_status: legacyPayStatus
           };
         })()
       };
@@ -7500,47 +7510,27 @@ async function routeRequest(req, res) {
     req.on('data', chunk => { bodyStr += chunk; });
     req.on('end', async () => {
       try {
-        const { profile_id, admin_password, master_key, require_password } = JSON.parse(bodyStr || '{}');
+        const { profile_id, admin_password } = JSON.parse(bodyStr || '{}');
         if (!profile_id) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: 'profile_id is required' }));
         }
 
-        if (require_password) {
-          const provided = String(admin_password || master_key || '').trim();
-          if (!provided) {
-            res.writeHead(400, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'Admin password is required.' }));
-          }
-          let verified = provided === ADMIN_PASSWORD || (user.password && provided === user.password);
-          if (!verified && supabaseBridge.isConfigured() && (user.email || user.username)) {
-            try {
-              const check = await supabaseBridge.loginUser(user.email || user.username, provided);
-              verified = Boolean(check && !check.error);
-            } catch (_e) { }
-          }
-          if (!verified) {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            return res.end(JSON.stringify({ error: 'Incorrect admin password.' }));
-          }
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (typeof admin_password !== 'string' || !admin_password) {
+          return sendJson(res, 400, { error: 'Admin password is required.' });
         }
-
-        const token = (req.headers['authorization'] || '').replace(/^Bearer\s+/i, '').trim();
-
-        if (supabaseBridge.isConfigured()) {
-          try {
-            const result = await supabaseBridge.revealAadhaar(token, profile_id);
-            if (result && !result.error) {
-              res.writeHead(200, { 'Content-Type': 'application/json' });
-              return res.end(JSON.stringify(result));
-            } else if (result && result.status === 403) {
-              res.writeHead(403, { 'Content-Type': 'application/json' });
-              return res.end(JSON.stringify(result));
-            }
-          } catch (liveErr) {
-            console.warn('Supabase revealAadhaar fallback:', liveErr.message);
-            if (refuseHostedFallback(res, liveErr, 'revealAadhaar')) return;
-          }
+        const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+        const live = supabaseBridge.isConfigured();
+        const verified = live
+          ? await supabaseBridge.confirmSessionPassword(token, user.id, admin_password)
+          : !IS_HOSTED && inMemoryProfiles.some(p => p.id === user.id && !p.blocked && p.password === admin_password);
+        if (!verified) return sendJson(res, 401, { code: 'invalid_admin_password', error: 'Incorrect admin password.' });
+        if (live) {
+          const result = await supabaseBridge.revealAadhaar(token, profile_id);
+          if (result?.error) return sendJson(res, result.status === 403 ? 403 : 503,
+            { error: result.status === 403 ? 'Access denied.' : 'Identity service unavailable. Try again.' });
+          return sendJson(res, 200, result);
         }
 
         // In-Memory Fallback
@@ -7550,10 +7540,8 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Profile not found' }));
         }
 
-        let plain = target.aadhaar;
-        if (!plain && target.aadhaar_enc) {
-          plain = supabaseBridge.decryptAadhaar ? supabaseBridge.decryptAadhaar(target.aadhaar_enc) : '123456789012';
-        }
+        const plain = target.aadhaar || (target.aadhaar_enc && supabaseBridge.decryptAadhaar(target.aadhaar_enc));
+        if (!plain) return sendJson(res, 404, { error: 'No identity number on file.' });
 
         inMemoryAuditLogs.push({
           id: 'audit_' + Date.now(),
@@ -7575,7 +7563,7 @@ async function routeRequest(req, res) {
         }));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: err.message }));
+        res.end(JSON.stringify({ error: 'Identity service unavailable. Try again.' }));
       }
     });
     return;
@@ -8238,15 +8226,23 @@ async function routeRequest(req, res) {
       const admin = ['master_admin','admin'].includes(viewer.role);
       if (pathname === '/api/membership-receipts') {
         const filing = parsedUrl.query.filing === '1';
-        if (filing && !admin) return sendJson(res, 403, { error: 'Admin access required.' });
+        const ledger = parsedUrl.query.ledger === '1';
+        const listing = ledger || filing;
+        if (listing && !admin) return sendJson(res, 403, { error: 'Admin access required.' });
         const rows = supabaseBridge.isConfigured()
-          ? await supabaseBridge.membershipReceipts(filing ? 'details->>taxDeductionRequested=eq.true' : 'profile_id=eq.' + encodeURIComponent(viewer.id))
-          : inMemoryPayments.filter(p => p.status === 'paid' && p.receipt_no &&
-            (filing ? p.details?.taxDeductionRequested : p.profile_id === viewer.id));
-        return sendJson(res, 200, { receipts: rows.map(p => ({
-          receipt_no: p.receipt_no, amount: p.amount_inr, verified_at: p.paid_at, utr: p.gateway_ref,
-          ...(filing ? { ...p.details, donor_name: p.details.full_name || p.full_name } : {})
-        })) });
+          ? await supabaseBridge.membershipReceipts(listing ? 'receipt_no=not.is.null' : 'profile_id=eq.' + encodeURIComponent(viewer.id))
+          : inMemoryPayments.filter(p => p.status === 'paid' && p.receipt_no && (listing || p.profile_id === viewer.id));
+        const receipts = rows.map(p => {
+          const d = p.details || {};
+          const pan = d.pan_number || d.pan || '';
+          return {
+            receipt_no: p.receipt_no, amount: p.amount_inr, verified_at: p.paid_at, utr: p.gateway_ref,
+            ...(listing ? { profile_id: p.profile_id, donor_name: d.full_name || p.full_name,
+              address: d.address || p.address, bank_name: d.bank_name, branch_name: d.branch_name,
+              pan_number: pan, taxDeductionRequested: d.taxDeductionRequested === true || Boolean(pan.trim()) } : {})
+          };
+        });
+        return sendJson(res, 200, { receipts: filing ? receipts.filter(r => r.taxDeductionRequested) : receipts });
       }
       const receiptNo = pathname.slice('/api/receipts/'.length).replace(/%2f/i, '/').replace(/\.pdf$/i, '');
       if (!/^(M\/RCP-\d+|TNV-R-[\d-]+)$/.test(receiptNo)) return sendJson(res, 404, { error: 'Receipt not found.' });

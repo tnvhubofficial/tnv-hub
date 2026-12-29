@@ -19,7 +19,7 @@ import {
 const DISTRICTS = REGISTRATION.districts.map(d => d.name);
 const MODES = ['UPI', 'Bank transfer', 'Cash deposit'];
 
-export default function AdminCoordinatorDonations() {
+export default function AdminCoordinatorDonations({ onChanged }) {
   const [state, setState] = useState({ loading: true, data: null, error: '' });
   const [query, setQuery] = useState('');
   const [onlyPending, setOnlyPending] = useState(false);
@@ -53,6 +53,7 @@ export default function AdminCoordinatorDonations() {
   ];
 
   const done = (text, next) => {
+    onChanged?.();
     setModal(null);
     setNotice({ tone: 'ok', text });
     if (next) setState(s => ({ ...s, data: { ...s.data, ...next } }));
@@ -61,7 +62,7 @@ export default function AdminCoordinatorDonations() {
 
   const exportCsv = () => {
     const rows = [];
-    list.forEach(c => (c.entries || []).forEach(e => rows.push([c.coordinator_name, c.district, e.collected_on, e.amount, e.donor_count, e.status === 'SETTLED' ? 'Received at trust' : 'With coordinator', e.notes, e.recorded_by])));
+    shown.forEach(c => (c.entries || []).forEach(e => rows.push([c.coordinator_name, c.district, e.collected_on, e.amount, e.donor_count, e.status === 'SETTLED' ? 'Received at trust' : 'With coordinator', e.notes, e.recorded_by])));
     downloadCsv(`TNV_coordinator_collections_${new Date().toISOString().slice(0, 10)}.csv`, ['Coordinator', 'District', 'Collected on', 'Amount (INR)', 'Donors', 'Status', 'Notes', 'Recorded by'], rows);
   };
 
@@ -73,7 +74,7 @@ export default function AdminCoordinatorDonations() {
         actions={(
           <>
             <button type="button" className={btn.primary} onClick={() => setModal({ kind: 'coordinator', item: {} })}>Add coordinator</button>
-            <button type="button" className={btn.secondary} onClick={exportCsv} disabled={!list.length}>Export CSV</button>
+            <button type="button" className={btn.secondary} onClick={exportCsv} disabled={!shown.length}>Export coordinator entries</button>
             <button type="button" className={btn.secondary} onClick={load} disabled={state.loading}>{state.loading && <Spinner className="h-3.5 w-3.5" />}Refresh</button>
           </>
         )}

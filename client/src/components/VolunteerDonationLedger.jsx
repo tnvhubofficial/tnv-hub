@@ -1,3 +1,4 @@
+import ReceiptButton from '../components/ReceiptButton.jsx';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getMyDonations, getCampaigns } from '../lib/donationService.js';
@@ -107,9 +108,9 @@ export default function VolunteerDonationLedger() {
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         {d.pdf_url ? (
-                          <a href={d.pdf_url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center rounded-md border border-neutral-300 px-2.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">
+                          <ReceiptButton number={d.receipt_no} pdfUrl={d.pdf_url} className="inline-flex min-h-8 items-center rounded-md border border-neutral-300 px-2.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green">
                             Download receipt
-                          </a>
+                          </ReceiptButton>
                         ) : <span className="text-xs text-neutral-400">After confirmation</span>}
                       </td>
                     </tr>

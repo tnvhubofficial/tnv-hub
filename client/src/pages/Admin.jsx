@@ -8,7 +8,7 @@ import { ActivationBatches, ReviewEdits, PreviousSiteBadge } from '../components
 import { interviewSheet } from '../lib/interviewSheet.mjs';
 import MemberName, { MemberDirectory } from '../components/admin/MemberName.jsx';
 import ReceiptButton from '../components/ReceiptButton.jsx';
-import { ReceiptSettings, MembershipFiling } from '../components/admin/ReceiptControls.jsx';
+import { ReceiptSettings } from '../components/admin/ReceiptControls.jsx';
 import CollaborationReview from '../components/admin/CollaborationReview.jsx';
 import FeedbackForm from '../components/form/Feedback.jsx';
 import { Editor, History, Roster, directory, recommend } from '../components/admin/Directory.jsx';
@@ -51,8 +51,9 @@ import AdminCoordinatorDonations from '../components/admin/AdminCoordinatorDonat
 import AdminInKindDonations from '../components/admin/AdminInKindDonations.jsx';
 import AdminAutoPay from '../components/admin/AdminAutoPay.jsx';
 import ModeSwitch from '../components/ModeSwitch.jsx';
-import AdminVisitorDonations from '../components/admin/AdminVisitorDonations.jsx';
-import PaymentReview, { paymentState, PAYMENT_LABEL } from '../components/admin/PaymentReview.jsx';
+import PaymentsHub, { paymentNav } from '../components/admin/PaymentsHub.jsx';
+import ModuleOverview from '../components/admin/ModuleOverview.jsx';
+import PaymentReview, { paymentState } from '../components/admin/PaymentReview.jsx';
 import { getDonationsList } from '../lib/donationService.js';
 import AdminCollabOps from '../components/admin/AdminCollabOps.jsx';
 const EmailManagement = lazy(() => import('../components/admin/EmailManagement.jsx'));
@@ -148,19 +149,17 @@ const approvalLine = a => {
 
 const NAV_LABELS = {
   dashboard: 'Overview',
-  visitorDonations: 'Visitor Donations',
-  donationReceipts: 'Donation Receipts',
   'members-queues': 'Verification Queues (TNV 365 / Free)',
   'members-pending': 'Pending Approval',
   'members-active': 'Active Members',
   'members-all': 'All Members',
   'members-tracking': 'Membership Tracking',
-  'members-edits': 'Portfolio approvals',
+  'members-edits': 'Member profile changes',
   'members-paid': 'Paid Members (₹365)',
   'members-blocked': 'Blocked Members',
   'members-ngo': 'Organisation Members',
   calls: 'Call Log Operations',
-  payments: 'Payment Tracking',
+  ...paymentNav, members:'Members overview', collaborations:'Collaborations', messages:'Send Message', 'birthday-overview':'Birthday Wishes',
   programmes: '₹365 Members: Food & Tree Planting',
   'collab-pending': 'Collaborations: Pending Applications',
   'collab-approved': 'Collaborations: Active Partners',
@@ -200,7 +199,6 @@ const NAV_LABELS = {
 // entries open an honest "not set up yet" page instead of showing made-up data
 const SOON_FEATURES = {
   // Members
-  donations: { title: 'Member Donations', icon: 'rupee', text: 'Record donations from members, issue receipts and see which payments succeeded.' },
   designations: { title: 'Designations', icon: 'designation', text: 'Manage the list of designations, such as District Coordinator, and mark them active or inactive.' },
   // Operations
   visitorCertificates: { title: 'Visitor Certificate Management', icon: 'idcard', text: 'Issue participation certificates to visitors and event attendees.' },
@@ -227,11 +225,15 @@ const SOON_FEATURES = {
 
 // The sidebar drop-down a view belongs to, so it opens when that view is shown
 const menuForNav = (nav) => {
+  if (nav in paymentNav || nav.startsWith('soon-donations-')) return 'payments';
+  if (nav === 'collaborations') return 'collab';
+  if (nav === 'birthday-overview') return 'birthdays';
+  if (nav === 'messages' || nav === 'members') return nav;
+  if (nav.startsWith('certificates')) return 'certificates';
   if (nav.startsWith('members-')) return 'members';
   if (nav.startsWith('soon-')) return nav.split('-')[1];
   if (nav === 'birthdays') return 'birthdays';
   if (nav.startsWith('messages-')) return 'messages';
-  if (nav === 'payments' || nav === 'programmes') return 'payments';
   if (nav.startsWith('collab-') || nav === 'members-ngo') return 'collab';
   if (nav.startsWith('events-') || nav === 'events') return 'events';
   if (nav.startsWith('tasks-') || nav === 'tasks') return 'tasks';
@@ -420,11 +422,10 @@ export default function Admin() {
   }, [activeNav, profileId]);
   const [blockingId, setBlockingId] = useState(null);
   const [birthdayTab, setBirthdayTab] = useState('today'); // 'today' | 'upcoming'
-  const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'unpaid' | 'pending' | 'paid'
   const [collab, setCollab] = useState({ status: 'loading', items: [] }); // status: 'loading' | 'ok' | 'unavailable'
 
   const [collabBusy, setCollabBusy] = useState(null);
-  const [openMenus, setOpenMenus] = useState({ members: true });
+  const [openMenus, setOpenMenus] = useState(() => ({ [menuForNav(activeNav) || 'members']: true }));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [queueError, setQueueError] = useState(false);
@@ -447,8 +448,8 @@ export default function Admin() {
   const [questions, setQuestions] = useState([]);
   const [allRecentCallLogs, setAllRecentCallLogs] = useState([]);
   const [viewingProofApplicant, setViewingProofApplicant] = useState(null);
+  const [paymentRevision,setPaymentRevision] = useState(0);
   const [paymentNotice, setPaymentNotice] = useState('');
-  const [verifyingPaymentId, setVerifyingPaymentId] = useState(null);
   async function openProof(applicant) {
     if (!applicant.has_payment_screenshot || applicant.payment_screenshot) {
       setViewingProofApplicant(applicant);
@@ -471,42 +472,6 @@ export default function Admin() {
   const loadPendingDonations = async () => {
     const res = await getDonationsList();
     if (res.ok) setPendingDonations(res.donations.filter(d => d.status === 'pending_verification').length);
-  };
-
-  const handleAdminVerifyPayment = async (applicantId, action = 'approve') => {
-    setVerifyingPaymentId(applicantId);
-    try {
-      const res = await api('/api/admin/verify-payment', {
-        method: 'POST',
-        token: getToken(),
-        body: { applicant_id: applicantId, action }
-      });
-      if (res.ok && res.data) {
-        setApplicants(prev => prev.map(a => {
-          if (a.id === applicantId) {
-            return {
-              ...a,
-              membership_paid: action === 'approve',
-              payment_status: action === 'approve' ? 'paid' : 'unpaid',
-              receipt_no: res.data.receipt_no || a.receipt_no,
-              membership_paid_at: action === 'approve' ? new Date().toISOString() : null,
-              payment_screenshot: action === 'approve' ? a.payment_screenshot : null,
-              has_payment_screenshot: action === 'approve' && a.has_payment_screenshot
-            };
-          }
-          return a;
-        }));
-        if (viewingProofApplicant?.id === applicantId) {
-          setViewingProofApplicant(null);
-        }
-      } else {
-        alert(res.data?.error || 'Failed to update payment status');
-      }
-    } catch (err) {
-      alert('Error updating payment: ' + err.message);
-    } finally {
-      setVerifyingPaymentId(null);
-    }
   };
 
   // New dashboard date-filter state (separate from existing metrics)
@@ -550,7 +515,9 @@ export default function Admin() {
   const pageSize = 20;
   const [page, setPage] = useState(1);
   // Sections and districts this admin may use (the Master Admin sees everything)
-  const [myAccess, setMyAccess] = useState({ master: true, modules: null, districts: [] });
+  const [myAccess, setMyAccess] = useState(() => ({
+    master: (adminUser?.role || adminUser?.profile?.role) === 'master_admin', modules: [], districts: []
+  }));
 
   // ----------------------------------------------------
   // CALL LOG MODEL STATE (Dedicated Modal & Actions)
@@ -578,6 +545,15 @@ export default function Admin() {
   const [scoreFeedback, setScoreFeedback] = useState('');
 
   // Aadhaar Passkey Reveal
+  const [showPassword, setShowPassword] = useState(false);
+  const unlockAttempt = useRef(0);
+  function cancelUnlock() {
+    unlockAttempt.current++;
+    setRevealingAadhaar(false);
+    setShowPassword(false);
+    setMasterPasskey('');
+    setShowAadhaarUnlockModal(false);
+  }
   const [masterPasskey, setMasterPasskey] = useState('');
   const [revealedAadhaar, setRevealedAadhaar] = useState('');
   const [revealingAadhaar, setRevealingAadhaar] = useState(false);
@@ -640,7 +616,7 @@ export default function Admin() {
     loadCollab();
     loadMyAccess();
     directory('roles').then(data => setRoles(data.roles || [])).catch(() => setRoles([]));
-    loadPendingDonations();
+    if (activeNav !== 'payments') loadPendingDonations();
     try {
       const [qRes, questRes] = await Promise.all([
         getQueue({ compact: true }),
@@ -1028,31 +1004,34 @@ export default function Admin() {
   const handleRevealAadhaar = async (e) => {
     e.preventDefault();
     if (!selectedApplicant) return;
-    if (!masterPasskey.trim()) {
+    if (!masterPasskey) {
       setAadhaarError('Enter admin password to unlock.');
       document.getElementById('admin-unlock-password')?.focus();
       return;
     }
+    const attempt = ++unlockAttempt.current;
     const request = evaluationRequest.current;
     setRevealingAadhaar(true);
     setAadhaarError('');
 
     try {
-      const res = await revealAadhaar(selectedApplicant.id, masterPasskey.trim());
-      if (request !== evaluationRequest.current) return;
+      const res = await revealAadhaar(selectedApplicant.id, masterPasskey);
+      if (attempt !== unlockAttempt.current || request !== evaluationRequest.current) return;
       if (res.ok && (res.data?.aadhaar || res.data?.aadhaar_number)) {
         setRevealedAadhaar(res.data.aadhaar || res.data.aadhaar_number);
         setMasterPasskey('');
         setShowAadhaarUnlockModal(false);
       } else {
-        setAadhaarError(res.data?.error || 'Incorrect admin password.');
-        return { ok: false, error: 'Could not verify admin password.' };
+        setAadhaarError(res.status === 401 ? 'Incorrect admin password.' :
+          res.status === 0 ? 'Network error. Check your connection and retry.' :
+          res.status >= 500 ? 'Verification service unavailable. Try again later.' :
+          res.data?.error || 'No identity number on file.');
       }
       return res;
     } catch (err) {
       if (request === evaluationRequest.current) setAadhaarError('Failed to verify admin password.');
     } finally {
-      setRevealingAadhaar(false);
+      if (attempt === unlockAttempt.current) setRevealingAadhaar(false);
     }
   };
 
@@ -1675,9 +1654,13 @@ export default function Admin() {
   const [ngoView, setNgoView] = useState(null); // { id, name }
 
   const openNav = (nav) => {
+    setShowAddMember(false);
+    setSidebarSearch('');
+    setPaymentNotice('');
+    if (nav === 'members') clearMemberFilters();
     setActiveNav(nav);
     const menu = menuForNav(nav);
-    if (menu) setOpenMenus(m => ({ ...m, [menu]: true }));
+    if (menu) setOpenMenus({[menu]: true});
     setFilterStatus('');
     setFilterFee(''); // a fee tab sets it again after opening the list
     setPage(1);
@@ -1906,7 +1889,7 @@ export default function Admin() {
   const safePage = Math.min(page, pageCount);
   const pagedApplicants = filteredApplicants.slice((safePage - 1) * pageSize, safePage * pageSize);
   const [photos, setPhotos] = useState({});
-  const listVisible = !profileId && (activeNav === 'calls' || (activeNav.startsWith('members-') && !['members-queues','members-tracking'].includes(activeNav)));
+  const listVisible = !profileId && (activeNav === 'members' || activeNav === 'calls' || (activeNav.startsWith('members-') && !['members-queues','members-tracking'].includes(activeNav)));
   const photoIds = (selectedApplicant ? [selectedApplicant] : listVisible ? pagedApplicants : [])
     .filter(row => row.id && !row.photo_path && !row.photo_url && !Object.hasOwn(photos, row.id))
     .map(row => row.id).join(',');
@@ -2045,7 +2028,7 @@ export default function Admin() {
       menus: [
         {
           id: 'members', module: 'members', label: 'Members Management', icon: 'users', badge: metrics.totalApplicants,
-          items: [...memberNav, ...(isMasterAdmin ? [{ id:'members-edits',label:'Portfolio approvals' }] : []), { id: 'add-member', label: 'Add Member' }]
+          items: [...memberNav, ...(isMasterAdmin ? [{ id:'members-edits',label:'Member profile changes' }] : []), { id: 'add-member', label: 'Add Member' }]
         },
         {
           id: 'collab', module: 'collab', label: 'Collaborations', icon: 'briefcase',
@@ -2059,11 +2042,11 @@ export default function Admin() {
           ]
         },
         {
-          id: 'payments', module: 'payments', label: 'Payments & ₹365 Members', icon: 'rupee', badge: `${metrics.paidApplicants}/${metrics.totalApplicants}`,
-          items: [
-            { id: 'payments', label: 'Payment Tracking' },
-            { id: 'programmes', label: 'Food & Tree Planting', count: metrics.paidApplicants }
-          ]
+          id:'payments', module:canOpen('payments') ? 'payments' : 'donations', label:'Payments', icon:'rupee',
+          badge: canOpen('donations') && pendingDonations || undefined,
+          items:Object.entries(paymentNav).filter(([key]) =>
+            ['payments','donationReceipts'].includes(key) || canOpen(['membership','programmes'].includes(key) ? 'payments' : 'donations')
+          ).map(([id,label]) => ({id,label}))
         },
         {
           id: 'birthdays', module: 'birthdays', label: 'Birthday Wishes', icon: 'cake', badge: birthdays.today.length + birthdays.upcoming.length,
@@ -2089,21 +2072,8 @@ export default function Admin() {
             { id: 'certificates-active', label: 'Active Certificates' }
           ]
         },
-        { ...soonMenu('donations', [['all', 'All Donations'], ['paid', 'Paid / Success']]), module: 'donations' },
         { id: 'designations', label:'Designations', icon:'designation', module:'members', nav:'members-all' }
       ]
-    },
-    {
-      title: 'Donations',
-      menus: [
-        { id: 'visitorDonations', label: 'Visitor Donations', icon: 'heart', nav: 'visitorDonations', badge: pendingDonations || undefined },
-        { id: 'donationReceipts', label: 'Donation Receipts', icon: 'receipt', nav: 'donationReceipts' },
-        { id: 'crowdfunding', label: 'Crowdfunding Campaigns', icon: 'bolt', nav: 'crowdfunding' },
-        { id: 'beneficiaries', label: 'Beneficiaries Register', icon: 'users', nav: 'beneficiaries' },
-        { id: 'coordinatorDonations', label: 'Coordinator Collections', icon: 'heart', nav: 'coordinatorDonations' },
-        { id: 'otherDonations', label: 'In-Kind / Material Gifts', icon: 'heart', nav: 'otherDonations' },
-        { id: 'autoPay', label: 'Recurring Pledges', icon: 'card', nav: 'autoPay' }
-      ].map(m => ({ ...m, module: 'donations' }))
     },
     {
       title: 'Operations',
@@ -2132,6 +2102,10 @@ export default function Admin() {
     .map(section => ({ ...section, menus: section.menus.filter(m => canOpen(m.module)) }))
     .filter(section => section.menus.length > 0);
 
+  const parentNav = id => ({collab:'collaborations', birthdays:'birthday-overview'}[id] || id);
+  const overview = sidebarSections.flatMap(section=>section.menus)
+    .find(menu=>menu.items && menu.id !== 'payments' && parentNav(menu.id)===activeNav);
+  const paymentView = activeNav.startsWith('soon-donations-') ? 'memberDonations' : activeNav;
   const monthlyMax = Math.max(1, ...monthlyRegistrations.map(m => Math.max(m.registered, m.approved)));
 
   const handleLogout = () => {
@@ -2208,7 +2182,11 @@ export default function Admin() {
               aria-label="Search menu options"
               placeholder="Search menu options..."
               value={sidebarSearch}
-              onChange={(e) => setSidebarSearch(e.target.value)}
+              onChange={e => {
+                setSidebarSearch(e.target.value);
+                if (e.target.value.trim()) setOpenMenus(Object.fromEntries(sidebarSections.flatMap(s =>
+                  s.menus.filter(m => m.items).map(m => [m.id,true]))));
+              }}
               className="w-full bg-black/20 text-emerald-100 text-xs rounded-xl pl-8 pr-3 py-2 border border-emerald-950/80 focus:outline-none focus:border-brand-yellow placeholder-emerald-400/40"
             />
             <svg
@@ -2292,15 +2270,16 @@ export default function Admin() {
                       </button>
                     );
                   }
-                  const open = Boolean(sidebarSearch.trim()) || Boolean(openMenus[menu.id]);
-                  const holdsActive = menu.items.some(i => i.id && i.id === activeNav);
+                  const open = Boolean(openMenus[menu.id]);
+                  const holdsActive = parentNav(menu.id) === activeNav || menu.items.some(i => i.id && i.id === activeNav);
                   return (
                     <div key={menu.id}>
+                      <div className="flex items-center">
                       <button
                         type="button"
-                        onClick={() => setOpenMenus(m => ({ ...m, [menu.id]: !m[menu.id] }))}
+                        onClick={() => openNav(parentNav(menu.id))}
                         aria-expanded={open}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${holdsActive ? 'bg-white/10 text-white' : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${holdsActive ? 'bg-white/10 text-white' : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
                           }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
@@ -2309,11 +2288,15 @@ export default function Admin() {
                         </span>
                         <span className="flex items-center gap-1.5 shrink-0">
                           {menu.badge ? <span className={navBadgeClass(false)}>{menu.badge}</span> : null}
+                        </span>
+                      </button>
+                      <button type="button" aria-label={'Toggle ' + menu.label} aria-expanded={open}
+                        className="p-3 rounded-lg hover:bg-white/10" onClick={() => setOpenMenus(m => ({...m,[menu.id]:!m[menu.id]}))}>
                           <svg className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
                           </svg>
-                        </span>
                       </button>
+                      </div>
 
                       {open && (
                         <div className="mt-1 mb-2 ml-5 pl-3 border-l border-emerald-800/80 space-y-0.5">
@@ -2496,15 +2479,11 @@ export default function Admin() {
                   {/* The admin's own ID card and appointment letter (Master Admin included) */}
                   {myDocumentId && (
                     <>
-                      <a
-                        href={`/api/id-card/${encodeURIComponent(myDocumentId)}.pdf?t=${encodeURIComponent(getToken() || '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-white text-brand-green-dark border border-brand-green/40 hover:bg-brand-green-tint"
+                      <ReceiptButton cardId={myDocumentId} className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-white text-brand-green-dark border border-brand-green/40 hover:bg-brand-green-tint"
                       >
                         <StatIcon name="idcard" className="w-3.5 h-3.5" />
                         My ID Card
-                      </a>
+                      </ReceiptButton>
                       <a
                         href={`/api/appointment/${encodeURIComponent(myDocumentId)}.pdf?t=${encodeURIComponent(getToken() || '')}`}
                         target="_blank"
@@ -3289,16 +3268,27 @@ export default function Admin() {
               </details>)}
             </section>
 
-          ) : (activeNav === 'crowdfunding' || activeNav.startsWith('crowdfunding') || soonKey === 'crowdfunding') ? (
-            <AdminCrowdfunding />
-          ) : (activeNav === 'beneficiaries' || activeNav.startsWith('beneficiaries') || soonKey === 'beneficiaries') ? (
-            <AdminBeneficiaries />
-          ) : (activeNav === 'coordinatorDonations' || activeNav.startsWith('coordinatorDonations') || soonKey === 'coordinatorDonations') ? (
-            <AdminCoordinatorDonations />
-          ) : (activeNav === 'otherDonations' || activeNav.startsWith('otherDonations') || soonKey === 'otherDonations') ? (
-            <AdminInKindDonations />
-          ) : (activeNav === 'autoPay' || activeNav.startsWith('autoPay') || soonKey === 'autoPay') ? (
-            <AdminAutoPay />
+          ) : paymentView in paymentNav ? (
+            <PaymentsHub nav={paymentView} go={openNav} members={applicants} districts={TN_DISTRICTS}
+              allowFees={canOpen('payments')} allowDonations={canOpen('donations')}
+              profile={handleOpenEvaluation} review={openProof} notice={paymentNotice} onCount={setPendingDonations}
+              revision={paymentRevision} dismiss={()=>setPaymentNotice('')}
+              manageFees={isMasterAdmin || adminUser?.role === 'admin'}>
+              {refresh => <>
+                {paymentView==='programmes' && canOpen('payments') && <ProgrammeMembers members={applicants}
+                  onUpdate={(id, programme) => setApplicants(list => list.map(a => a.id === id ? {...a,programme} : a))}/>}
+                {canOpen('donations') && <>
+                  {paymentView==='crowdfunding' && <AdminCrowdfunding/>}
+                  {paymentView==='beneficiaries' && <AdminBeneficiaries/>}
+                  {paymentView==='coordinatorDonations' && <AdminCoordinatorDonations onChanged={refresh}/>}
+                  {paymentView==='otherDonations' && <AdminInKindDonations/>}
+                  {paymentView==='autoPay' && <AdminAutoPay onChanged={refresh}/>}
+                </>}
+              </>}
+            </PaymentsHub>
+          ) : overview && activeNav !== 'members' ? (
+            <ModuleOverview key={overview.id} menu={overview} collab={collab} members={applicants}
+              go={item=>{ if (item.tab) setBirthdayTab(item.tab); openNav(item.id); }}/>
           ) : activeNav.startsWith('messages-') ? (
             <SendMessage members={applicants} initialTab={activeNav === 'messages-notices' ? 'notices' : 'compose'} />
           ) : activeNav === 'members-edits' && isMasterAdmin ? (
@@ -3307,11 +3297,6 @@ export default function Admin() {
           ) : activeNav === 'emailManagement' ? (
             <>{isMasterAdmin && <ActivationBatches/>}
             <EmailManagement members={applicants} adminEmail={getCurrentUser()?.email || ''} /></>
-          ) : activeNav === 'programmes' ? (
-            <ProgrammeMembers
-              members={applicants}
-              onUpdate={(id, programme) => setApplicants(list => list.map(a => (a.id === id ? { ...a, programme } : a)))}
-            />
           ) : activeNav === 'access' ? (
             isMasterAdmin ? (
               <AdminAccess members={applicants} districts={TN_DISTRICTS} onChanged={loadPortalData} />
@@ -3373,171 +3358,6 @@ export default function Admin() {
             <CollaborationReview key={activeNav} status={activeNav.slice(7)} data={collab} master={isMasterAdmin}
               reload={loadCollab} decide={handleCollabDecision} busy={collabBusy} members={applicants}
               openMember={handleOpenEvaluation} openMembers={openNgoMembers} timeAgo={timeAgo} />
-          ) : activeNav === 'payments' ? (
-            <section className="bg-white rounded-2xl shadow-sm border border-brand-green-tint p-5 sm:p-6">
-              {(isMasterAdmin || adminUser?.role === 'admin') && <MembershipFiling />}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-                <div>
-                  <h3 className="font-bold text-brand-green-dark text-base font-display">Payment Tracking & Proof Verification</h3>
-                  <p className="text-xs text-neutral-muted mt-0.5">₹{MEMBERSHIP_FEE} annual fee. Review candidate screenshots, verify bank credits, and issue receipts.</p>
-                </div>
-                <div className="flex rounded-xl bg-neutral-100 p-1 text-xs font-bold flex-wrap gap-1">
-                  {[
-                    { id: 'all', label: `All (${applicants.length})` },
-                    { id: 'pending', label: `Proof sent (${applicants.filter(a => paymentState(a) === 'pending').length})` },
-                    { id: 'paid', label: `Paid (${applicants.filter(a => paymentState(a) === 'paid').length})` },
-                    { id: 'rejected', label: `Rejected (${applicants.filter(a => paymentState(a) === 'rejected').length})` },
-                    { id: 'unpaid', label: `Not paid (${applicants.filter(a => paymentState(a) === 'unpaid').length})` }
-                  ].map(tab => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setPaymentFilter(tab.id)}
-                      className={`min-h-9 px-3 rounded-lg transition-colors ${paymentFilter === tab.id ? 'bg-white text-brand-green-dark shadow-sm' : 'text-neutral-600 hover:text-neutral-900'}`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {paymentNotice && (
-                <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
-                  <span>{paymentNotice}</span>
-                  <button type="button" onClick={() => setPaymentNotice('')} aria-label="Dismiss message" className="opacity-70 hover:opacity-100">×</button>
-                </div>
-              )}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-                {[
-                  { label: 'Collected', value: `₹${metrics.totalMembershipFees.toLocaleString('en-IN')}` },
-                  { label: 'Collected this month', value: `₹${quickStats.feesThisMonth.toLocaleString('en-IN')}` },
-                  { label: 'Awaiting payment', value: metrics.totalApplicants - metrics.paidApplicants }
-                ].map(c => (
-                  <div key={c.label} className="rounded-xl bg-neutral-bg p-4">
-                    <p className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500">{c.label}</p>
-                    <p className="mt-1 font-display text-xl font-black text-neutral-900">{c.value}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] text-neutral-600 font-bold uppercase tracking-wider text-[0.625rem] border-b border-neutral-200">
-                    <tr>
-                      <th className="py-3 px-3">Member</th>
-                      <th className="py-3 px-3">Registered</th>
-                      <th className="py-3 px-3">Fee Status</th>
-                      <th className="py-3 px-3">Proof / UTR</th>
-                      <th className="py-3 px-3">Action</th>
-                      <th className="py-3 px-3">Paid Date & Receipt</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {applicants
-                      .filter(a => paymentFilter === 'all' || paymentState(a) === paymentFilter)
-                      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-                      .map(a => {
-                        const pState = paymentState(a);
-                        const lastDecision = pState !== 'pending' && (a.payment_decisions || [])[0];
-                        return (
-                          <tr key={a.id} className="hover:bg-neutral-50/60 transition-colors">
-                            <td className="py-3 px-3">
-                              <div className="font-bold text-neutral-900"><MemberName person={a} memberId={a.id} /></div>
-                              <div className="text-[0.6875rem] text-neutral-500">{a.phone} · {a.district_name || 'Tamil Nadu'}</div>
-                            </td>
-                            <td className="py-3 px-3 text-neutral-600">{formatShortDate(a.created_at)}</td>
-                            <td className="py-3 px-3">
-                              <span className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold border ${pState === 'paid' ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : pState === 'pending' ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                  : pState === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                    : 'bg-neutral-100 text-neutral-600 border-neutral-200'
-                                }`}>
-                                {PAYMENT_LABEL[pState][0]}
-                              </span>
-                              {lastDecision && (
-                                <div className="mt-1 text-[0.625rem] text-neutral-500">
-                                  {lastDecision.edit ? 'Changed' : lastDecision.action === 'approve' ? 'Approved' : 'Rejected'} by {lastDecision.by}
-                                </div>
-                              )}
-                            </td>
-                            <td className="py-3 px-3">
-                              {a.payment_screenshot || a.has_payment_screenshot ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openProof(a)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-[0.6875rem] border border-emerald-200 transition-colors"
-                                >
-                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                  </svg>
-                                  <span>View Screenshot</span>
-                                </button>
-                              ) : a.gateway_ref ? (
-                                <span className="font-mono text-[0.6875rem] text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded">
-                                  {a.gateway_ref}
-                                </span>
-                              ) : (
-                                <span className="text-[0.6875rem] text-neutral-400 italic">No proof yet</span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3">
-                              {pState === 'pending' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openProof(a)}
-                                  className="min-h-8 px-3 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white font-bold text-[0.6875rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green focus-visible:ring-offset-1"
-                                >
-                                  Review
-                                </button>
-                              ) : pState === 'paid' || pState === 'rejected' ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openProof(a)}
-                                  className="min-h-8 px-3 rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 font-bold text-[0.6875rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
-                                >
-                                  Edit decision
-                                </button>
-                              ) : (
-                                <span className="text-[0.6875rem] text-neutral-400">—</span>
-                              )}
-                            </td>
-                            <td className="py-3 px-3 text-neutral-600">
-                              {pState === 'paid' ? (
-                                <div>
-                                  {a.receipt_no ? (
-                                    <ReceiptButton
-                                      number={a.receipt_no}
-                                      className="font-bold text-brand-green-dark hover:underline inline-flex items-center gap-1 text-[0.6875rem]"
-                                    >
-                                      <span>{a.receipt_no}</span>
-                                      <svg className="w-3 h-3 text-brand-green" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                      </svg>
-                                    </ReceiptButton>
-                                  ) : (
-                                    <div className="font-bold text-neutral-800">Verified</div>
-                                  )}
-                                  <div className="text-[0.625rem] text-neutral-400">{formatShortDate(a.membership_paid_at) || 'Recorded'}</div>
-                                </div>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                  </tbody>
-                </table>
-                {applicants.length === 0 && <p className="py-10 text-center text-sm text-neutral-500">No members yet.</p>}
-              </div>
-            </section>
-          ) : (activeNav === 'visitorDonations' || activeNav === 'donationReceipts') ? (
-            <AdminVisitorDonations
-              key={activeNav}
-              mode={activeNav === 'donationReceipts' ? 'receipts' : 'donations'}
-              onCountChange={setPendingDonations}
-            />
           ) : activeNav === 'birthdays' ? (
             <BirthdayWishes openMember={handleOpenEvaluation} key={birthdayTab} members={applicants} initialRange={birthdayTab === 'today' ? 'today' : 'month30'} />
           ) : activeNav === 'members-tracking' ? (
@@ -3554,6 +3374,7 @@ export default function Admin() {
             />
           ) : activeNav === 'dashboard' ? null : (
             <div className="space-y-5">
+              {overview && activeNav==='members' && <ModuleOverview menu={overview} collab={collab} members={applicants} go={item=>openNav(item.id)}/>}
               {activeNav==='members-all' && <Roster members={applicants} open={handleOpenEvaluation} call={handleOpenCallModal} roles={roles} setRoles={setRoles} master={isMasterAdmin}/>}
               {/* Member overview: coloured counts, each opens its list */}
               {activeNav.startsWith('members-') && (
@@ -4268,7 +4089,7 @@ export default function Admin() {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
                 </svg>
-                {activeNav==='birthdays'?'Back to birthdays':'Back to list'}
+                {paymentView in paymentNav ? 'Back to payments' : activeNav==='birthdays'?'Back to birthdays':'Back to list'}
               </button>
             </div>
 
@@ -4610,6 +4431,7 @@ export default function Admin() {
                                     onClick={() => {
                                       setAadhaarError('');
                                       setMasterPasskey('');
+                                      setShowPassword(false);
                                       setShowAadhaarUnlockModal(true);
                                     }}
                                     title="Unlock to view full number"
@@ -4638,16 +4460,16 @@ export default function Admin() {
                     );
                   })()}
 
-                  {/* Admin Password Prompt Modal to Unlock Aadhaar / Passport */}
+                  {/* Master Admin Password Prompt Modal to Unlock Aadhaar / Passport */}
                   {showAadhaarUnlockModal && (
-                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" onClick={() => setShowAadhaarUnlockModal(false)}>
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4" onClick={() => cancelUnlock()}>
                       <div
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="unlock-id-title"
                         className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl space-y-4"
                         onClick={e => e.stopPropagation()}
-                        onKeyDown={e => { if (e.key === 'Escape') setShowAadhaarUnlockModal(false); }}
+                        onKeyDown={e => { if (e.key === 'Escape') cancelUnlock(); }}
                       >
                         <div className="flex items-center justify-between">
                           <h3 id="unlock-id-title" className="font-display text-base font-bold text-brand-green-dark flex items-center gap-2">
@@ -4656,11 +4478,11 @@ export default function Admin() {
                             </svg>
                             Unlock {selectedApplicant.id_type === 'passport' ? 'Passport Number' : 'Aadhaar Number'}
                           </h3>
-                          <button type="button" onClick={() => setShowAadhaarUnlockModal(false)} className="text-neutral-400 hover:text-neutral-700 font-bold text-sm">
+                          <button type="button" onClick={() => cancelUnlock()} className="text-neutral-400 hover:text-neutral-700 font-bold text-sm">
                             ✕
                           </button>
                         </div>
-                        <FeedbackForm successMessage="Identity verified." onSubmit={handleRevealAadhaar} className="space-y-3">
+                        <form autoComplete="off" onSubmit={handleRevealAadhaar} className="space-y-3">
                           {aadhaarError && (
                             <div role="alert" tabIndex={-1} className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold">
                               {aadhaarError}
@@ -4668,25 +4490,35 @@ export default function Admin() {
                           )}
                           <div>
                             <label htmlFor="admin-unlock-password" className="block text-xs font-bold text-neutral-800 mb-1">
-                              Admin Password
+                              Master Admin Password
                             </label>
+                            <div className="relative">
                             <input
                               id="admin-unlock-password"
-                              type="password"
-                              autoFocus
+                              type={showPassword ? 'text' : 'password'}
+                              autoComplete="new-password" data-1p-ignore="true" data-lpignore="true"
+                              readOnly onFocus={e => { e.target.readOnly = false; }}
                               required
                               aria-invalid={aadhaarError ? 'true' : 'false'}
                               placeholder="Enter admin password"
                               value={masterPasskey}
                               onChange={(e) => { setMasterPasskey(e.target.value); if (aadhaarError) setAadhaarError(''); }}
-                              onBlur={() => { if (!masterPasskey.trim()) setAadhaarError('Enter admin password to unlock.'); }}
-                              className={`w-full p-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-brand-green focus:border-brand-green ${aadhaarError ? 'border-rose-500' : 'border-neutral-300'}`}
+
+                              className={`w-full p-2.5 pr-12 rounded-xl border text-sm focus:ring-2 focus:ring-brand-green focus:border-brand-green ${aadhaarError ? 'border-rose-500' : 'border-neutral-300'}`}
                             />
+                            <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                              className="absolute right-0 top-0 p-3 text-brand-green" onClick={() => setShowPassword(v => !v)}>
+                              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+                                {showPassword && <path d="M3 3L21 21"/>}
+                              </svg>
+                            </button>
+                            </div>
                           </div>
                           <div className="flex items-center justify-end gap-2 pt-1">
                             <button
                               type="button"
-                              onClick={() => setShowAadhaarUnlockModal(false)}
+                              onClick={() => cancelUnlock()}
                               className="px-4 py-2 rounded-xl border border-neutral-300 text-xs font-bold text-neutral-700 hover:bg-neutral-50"
                             >
                               Cancel
@@ -4699,7 +4531,7 @@ export default function Admin() {
                               {revealingAadhaar ? 'Verifying...' : 'Unlock'}
                             </button>
                           </div>
-                        </FeedbackForm>
+                        </form>
                       </div>
                     </div>
                   )}
@@ -4726,19 +4558,14 @@ export default function Admin() {
                         </div>
                         <span className="text-xs font-bold text-brand-green group-hover:underline">Download</span>
                       </ReceiptButton>
-                      <a
-                        href={`/api/id-card/${encodeURIComponent(selectedApplicant.id)}.pdf?t=${encodeURIComponent(getToken() || '')}`}
-                        onClick={e => { if (selectedApplicant.status !== 'approved') { e.preventDefault(); setDocNotice('ID card'); } }}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-2.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between group"
+                      <ReceiptButton cardId={selectedApplicant.status === 'approved' ? selectedApplicant.id : null} onClick={() => setDocNotice('ID card')} className="p-2.5 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 hover:shadow-xs transition-all flex items-center justify-between group"
                       >
                         <div>
                           <div className="font-bold text-neutral-900 text-xs">ID Card</div>
                           <div className="text-[0.625rem] text-neutral-500 mt-0.5">Portrait & QR</div>
                         </div>
                         <span className="text-xs font-bold text-brand-green group-hover:underline">Download</span>
-                      </a>
+                      </ReceiptButton>
                       <a
                         href={`/api/appointment/${encodeURIComponent(selectedApplicant.id)}.pdf?t=${encodeURIComponent(getToken() || '')}`}
                         onClick={e => { if (selectedApplicant.status !== 'approved') { e.preventDefault(); setDocNotice('Appointment letter'); } }}
@@ -4887,6 +4714,7 @@ export default function Admin() {
             setApplicants(prev => prev.map(x => (x.id === updated.id ? { ...x, ...updated } : x)));
             setViewingProofApplicant(null);
             setPaymentNotice(text);
+            setPaymentRevision(n=>n+1);
           }}
         />
       )}

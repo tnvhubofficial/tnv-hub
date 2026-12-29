@@ -442,6 +442,23 @@ async function refreshSession(refreshToken) {
 /**
  * 7. Get user profile from JWT
  */
+// Resolve the sign-in email from Auth, since contact emails can differ.
+async function confirmSessionPassword(token, expectedId, password) {
+  const current = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: getUserHeaders(token) });
+  if (!current.ok) throw new Error('Session lookup failed');
+  const identity = await current.json();
+  if (!identity.email || identity.id !== expectedId) return false;
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: getAnonHeaders(), body: JSON.stringify({ email: identity.email, password })
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (result.error_code === 'invalid_credentials' || response.status === 401) return false;
+    throw new Error('Authentication service unavailable');
+  }
+  return Boolean(result.access_token && result.user?.id === expectedId);
+}
+
 async function getProfileFromToken(token) {
   // 1. Verify user with Supabase Auth
   const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
@@ -875,6 +892,7 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
             ...applicant,
             payment_status: proof.status || 'pending_verification',
             payment_submitted_at: proof.created_at || null,
+            receipt_no: proof.status === 'paid' ? proof.receipt_no : null,
             ...(compact ? { has_payment_screenshot: Boolean(proof.screenshot) }
               : { payment_screenshot: proof.screenshot || applicant.payment_screenshot || null }),
             gateway_ref: proof.gateway_ref || applicant.gateway_ref || null
@@ -1453,7 +1471,7 @@ module.exports = {
   resolveUserForReset,
   updateUserPassword,
   getVerificationTargets,
-  getProfileFromToken,
+  getProfileFromToken, confirmSessionPassword,
   getProfileById,
   listVerificationProfiles,
   updateVerificationProfile,

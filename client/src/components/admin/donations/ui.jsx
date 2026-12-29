@@ -53,7 +53,7 @@ export function StatGrid({ items, cols = 4 }) {
       {items.map(card => (
         <div key={card.label} className="flex min-w-0 flex-col rounded-xl border border-neutral-200 bg-white p-4">
           <dt className="text-[0.8125rem] font-semibold leading-snug text-neutral-600">{card.label}</dt>
-          <dd className="mt-3 truncate font-display text-[1.625rem] font-bold leading-none tabular-nums text-neutral-ink">{card.value}</dd>
+          <dd className="mt-3 break-words font-display text-xl sm:text-[1.625rem] font-bold leading-none tabular-nums text-neutral-ink">{card.value}</dd>
           {card.note && (
             <dd className="mt-auto flex min-w-0 items-start gap-1.5 pt-2.5 text-xs leading-snug text-neutral-muted">
               {card.attention && <span aria-hidden="true" className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${card.attention === 'rose' ? 'bg-rose-500' : 'bg-amber-500'}`} />}

@@ -52,7 +52,7 @@ export async function api(path, { method = 'GET', body, token, timeoutMs = 15000
       signal: controller.signal
     });
     if (res.ok && res.headers?.get('content-type')?.includes('application/pdf')) {
-      return { ok: true, status: res.status, data: await res.blob() };
+      return { ok: true, status: res.status, data: await res.blob(), verificationPath: res.headers.get("X-Verification-Path") };
     }
     const data = await res.json().catch(err => {
       if (res.ok && res.status !== 204) throw err;
@@ -60,7 +60,7 @@ export async function api(path, { method = 'GET', body, token, timeoutMs = 15000
     });
 
     // Intercept 401 Unauthorized for authenticated endpoints
-    if (res.status === 401 && token && !_isRetry && path !== '/api/auth/refresh') {
+    if (res.status === 401 && data?.code !== 'invalid_admin_password' && token && !_isRetry && path !== '/api/auth/refresh') {
       if (token !== getToken()) return { ok: false, status: 401, data };
       if (!refreshPromise) {
         refreshPromise = performRefresh().finally(() => {

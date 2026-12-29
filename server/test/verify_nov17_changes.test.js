@@ -151,6 +151,14 @@ async function run() {
     const receiptPath = '/api/receipts/' + encodeURIComponent(approvePay.data.receipt_no) + '.pdf';
     ok((await call('GET', receiptPath, undefined, payer.data.session.access_token)).status === 200, 'Member opens encoded PDF URL');
     ok((await call('GET', '/api/membership-receipts?filing=1', undefined, payer.data.session.access_token)).status === 403, 'Members cannot export private details');
+    const ledgerPath = '/api/membership-receipts?ledger=1';
+    ok((await call('GET', ledgerPath, undefined, payer.data.session.access_token)).status === 403, 'Members cannot read the admin ledger');
+    const ledger = await call('GET', ledgerPath, undefined, A);
+    ok(ledger.data.receipts.some(r => r.profile_id === payerId && r.pan_number === proof.pan_number), 'Admin ledger contains linked receipt details');
+    const verifyPath = '/api/verify-receipt/' + encodeURIComponent(approvePay.data.receipt_no);
+    const publicCheck = await call('GET', verifyPath);
+    ok(publicCheck.data.verified && publicCheck.data.receipt.membership && !publicCheck.data.receipt.pan_number &&
+      !publicCheck.data.receipt.profile_id, 'Public membership verification excludes personal details');
     const filing = () => call('GET', '/api/membership-receipts?filing=1', undefined, A);
     ok((await filing()).data.receipts.some(p => p.receipt_no === approvePay.data.receipt_no && p.pan_number === proof.pan_number), 'Verified membership is exportable');
     const archive = await call('GET', '/api/membership-receipts', undefined, payer.data.session.access_token);
@@ -161,6 +169,7 @@ async function run() {
     ok(noRemark.status === 400 && noRemark.data.field === 'remark', 'Changing a decision needs a remark');
     const rejectPay = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'reject', remark: 'Credit was reversed by the bank' }, A);
     ok(rejectPay.status === 200 && rejectPay.data.status === 'rejected' && rejectPay.data.payment_decisions[0].edit === true, 'Approved payment changed to rejected with the remark');
+    ok((await call('GET', verifyPath)).status === 404, 'Reversed payment no longer verifies');
     ok(!(await filing()).data.receipts.some(p => p.receipt_no === approvePay.data.receipt_no), 'Void receipts are excluded');
     const rowRejected = (await queue()).find(r => r.id === payerId);
     ok(rowRejected.payment_status === 'rejected' && !rowRejected.membership_paid && rowRejected.payment_screenshot, 'Rejected payment keeps its screenshot so it can be looked at again');

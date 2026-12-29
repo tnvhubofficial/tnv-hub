@@ -3583,7 +3583,6 @@ export default function Dashboard() {
   const joinedDate = new Date(profile.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
   const authToken = getToken();
   const cacheKey = profile.approved_at || profile.updated_at || profile.status || '1';
-  const idCardPdfUrl = `/api/id-card/${profile.id}.pdf?v=${encodeURIComponent(cacheKey)}${authToken ? `&t=${encodeURIComponent(authToken)}` : ''}`;
   const apptPdfUrl = `/api/appointment/${profile.id}.pdf?v=${encodeURIComponent(cacheKey)}${authToken ? `&t=${encodeURIComponent(authToken)}` : ''}`;
   const canonicalId = canonicalMemberId(profile);
   const memberId = formatDisplayMemberId(profile);
@@ -4219,14 +4218,10 @@ export default function Dashboard() {
                       <span>{isPaid ? renewalAvailability : membershipLabels.actionLabelWithAmount}</span>
                     </button>
               )}
-                    <a
-                      href={isApproved ? idCardPdfUrl : '/id-card'}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-outline py-2.5 px-5 text-xs font-bold font-display flex items-center justify-center gap-1.5"
+                    <ReceiptButton cardId={isApproved ? profile.id : null} onClick={() => navigate('/id-card')} className="btn-outline py-2.5 px-5 text-xs font-bold font-display flex items-center justify-center gap-1.5"
                     >
                       <span>Official ID Card (PDF)</span>
-                    </a>
+                    </ReceiptButton>
                   </div>
                 </div>
               </div>
@@ -4535,15 +4530,11 @@ export default function Dashboard() {
                       </button>
                     </div>
 
-                    <a
-                      href={idCardPdfUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-register py-2 px-5 text-xs font-bold shadow-sm font-display inline-flex items-center gap-2"
+                    <ReceiptButton cardId={profile.id} className="btn-register py-2 px-5 text-xs font-bold shadow-sm font-display inline-flex items-center gap-2"
                     >
                       <span>Download ID Card (PDF)</span>
                       <span>&darr;</span>
-                    </a>
+                    </ReceiptButton>
                   </div>
                 </div>
 
@@ -5526,13 +5517,10 @@ export default function Dashboard() {
                           <div className="font-bold text-neutral-900">Official Volunteer ID Card</div>
                           <div className="text-[0.6875rem] text-neutral-500">Includes QR Code & District Badge</div>
                         </div>
-                        <a
-                          href={`${idCardPdfUrl}${idCardPdfUrl.includes('?') ? '&' : '?'}download=1`}
-                          download={`TNV-ID-Card-${profile.username || 'Volunteer'}.pdf`}
-                          className="btn-outline px-3 py-1.5 text-xs font-bold font-display"
+                        <ReceiptButton cardId={profile.id} className="btn-outline px-3 py-1.5 text-xs font-bold font-display"
                         >
                           Download PDF
-                        </a>
+                        </ReceiptButton>
                       </div>
 
                       <div className="flex items-center justify-between p-3 rounded-xl border border-brand-green/20 bg-brand-green-tint/20">

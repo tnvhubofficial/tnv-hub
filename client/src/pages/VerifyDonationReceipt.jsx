@@ -61,7 +61,7 @@ export default function VerifyDonationReceipt() {
             <img src="/tnv-logo.png" alt="" className="h-10 w-10 object-contain" />
             <span>
               <span className="block font-display text-sm font-bold text-brand-green-dark">Tamil Nadu Volunteers</span>
-              <span className="block text-xs text-neutral-500">Donation receipt check</span>
+              <span className="block text-xs text-neutral-500">Receipt check</span>
             </span>
           </Link>
           <Link to="/" className="text-xs font-semibold text-brand-green hover:underline">Home</Link>
@@ -120,20 +120,20 @@ export default function VerifyDonationReceipt() {
                 <svg aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                 <div>
                   <h1 className="font-display text-lg font-bold text-emerald-900">Genuine receipt</h1>
-                  <p className="text-sm text-emerald-800">Issued by {TRUST.name} for a donation confirmed with the bank.</p>
+                  <p className="text-sm text-emerald-800">Issued by {TRUST.name} for a verified {r.membership ? 'membership payment' : 'donation'}.</p>
                 </div>
               </div>
               <dl className="px-5 py-2">
                 <Row label="Receipt number" mono>{r.receipt_no}</Row>
                 <Row label="Amount">{inr(r.amount)}</Row>
-                <Row label="Donor">{r.donor_name}</Row>
+                {r.donor_name && <Row label="Donor">{r.donor_name}</Row>}
                 <Row label="Date">{date(r.created_at)}</Row>
                 {r.pan_number && <Row label="Donor PAN" mono>{r.pan_number}</Row>}
                 <Row label="Towards">{r.campaign_title || r.tier_label || 'General donation'}</Row>
                 <Row label="Trust PAN" mono>{r.pan_trust || TRUST.pan}</Row>
               </dl>
               <p className="border-t border-neutral-100 bg-neutral-50 px-5 py-3 text-xs leading-relaxed text-neutral-600">
-                Official payment receipt. The full PDF is sent privately to the donor.
+                Official payment receipt. The full PDF is private.
               </p>
             </article>
           )}

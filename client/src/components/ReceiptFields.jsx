@@ -1,3 +1,4 @@
+import { DISTRICTS } from '../data/districts.js';
 const fields = [
   ['pan_number', 'PAN Number', 'Enter PAN Number'],
   ['bank_name', 'Bank Name', 'Enter Bank Name'],
@@ -27,6 +28,12 @@ export default function ReceiptFields({ value, onChange, profile, amount, desk }
       {Object.entries({ Name: profile.full_name, 'Email Id': profile.email, 'Mobile Number': profile.phone, Amount: '₹' + amount }).map(([label, text]) =>
         <label key={label}>{label}<input className={input} value={text || ''} readOnly /></label>)}
     </div>}
+    {!profile && <label className="block">District (optional)
+      <select className={input} value={value.district || ''} onChange={e => set('district', e.target.value)}>
+        <option value="">Choose a district</option>
+        {DISTRICTS.map(d => d.name).sort().map(name => <option key={name}>{name}</option>)}
+      </select>
+    </label>}
     <label className="block">Address
       <textarea className={input} maxLength={300} rows={2} autoComplete="street-address"
         value={value.address ?? profile?.address ?? ''} onChange={e => set('address', e.target.value)} />
