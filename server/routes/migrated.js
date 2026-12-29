@@ -104,7 +104,7 @@ function approvedDetails(stored, summary, payment) {
   delete result.aadhaar_enc;
   delete result.emergency_contact;
   for(const key of [...profileFields,'registered_on_previous_site','previous_membership_expiry',
-    'previous_payment_verified_on','district_name','previous_experience','work_study_status',
+    'previous_payment_verified_on','created_at','district_name','previous_experience','work_study_status',
     'preferred_designation','appointment_title','membership_paid','status','blocked','tnv_id','updated_at']){
     if(Object.hasOwn(stored,key) && (stored[key]!=null || stored.registered_on_previous_site))result[key]=stored[key];
   }

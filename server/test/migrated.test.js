@@ -237,6 +237,32 @@ test('membership notices use Indian dates and latest verified terms',async()=>{
  assert.equal(anniversary('2024-02-29'),'2025-02-28');
 });
 
+test('membership tracking uses calendar days and distinguishes renewals from first payments',async()=>{
+ const {membershipSummary:summary,trackingGroups,termLabel}=await import('../../client/src/lib/membershipSummary.mjs');
+ const old={created_at:'2025-12-28T18:30:00Z',previous_membership_expiry:'2026-12-29',previous_payment_verified_on:'2025-12-29'};
+ const testDay=(at)=>summary(old,at);
+ assert.deepEqual(trackingGroups(testDay('2026-11-28')),['all','active']);
+ assert.deepEqual(trackingGroups(testDay('2026-11-29')),['all','active','month']);
+ assert.deepEqual(trackingGroups(testDay('2026-12-22')),['all','active','month','week']);
+ assert.equal(termLabel(testDay('2026-12-28T18:29:00Z')),'1 day left');
+ const due=testDay('2026-12-28T18:30:00Z');
+ assert.equal(termLabel(due),'Renewal due today');
+ assert.equal(due.registeredDays,365);
+ assert.deepEqual(trackingGroups(due),['all','expired']);
+ assert.equal(termLabel(testDay('2026-12-30')),'1 day overdue');
+ assert.equal(termLabel(testDay('2027-01-02')),'4 days overdue');
+ const pending={payment_status:'pending_verification'};
+ assert.deepEqual(trackingGroups(summary(pending)),[]);
+ assert.deepEqual(trackingGroups(summary({...old,...pending},'2027-01-01')),['all','pending','expired']);
+ assert.deepEqual(trackingGroups(summary({membership_paid:true})),['all','undated']);
+ const renewed=summary({...old,membership_paid_at:'2027-01-01'},'2027-01-02');
+ assert.equal(renewed.end,'2028-01-01');
+ assert.deepEqual(trackingGroups(renewed),['all','active']);
+ assert.equal(summary({membership_paid:true,payment_confirmed_at:'2024-02-29'}).end,'');
+ assert.equal(summary({...old,membership_paid:true,payment_confirmed_at:'2026-12-28'}).end,old.previous_membership_expiry);
+ assert.equal(summary({}).registeredDays,null);
+});
+
 test('renewal opens on the India anniversary and a new proof takes priority over the paid flag',async()=>{
  const {membershipState}=await import('../../client/src/lib/dashboardHelpers.js');
  const {deriveMemberVerificationRecord}=require('../lib/verificationQueue');

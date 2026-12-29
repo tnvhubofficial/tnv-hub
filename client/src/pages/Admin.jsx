@@ -1,5 +1,8 @@
 import { isChennai } from '../data/chennaiZones.js';
 import { PortfolioDetails } from '../components/PortfolioDetails.jsx';
+import MembershipHighlights from '../components/MembershipHighlights.jsx';
+import MembershipTracking from '../components/admin/MembershipTracking.jsx';
+import NumberedPages from '../components/admin/NumberedPages.jsx';
 import EmergencyContact from '../components/EmergencyContact.jsx';
 import { ActivationBatches, ReviewEdits, PreviousSiteBadge } from '../components/MigratedVolunteer.jsx';
 import { interviewSheet } from '../lib/interviewSheet.mjs';
@@ -151,6 +154,7 @@ const NAV_LABELS = {
   'members-pending': 'Pending Approval',
   'members-active': 'Active Members',
   'members-all': 'All Members',
+  'members-tracking': 'Membership Tracking',
   'members-edits': 'Portfolio approvals',
   'members-paid': 'Paid Members (₹365)',
   'members-blocked': 'Blocked Members',
@@ -359,6 +363,7 @@ const ACTIVITY_DOT = {
 export default function Admin() {
   const navigate = useNavigate();
   const location = useLocation();
+  const profileId = new URLSearchParams(location.search).get('member');
   const [adminUser, setAdminUser] = useState(() => getCurrentUser());
   const routeNav = { '/collaborations':'collab-pending', '/admin/events': 'events', '/admin/tasks': 'tasks' }[location.pathname];
   const [activeNav, setActiveNav] = useState(() => {
@@ -394,16 +399,16 @@ export default function Admin() {
 
   // Trap browser Back button when on root Overview dashboard
   useEffect(() => {
-    if (activeNav === 'dashboard') {
+    if (activeNav === 'dashboard' && !profileId) {
       const currentState = window.history.state;
       if (!currentState?.tnvAdminGuard) {
-        window.history.pushState({ tnvAdminGuard: true }, '', window.location.href);
+        window.history.pushState({ ...currentState, tnvAdminGuard: true }, '', window.location.href);
       }
     }
 
     const handlePopState = () => {
-      if (activeNavRef.current === 'dashboard') {
-        window.history.pushState({ tnvAdminGuard: true }, '', '/admin');
+      if (activeNavRef.current === 'dashboard' && !profileId && !new URLSearchParams(window.location.search).has('member')) {
+        window.history.pushState({ ...window.history.state, tnvAdminGuard: true }, '', '/admin');
         setShowSignOutModal(true);
       }
     };
@@ -412,7 +417,7 @@ export default function Admin() {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [activeNav]);
+  }, [activeNav, profileId]);
   const [blockingId, setBlockingId] = useState(null);
   const [birthdayTab, setBirthdayTab] = useState('today'); // 'today' | 'upcoming'
   const [paymentFilter, setPaymentFilter] = useState('all'); // 'all' | 'unpaid' | 'pending' | 'paid'
@@ -422,6 +427,7 @@ export default function Admin() {
   const [openMenus, setOpenMenus] = useState({ members: true });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [queueError, setQueueError] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
@@ -541,7 +547,7 @@ export default function Admin() {
   const [filterProgramme, setFilterProgramme] = useState(''); // '' | 'food' | 'tree' | 'none'
   const [filterRegistrationType, setFilterRegistrationType] = useState(''); // '' | 'volunteer' | 'institution' | 'club'
   const [showMoreFilters, setShowMoreFilters] = useState(false);
-  const [pageSize, setPageSize] = useState(20);
+  const pageSize = 20;
   const [page, setPage] = useState(1);
   // Sections and districts this admin may use (the Master Admin sees everything)
   const [myAccess, setMyAccess] = useState({ master: true, modules: null, districts: [] });
@@ -563,7 +569,8 @@ export default function Admin() {
   // ----------------------------------------------------
   // DOSSIER & 16-QUESTION INTERVIEW SCORING MODAL
   // ----------------------------------------------------
-  const [selectedApplicant, setSelectedApplicant] = useState(null);
+  const [loadedApplicant, setSelectedApplicant] = useState(null);
+  const selectedApplicant = profileId && loadedApplicant?.id === profileId ? loadedApplicant : null;
   const [modalTab, setModalTab] = useState('dossier'); // 'dossier' | 'evaluation' | 'aadhaar' | 'appointment'
   const [applicantScores, setApplicantScores] = useState({});
   const [applicantNotes, setApplicantNotes] = useState({}); // question id -> answer summary and remarks
@@ -629,6 +636,7 @@ export default function Admin() {
 
   const loadPortalData = async () => {
     setLoading(true);
+    setQueueError(false);
     loadCollab();
     loadMyAccess();
     directory('roles').then(data => setRoles(data.roles || [])).catch(() => setRoles([]));
@@ -674,6 +682,7 @@ export default function Admin() {
         aggregatedCalls.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
         setAllRecentCallLogs(aggregatedCalls);
       } else {
+        setQueueError(true);
         if (qRes.status === 401 || qRes.status === 403 || qRes.sessionExpired) {
           setSessionExpired(true);
         } else {
@@ -693,6 +702,7 @@ export default function Admin() {
       }
     } catch (err) {
       console.error('Failed to load portal data:', err);
+      setQueueError(true);
     } finally {
       setLoading(false);
     }
@@ -813,20 +823,19 @@ export default function Admin() {
   // ----------------------------------------------------
   // DOSSIER & INTERVIEW SCORING HANDLERS
   // ----------------------------------------------------
-  const handleOpenEvaluation = async (applicant,tab='dossier',fullRecord=false) => {
-    const request = ++evaluationRequest.current;
+  const handleOpenEvaluation = (applicant, tab='dossier') => {
+    if (!applicant?.id) return;
+    const params = new URLSearchParams(location.search);
+    params.set('nav',activeNav);
+    params.set('member',applicant.id);
+    navigate({pathname:location.pathname, search:params.toString()}, {
+      replace:Boolean(profileId), state:{fromMemberList:true,profileTab:tab}
+    });
+  };
+
+  const displayApplicant = (applicant,tab,request) => {
     setProfileError('');
-    if (!fullRecord) {
-      const result = await getQueue({member:applicant.id}).catch(()=>null);
-      if(request!==evaluationRequest.current)return;
-      const detail=result?.data?.queue?.find(row=>row.id===applicant.id);
-      if(!detail){
-        setProfileError('Could not load the latest member details. Please try again.');
-        return;
-      }
-      applicant={...applicant,...detail};
-      setPhotos(old=>({...old,[detail.id]:detail.photo_path||null}));
-    }
+    setPhotos(old=>({...old,[applicant.id]:applicant.photo_path||null}));
     setScoresDirty(false);
     setApprovalNotes('');
     setApplicantScores({});
@@ -845,7 +854,7 @@ export default function Admin() {
     setApprovalError('');
     setApprovalSuccess(applicant.status === 'approved' && applicant.tnv_id ? `Already approved. Member ID ${applicant.tnv_id}.` : '');
 
-    await loadInterviewScores(applicant, request);
+    loadInterviewScores(applicant, request);
   };
 
   const loadInterviewScores = async (applicant, request) => {
@@ -875,20 +884,8 @@ export default function Admin() {
 
   const [profileError, setProfileError] = useState('');
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get('member');
-    if (!id) return;
-    let active = true;
-    getQueue({ member: id }).then(result => {
-      if (!active) return;
-      const member = result.data?.queue?.find(row => row.id === id);
-      if (member) handleOpenEvaluation(member,'dossier',true);
-      else setProfileError('This profile is unavailable or outside your admin access.');
-    });
-    return () => { active = false; };
-  }, [location.search]);
-
-  const handleCloseEvaluation = () => {
-    ++evaluationRequest.current;
+    const request=++evaluationRequest.current;
+    setProfileError('');
     setSelectedApplicant(null);
     setRevealedAadhaar('');
     setMasterPasskey('');
@@ -896,14 +893,30 @@ export default function Admin() {
     setShowAadhaarUnlockModal(false);
     setScoreFeedback('');
     setApprovalError('');
+    if (!profileId) return;
+    getQueue({member:profileId}).then(result=>{
+      if(request!==evaluationRequest.current)return;
+      const member=result?.data?.queue?.find(row=>row.id===profileId);
+      if(member) displayApplicant(member,location.state?.profileTab || 'dossier',request);
+      else setProfileError('This profile is unavailable or outside your admin access.');
+    }).catch(()=>{
+      if(request===evaluationRequest.current)setProfileError('Could not load this member. Please try again.');
+    });
+    return ()=>{++evaluationRequest.current;};
+  },[profileId,location.state?.profileTab]);
+
+  const handleCloseEvaluation = () => {
+    if(location.state?.fromMemberList) return navigate(-1);
+    const params=new URLSearchParams(location.search);
+    params.delete('member');
+    navigate({pathname:location.pathname,search:params.toString()},{replace:true});
   };
 
   // The member panel closes like a page: the browser's Back button (or a phone's
   // back gesture), Escape, or a swipe to the right on a trackpad or touch screen.
-  const panelOpen = Boolean(selectedApplicant);
+  const panelOpen = Boolean(profileId);
   useEffect(() => {
     if (!panelOpen) return undefined;
-    window.history.pushState({ ...(window.history.state || {}), tnvPanel: true }, '');
     const root = document.documentElement;
     const prevOverscroll = root.style.overscrollBehaviorX;
     root.style.overscrollBehaviorX = 'none'; // the swipe closes the panel instead of leaving the page
@@ -912,7 +925,6 @@ export default function Admin() {
     let swipe = 0;
     let swipeTimer;
     let touchStart = null;
-    const onPop = () => close();
     const onKey = e => {
       if (e.key !== 'Escape') return;
       const otherDialog = [...document.querySelectorAll('[role="dialog"]')].some(d => !d.hasAttribute('data-member-panel'));
@@ -936,24 +948,20 @@ export default function Admin() {
       if (t.clientX - touchStart.x > 90 && Math.abs(t.clientY - touchStart.y) < 60) close();
       touchStart = null;
     };
-    window.addEventListener('popstate', onPop);
     document.addEventListener('keydown', onKey);
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
     return () => {
-      window.removeEventListener('popstate', onPop);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
       clearTimeout(swipeTimer);
       root.style.overscrollBehaviorX = prevOverscroll;
-      // Closed with the button: drop the history entry the panel added
-      if (window.history.state && window.history.state.tnvPanel) window.history.back();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panelOpen]);
+  }, [panelOpen, location.key]);
 
   // Active Questions evaluated for candidate
   const activeQuestionsList = useMemo(() => questions.filter(q => q && (q.active ?? q.is_active)), [questions]);
@@ -1654,7 +1662,7 @@ export default function Admin() {
         return res;
       }
       setApplicants(list => list.filter(a => a.id !== deleteTarget.id));
-      if (selectedApplicant?.id === deleteTarget.id) setSelectedApplicant(null);
+      if (selectedApplicant?.id === deleteTarget.id) handleCloseEvaluation();
       setDeleteTarget(null);
       setDeleteConfirmText('');
       return res;
@@ -1898,7 +1906,7 @@ export default function Admin() {
   const safePage = Math.min(page, pageCount);
   const pagedApplicants = filteredApplicants.slice((safePage - 1) * pageSize, safePage * pageSize);
   const [photos, setPhotos] = useState({});
-  const listVisible = activeNav === 'calls' || (activeNav.startsWith('members-') && activeNav !== 'members-queues');
+  const listVisible = !profileId && (activeNav === 'calls' || (activeNav.startsWith('members-') && !['members-queues','members-tracking'].includes(activeNav)));
   const photoIds = (selectedApplicant ? [selectedApplicant] : listVisible ? pagedApplicants : [])
     .filter(row => row.id && !row.photo_path && !row.photo_url && !Object.hasOwn(photos, row.id))
     .map(row => row.id).join(',');
@@ -1999,6 +2007,7 @@ export default function Admin() {
   const memberNav = [
     { id: 'members-queues', label: 'Verification Queues', icon: 'shield', count: metrics.pendingApproval },
     { id: 'members-all', label: 'All Members', icon: 'users', count: metrics.totalApplicants },
+    { id: 'members-tracking', label: 'Membership Tracking', icon: 'clock' },
     { id: 'members-paid', label: 'Paid Members', icon: 'rupee', count: metrics.paidApplicants },
     { id: 'members-active', label: 'Active Members', icon: 'check', count: metrics.activeMembers },
     { id: 'members-pending', label: 'Pending Approval', icon: 'clock', count: metrics.pendingApproval },
@@ -2135,10 +2144,18 @@ export default function Admin() {
   };
 
   return (
-    <MemberDirectory members={applicants}>
+    <MemberDirectory members={applicants} onOpen={handleOpenEvaluation}>
     <div className="h-screen supports-[height:100dvh]:h-[100dvh] bg-neutral-bg text-neutral-ink flex flex-col md:flex-row antialiased font-sans overflow-hidden">
-      {profileError && <div role="alert" className="fixed top-4 right-4 z-50 rounded-xl bg-white p-4 text-red-800 shadow-lg">
-        {profileError} <button className="font-bold" onClick={() => setProfileError('')}>Dismiss</button>
+      {profileId && !selectedApplicant && <div role="dialog" aria-modal="true" data-member-panel aria-label="Member profile"
+        className="fixed inset-0 z-[80] flex flex-col bg-neutral-bg">
+        <div className="flex items-center justify-between bg-brand-green-dark px-6 py-4 font-bold text-white">
+          Member profile <button type="button" onClick={handleCloseEvaluation} className="text-sm">Back to list</button>
+        </div>
+        <div className="mx-auto mt-10 w-full max-w-4xl p-6">
+          {profileError ? <p role="alert" className="text-red-800">{profileError}</p> :
+            <><p role="status" className="font-bold text-brand-green-dark">Loading member profile…</p>
+            <div aria-hidden="true" className="mt-4 h-44 animate-pulse rounded-2xl bg-emerald-100/70"/></>}
+        </div>
       </div>}
       {sidebarOpen && (
         <div
@@ -2310,7 +2327,7 @@ export default function Admin() {
                             const label = (
                               <span className="flex items-center gap-2.5 min-w-0">
                                 <span className="w-1 h-1 rounded-full bg-current opacity-60 shrink-0" />
-                                <span className="truncate">{item.label}</span>
+                                <span className="text-left">{item.label}</span>
                               </span>
                             );
                             return item.to ? (
@@ -3286,7 +3303,7 @@ export default function Admin() {
             <SendMessage members={applicants} initialTab={activeNav === 'messages-notices' ? 'notices' : 'compose'} />
           ) : activeNav === 'members-edits' && isMasterAdmin ? (
             <ReviewEdits members={applicants} onChange={()=>{setPhotos({});return loadPortalData()}}
-              onReview={id=>navigate('/admin?nav=members-pending&member='+encodeURIComponent(id))}/>
+              onReview={id=>handleOpenEvaluation({id})}/>
           ) : activeNav === 'emailManagement' ? (
             <>{isMasterAdmin && <ActivationBatches/>}
             <EmailManagement members={applicants} adminEmail={getCurrentUser()?.email || ''} /></>
@@ -3523,6 +3540,9 @@ export default function Admin() {
             />
           ) : activeNav === 'birthdays' ? (
             <BirthdayWishes openMember={handleOpenEvaluation} key={birthdayTab} members={applicants} initialRange={birthdayTab === 'today' ? 'today' : 'month30'} />
+          ) : activeNav === 'members-tracking' ? (
+            canOpen('members') ? <MembershipTracking members={applicants} open={handleOpenEvaluation} loading={loading} error={queueError} refresh={loadPortalData}/>
+              : <p role="alert">Members Management access is required.</p>
           ) : activeNav === 'members-queues' ? (
             <AdminVerificationQueues
               currentUser={adminUser?.profile || adminUser || getCurrentUser()}
@@ -3996,35 +4016,7 @@ export default function Admin() {
                       })}
                     </ul>
 
-                    {/* Paging: 20 or 50 a page */}
-                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-5 py-3 border-t border-neutral-100 text-xs">
-                      <div className="flex items-center gap-2 text-neutral-600">
-                        <span>Show</span>
-                        {[20, 50].map(n => (
-                          <button
-                            key={n}
-                            type="button"
-                            onClick={() => setPageSize(n)}
-                            aria-pressed={pageSize === n}
-                            className={`min-w-9 px-2.5 py-1 rounded-lg font-bold border ${pageSize === n ? 'bg-brand-green text-white border-brand-green' : 'border-neutral-300 hover:bg-neutral-50'}`}
-                          >
-                            {n}
-                          </button>
-                        ))}
-                        <span>per page</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-neutral-600">
-                          {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredApplicants.length)} of {filteredApplicants.length}
-                        </span>
-                        <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="px-2.5 py-1 rounded-lg border border-neutral-300 font-bold disabled:opacity-40">
-                          Previous
-                        </button>
-                        <button type="button" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)} className="px-2.5 py-1 rounded-lg border border-neutral-300 font-bold disabled:opacity-40">
-                          Next
-                        </button>
-                      </div>
-                    </div>
+                    <NumberedPages page={safePage} total={filteredApplicants.length} size={pageSize} onPage={setPage}/>
                   </>
                 )}
               </div>
@@ -4549,6 +4541,7 @@ export default function Admin() {
                     </div>
                   </div>
 
+                  <MembershipHighlights member={selectedApplicant}/>
                   {/* Full Registration Details (Every field displayed; blank fields show "Not filled") */}
                   {(() => {
                     const a = selectedApplicant;

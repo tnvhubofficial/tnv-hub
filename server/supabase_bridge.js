@@ -869,10 +869,12 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
       });
       queue = queue.map(applicant => {
         const proof = proofMap.get(applicant.id);
-        if (proof) {
+        if (proof && !(applicant.membership_paid_at && Date.parse(proof.created_at) <= Date.parse(applicant.membership_paid_at)
+            && ['pending_verification','rejected'].includes(proof.status))) {
           return {
             ...applicant,
             payment_status: proof.status || 'pending_verification',
+            payment_submitted_at: proof.created_at || null,
             ...(compact ? { has_payment_screenshot: Boolean(proof.screenshot) }
               : { payment_screenshot: proof.screenshot || applicant.payment_screenshot || null }),
             gateway_ref: proof.gateway_ref || applicant.gateway_ref || null
@@ -887,16 +889,26 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
   } catch (_e) {}
 
   const summary = new Map(summaries.map(row => [row.id, row]));
-  const imported = new Set();
+  const terms = new Map();
   if (!media && !directory && queue.length) {
+    // The queue view supplies the latest verified Hub payment, but omits legacy dates.
+    // Keep photos and proof files out of the paginated date lookups.
     for (let offset = 0; ; offset += 500) {
-      const ids = await adminRows('profiles','?registered_on_previous_site=eq.true&select=id&order=id&limit=500&offset='+offset+(member?'&id=eq.'+encodeURIComponent(member):''));
-      ids.forEach(p=>imported.add(p.id));
-      if (ids.length < 500) break;
+      const profiles = await adminRows('profiles','?select=id,registered_on_previous_site,previous_payment_verified_on,previous_membership_expiry,payment_confirmed_at&order=id&limit=500&offset='+offset+(member?'&id=eq.'+encodeURIComponent(member):''));
+      for (const p of profiles) terms.set(p.id, p);
+      if (profiles.length < 500) break;
     }
   }
   if (!media && !directory) await resolveCallers(queue, headers, 'latest_caller_id', 'latest_caller_name');
-  return queue.map(row => ({ ...row, ...summary.get(row.id), registered_on_previous_site: imported.has(row.id) }));
+  return queue.map(row => {
+    const term = terms.get(row.id);
+    const result = { ...row, ...summary.get(row.id), ...term };
+    if (term && !row.membership_paid_at && row.membership_paid &&
+        !term.previous_membership_expiry && !term.previous_payment_verified_on) {
+      result.membership_paid_at = term.payment_confirmed_at || null;
+    }
+    return result;
+  });
 }
 
 // Resolve only callers already present in the result, using the same read permissions.

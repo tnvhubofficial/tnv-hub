@@ -1,4 +1,5 @@
 import { PortfolioDetails, RenewalNotice } from '../components/PortfolioDetails.jsx';
+import MembershipHighlights from '../components/MembershipHighlights.jsx';
 import { membershipSummary, displayDate, anniversary } from '../lib/membershipSummary.mjs';
 import EmergencyContact from '../components/EmergencyContact.jsx';
 import EventGuide from '../components/EventGuide.jsx';
@@ -4230,6 +4231,7 @@ export default function Dashboard() {
                 </div>
               </div>
 
+              <MembershipHighlights member={profile}/>
               <PortfolioCard />
 
               <section className="rounded-2xl border border-brand-green-tint bg-white p-5 space-y-4">

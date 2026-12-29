@@ -15,6 +15,17 @@ global.fetch = async url => {
     { profile_id: ids[0], screenshot: 'latest' }, { profile_id: ids[0], screenshot: 'older' }
   ] } }]);
   if (pathname.endsWith('/interview_summary')) return Response.json([]);
+  if (pathname.endsWith('/profiles') && searchParams.get('select')?.includes('previous_membership_expiry')) {
+    return Response.json([
+      {id:ids[0], registered_on_previous_site:true, previous_membership_expiry:'2026-09-20', payment_confirmed_at:'2026-12-28'},
+      {id:ids[1], registered_on_previous_site:false, payment_confirmed_at:'2026-06-01'},
+      {id:ids[2], registered_on_previous_site:true, previous_membership_expiry:'2026-01-01'}
+    ]);
+  }
+  if (pathname.endsWith('/admin_queue')) {
+    rows[0].membership_paid = rows[1].membership_paid = true;
+    rows[2].membership_paid_at='2026-11-15';
+  }
   return Response.json(rows);
 };
 
@@ -27,6 +38,10 @@ global.fetch = async url => {
   const queue = await bridge.getAdminQueue('test', { compact: true });
   assert.equal(queue[0].has_payment_screenshot, true);
   assert.equal(queue[0].payment_screenshot, undefined);
+  assert.equal(queue[0].previous_membership_expiry,'2026-09-20');
+  assert.equal(queue[0].membership_paid_at,undefined);
+  assert.equal(queue[1].membership_paid_at,'2026-06-01');
+  assert.equal(queue[2].membership_paid_at,'2026-11-15');
   assert(!queries[0].select.includes('photo_path') && queries[0].select !== '*');
   queries.length = 0;
   await bridge.getAdminQueue('test', { photos: ids.join(',') });
