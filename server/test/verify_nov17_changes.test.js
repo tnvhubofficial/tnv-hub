@@ -169,6 +169,32 @@ async function run() {
     const again = await call('POST', '/api/admin/verify-payment', { applicant_id: payerId, action: 'approve', remark: 'again' }, A);
     ok(again.status === 409, 'The same decision is not recorded twice');
 
+    const { mock } = require('node:test');
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 367 * 86400000 });
+    try {
+      const reference = '812394765321';
+      const payerToken = payer.data.session.access_token;
+      const submit = await call('POST', '/api/record-payment', { utr: reference }, payerToken);
+      ok(submit.data.status === 'pending_verification', 'An expired member can submit a new annual payment');
+      const waiting = (await queue()).find(r => r.id === payerId);
+      ok(waiting.payment_status === 'pending_verification' && waiting.gateway_ref === reference &&
+        !waiting.payment_screenshot, 'Admin sees the renewal proof instead of the previous screenshot');
+      const review = ref => call('POST', '/api/admin/verify-payment',
+        { applicant_id: payerId, action: 'approve', reference: ref }, A);
+      ok((await review(proof.gateway_ref)).status === 409, 'A stale review cannot approve the new payment');
+      const renewal = await review(reference);
+      ok(renewal.data.status === 'paid' && renewal.data.receipt_no !== approvePay.data.receipt_no &&
+        !renewal.data.payment_decisions[0].edit, 'Renewal is a new decision with a separate receipt');
+      const profile = (await call('GET', '/api/my-profile', undefined, payerToken)).data.profile;
+      ok(profile.receipt_no === renewal.data.receipt_no && profile.membership_paid_at === renewal.data.paid_at,
+        'The volunteer profile shows the renewed membership');
+      const receipts = (await call('GET', '/api/membership-receipts', undefined, payerToken)).data.receipts;
+      ok(receipts.length === 2 && receipts.some(r => r.receipt_no === approvePay.data.receipt_no),
+        'Both annual receipts remain available');
+    } finally {
+      mock.timers.reset();
+    }
+
     console.log('Admin access by constituency');
     const lead = await call('POST', '/api/register', base({ email: 'lead@example.com', phone: '9840070007', id_consent: true, aadhaarNumber: '567890120007' }));
     await call('POST', '/api/test/toggle-approval', { status: 'approved' }, lead.data.session.access_token);

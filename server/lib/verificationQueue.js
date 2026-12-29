@@ -61,6 +61,11 @@ function getIstDayKey(isoOrMs) {
 
 function normalizePaymentStatus(profile, payments = []) {
   const related = (payments || []).filter(p => p && p.profile_id === profile.id);
+  const latest = related[related.length - 1] || null;
+  if (latest && ['pending','pending_verification','rejected'].includes(latest.status)
+      && (!profile.membership_paid || !profile.membership_paid_at || Date.parse(latest.created_at) > Date.parse(profile.membership_paid_at))) {
+    return { payment_status: latest.status === 'rejected' ? 'failed' : 'pending', paymentRecord: latest };
+  }
   const paidRec = related.find(p => p.status === 'paid');
   if ((profile.payment_status === 'refunded' || profile.gateway_payment_status === 'refunded') && !profile.membership_paid) {
     return { payment_status: 'refunded', paymentRecord: null };
@@ -68,7 +73,6 @@ function normalizePaymentStatus(profile, payments = []) {
   if (profile.membership_paid || profile.payment_status === 'paid' || paidRec) {
     return { payment_status: 'paid', paymentRecord: paidRec || null };
   }
-  const latest = related[related.length - 1] || null;
   const raw = String((latest && latest.status) || profile.gateway_payment_status || profile.payment_status || '').trim().toLowerCase();
   if (raw === 'pending' || raw === 'pending_verification') {
     return { payment_status: 'pending', paymentRecord: latest };

@@ -10,9 +10,10 @@ import Spinner from '../Spinner.jsx';
 // change an earlier decision later with a remark that is kept in the history.
 
 export const paymentState = a => {
-  if (a.membership_paid) return 'paid';
+  if (a.payment_status === 'pending_verification') return 'pending';
   if (a.payment_status === 'rejected') return 'rejected';
-  if (a.payment_status === 'pending_verification' || a.payment_screenshot || a.has_payment_screenshot) return 'pending';
+  if (a.membership_paid) return 'paid';
+  if (a.payment_screenshot || a.has_payment_screenshot) return 'pending';
   return 'unpaid';
 };
 
@@ -40,7 +41,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
     }
     setBusy(true);
     setError('');
-    const res = await api('/api/admin/verify-payment', { method: 'POST', token: getToken(), body: { applicant_id: member.id, action, remark: remark.trim() } });
+    const res = await api('/api/admin/verify-payment', { method: 'POST', token: getToken(), body: { applicant_id: member.id, reference: member.gateway_ref, action, remark: remark.trim() } });
     setBusy(false);
     if (!res.ok) { setError(res.data?.error || 'Could not save the decision. Try again.'); return; }
     onDone({
@@ -58,7 +59,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
   const [label, tone] = PAYMENT_LABEL[state];
   const footer = mode === 'view' ? (
     <>
-      {member.receipt_no && <ReceiptButton className={btn.secondary} number={member.receipt_no}>Download receipt</ReceiptButton>}
+      {state === 'paid' && member.receipt_no && <ReceiptButton className={btn.secondary} number={member.receipt_no}>Download receipt</ReceiptButton>}
       {state !== 'rejected' && state !== 'unpaid' && <button type="button" className={btn.danger} onClick={() => setMode('reject')}>{decided ? 'Change to rejected' : 'Reject'}</button>}
       {state !== 'paid' && (member.payment_screenshot || member.gateway_ref || state === 'rejected') && <button type="button" className={btn.primary} onClick={() => setMode('approve')}>{decided ? 'Change to approved' : 'Approve and issue receipt'}</button>}
     </>
@@ -76,7 +77,7 @@ export default function PaymentReview({ member, onClose, onDone }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Badge tone={tone}>{label}</Badge>
-          {member.receipt_no && <span className="font-mono text-xs text-neutral-600">{member.receipt_no}</span>}
+          {state === 'paid' && member.receipt_no && <span className="font-mono text-xs text-neutral-600">{member.receipt_no}</span>}
           {member.gateway_ref && <span className="text-xs text-neutral-600">UTR <span className="font-mono">{member.gateway_ref}</span></span>}
         </div>
         {error && <Notice notice={{ tone: 'error', text: error }} />}

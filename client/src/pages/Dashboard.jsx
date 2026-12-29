@@ -3322,7 +3322,7 @@ export default function Dashboard() {
           ...row, id: row.receipt_no, purpose: 'Annual Volunteer Membership',
           date: formatDate(row.verified_at), valid_until: validUntil(row.verified_at),
           payment_mode: 'UPI', status: 'PAID'
-        })) : membershipState(p) === 'ACTIVE' && (paidAt || validReceiptNo)
+        })) : membershipSummary(p).paid && (paidAt || validReceiptNo)
           ? [{
               id: 'membership',
               receipt_no: validReceiptNo,
@@ -3604,6 +3604,8 @@ export default function Dashboard() {
   const salutation = (profile.gender && String(profile.gender).toLowerCase() === 'female') ? 'Ms.' : 'Mr.';
   const membershipLabels = getMembershipCtaLabels({ isPaid:membership.paid, paymentHistory });
   const currentValidity = displayDate(membership.end) || (membership.paid?'Date unavailable':membershipLabels.validityText);
+  const renewalAvailability = membership.end ? 'Renew from ' + currentValidity : 'Contact admin to verify payment date';
+  const renewalButton = { disabled: isPaid || paymentPending, onClick: () => setRenewalModalOpen(true) };
   const validityText=membership.expired?'Expired on '+currentValidity:
     membership.end?'Valid until '+currentValidity:membership.status;
   const totalAmountPaid = paymentHistory.reduce((acc, curr) => acc + (curr.amount || MEMBERSHIP_FEE), 0);
@@ -4084,13 +4086,13 @@ export default function Dashboard() {
               {paymentPending ? verificationPill : (
             <button
               type="button"
-              onClick={() => setRenewalModalOpen(true)}
+              {...renewalButton}
               className="inline-flex min-h-tap items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-extrabold text-xs shadow-xs transition-all font-display focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
-              <span>{membershipLabels.actionLabel}</span>
+              <span>{isPaid ? renewalAvailability : membershipLabels.actionLabel}</span>
             </button>
               )}
             </div>
@@ -4207,13 +4209,13 @@ export default function Dashboard() {
               {paymentPending ? verificationPill : (
                     <button
                       type="button"
-                      onClick={() => setRenewalModalOpen(true)}
+                      {...renewalButton}
                       className="btn-register py-2.5 px-5 text-xs font-bold shadow-sm font-display flex items-center justify-center gap-1.5"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                       </svg>
-                      <span>{membershipLabels.actionLabelWithAmount}</span>
+                      <span>{isPaid ? renewalAvailability : membershipLabels.actionLabelWithAmount}</span>
                     </button>
               )}
                     <a
@@ -4263,10 +4265,10 @@ export default function Dashboard() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setRenewalModalOpen(true)}
+                    {...renewalButton}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-yellow hover:bg-amber-400 text-neutral-900 font-extrabold text-xs shadow-xs transition-all font-display self-start sm:self-auto"
                   >
-                    <span>{membershipLabels.actionLabelWithAmount}</span>
+                    <span>{isPaid ? renewalAvailability : membershipLabels.actionLabelWithAmount}</span>
                   </button>
                 </div>
 
@@ -4354,7 +4356,7 @@ export default function Dashboard() {
                     <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
                       <div className="flex items-center gap-1.5 font-bold text-emerald-800 bg-brand-green-tint px-3 py-1.5 rounded-xl border border-brand-green/20 font-display">
                         <span>Fee Status:</span>
-                        <span className="uppercase">{membership.paid ? 'Paid' : 'Not paid'}</span>
+                        <span className="uppercase">{membership.expired ? 'Renewal due' : isPaid ? 'Paid' : 'Not paid'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 font-bold text-amber-900 bg-brand-yellow-tint px-3 py-1.5 rounded-xl border border-amber-300 font-display">
                         <span>{membership.expired?'Expired on':'Valid Until'}:</span>
@@ -4370,16 +4372,16 @@ export default function Dashboard() {
                   <div className="shrink-0 flex flex-col gap-2">
                     <button
                       type="button"
-                      onClick={() => setRenewalModalOpen(true)}
+                      {...renewalButton}
                       className="btn-register py-3 px-6 text-sm font-bold shadow-md font-display flex items-center justify-center gap-2"
                     >
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                       </svg>
-                      <span>{membershipLabels.actionLabelWithAmount}</span>
+                      <span>{isPaid ? renewalAvailability : membershipLabels.actionLabelWithAmount}</span>
                     </button>
                     <span className="text-[0.6875rem] text-center text-neutral-500">
-                      Extends membership by 1 full year
+                      One year from verified payment
                     </span>
                   </div>
                 </div>
@@ -4427,10 +4429,10 @@ export default function Dashboard() {
                     <div className="pt-2">
                       <button
                         type="button"
-                        onClick={() => setRenewalModalOpen(true)}
+                        {...renewalButton}
                         className="text-brand-green font-bold text-xs hover:underline font-display"
                       >
-                        Click here to launch the Renewal Verification Dialog &rarr;
+                        {isPaid ? renewalAvailability : 'Submit payment proof'}
                       </button>
                     </div>
                   </div>
@@ -5272,13 +5274,13 @@ export default function Dashboard() {
               {paymentPending ? verificationPill : (
                     <button
                       type="button"
-                      onClick={() => setRenewalModalOpen(true)}
+                      {...renewalButton}
                       className="btn-register py-2 px-4 text-xs font-bold font-display flex items-center justify-center gap-1.5"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                       </svg>
-                      <span>{membershipLabels.actionLabel}</span>
+                      <span>{isPaid ? renewalAvailability : membershipLabels.actionLabel}</span>
                     </button>
               )}
                   </div>
@@ -5492,10 +5494,10 @@ export default function Dashboard() {
                     <span className="text-xs text-neutral-500">{validityText}</span>
                     <button
                       type="button"
-                      onClick={() => setRenewalModalOpen(true)}
+                      {...renewalButton}
                       className="text-xs font-bold text-amber-800 bg-brand-yellow-tint border border-amber-300 px-3 py-1 rounded-lg hover:bg-brand-yellow transition-colors font-display"
                     >
-                      Renew (+1 Year)
+                      {isPaid ? renewalAvailability : membershipLabels.actionLabel}
                     </button>
                   </div>
                 </div>
@@ -5593,7 +5595,7 @@ export default function Dashboard() {
       {/* =================================================================== */}
       {/* 3. MEMBERSHIP RENEWAL MODAL (Requirement 5)                         */}
       {/* =================================================================== */}
-      {renewalModalOpen && !paymentPending && (
+      {renewalModalOpen && !isPaid && !paymentPending && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-neutral-200 overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between px-6 py-4 bg-brand-green-dark text-white font-display">

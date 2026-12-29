@@ -3417,7 +3417,7 @@ export default function Admin() {
                       .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
                       .map(a => {
                         const pState = paymentState(a);
-                        const lastDecision = (a.payment_decisions || [])[0];
+                        const lastDecision = pState !== 'pending' && (a.payment_decisions || [])[0];
                         return (
                           <tr key={a.id} className="hover:bg-neutral-50/60 transition-colors">
                             <td className="py-3 px-3">
@@ -3482,7 +3482,7 @@ export default function Admin() {
                               )}
                             </td>
                             <td className="py-3 px-3 text-neutral-600">
-                              {a.membership_paid ? (
+                              {pState === 'paid' ? (
                                 <div>
                                   {a.receipt_no ? (
                                     <ReceiptButton

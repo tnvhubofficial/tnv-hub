@@ -63,7 +63,7 @@ async function runUnitAndSourceChecks() {
   // 2. Unpaid vs Prior Paid / Renewal CTA logic
   assert.strictEqual(dh.membershipState({}), 'UNPAID');
   assert.strictEqual(dh.membershipState({ payment_status: 'pending_verification' }), 'VERIFICATION_PENDING');
-  assert.strictEqual(dh.membershipState({ membership_paid: true, payment_status: 'pending_verification' }), 'ACTIVE');
+  assert.strictEqual(dh.membershipState({ membership_paid: true, payment_status: 'pending_verification' }), 'VERIFICATION_PENDING');
   assert.strictEqual(dh.membershipState({ payment_status: 'rejected' }), 'UNPAID');
   const unpaid = dh.getMembershipCtaLabels({ isPaid: false, paymentHistory: [] });
   assert.strictEqual(unpaid.hasPriorPaid, false);

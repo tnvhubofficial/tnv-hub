@@ -1,3 +1,5 @@
+import { membershipSummary } from './membershipSummary.mjs';
+
 export function canonicalMemberId(profile) {
   if (!profile) return '';
   return String(profile.tnv_id || profile.id || '').trim();
@@ -14,9 +16,10 @@ export function formatDisplayMemberId(profile) {
   return raw ? `TNV-${raw}` : 'Pending ID';
 }
 
-export function membershipState(profile) {
-  if (profile.membership_paid || profile.payment_status === 'paid') return 'ACTIVE';
-  if (profile.payment_status === 'pending_verification') return 'VERIFICATION_PENDING';
+export function membershipState(profile, now) {
+  const term = membershipSummary(profile, now);
+  if (term.pending) return 'VERIFICATION_PENDING';
+  if (term.paid && !term.expired) return 'ACTIVE';
   return 'UNPAID';
 }
 

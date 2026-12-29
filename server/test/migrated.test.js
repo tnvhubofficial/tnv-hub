@@ -236,3 +236,19 @@ test('membership notices use Indian dates and latest verified terms',async()=>{
  assert.equal(summary({membership_paid:true},now).end,'');
  assert.equal(anniversary('2024-02-29'),'2025-02-28');
 });
+
+test('renewal opens on the India anniversary and a new proof takes priority over the paid flag',async()=>{
+ const {membershipState}=await import('../../client/src/lib/dashboardHelpers.js');
+ const {deriveMemberVerificationRecord}=require('../lib/verificationQueue');
+ const hub={id:'hub',membership_paid:true,membership_paid_at:'2025-12-28T19:00:00Z'};
+ const legacy={id:'old',registered_on_previous_site:true,membership_paid:true,
+   previous_payment_verified_on:'2025-11-01',previous_membership_expiry:'2026-12-29'};
+ for(const member of [legacy,hub]){
+   assert.equal(membershipState(member,'2026-12-28T18:29:59Z'),'ACTIVE');
+   assert.equal(membershipState(member,'2026-12-28T18:30:00Z'),'UNPAID');
+   assert.equal(membershipState({...member,payment_status:'pending_verification'},'2026-12-29'),'VERIFICATION_PENDING');
+   const proof={profile_id:member.id,status:'pending',created_at:'2026-12-29'};
+   assert.equal(deriveMemberVerificationRecord(member,[proof]).payment_status,'pending');
+   assert.equal(membershipState({...member,membership_paid_at:'2026-12-29'},'2026-12-30'),'ACTIVE');
+ }
+});

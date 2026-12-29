@@ -224,7 +224,7 @@ export default function Payment() {
       });
       return res;
     } else if (res.status === 409) {
-      setError('This payment proof has already been registered for another membership.');
+      setError(res.data?.error || 'Check your membership status before submitting payment proof again.');
     } else if (res.status === 0 || res.status >= 500 || res.status === 404) {
       setError('Could not confirm your submission. Check your membership status before retrying.');
     } else {
@@ -286,7 +286,7 @@ export default function Payment() {
             text={`Your membership is active with Receipt No: ${profile.receipt_no || 'Recorded'}`}
           >
             <div className="my-4 p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 max-w-md mx-auto">
-              ✓ Double payment prevented. Your annual dues are already settled and verified for 365 days.
+              Your membership fee is recorded. Renewal opens on the expiry date shown in your dashboard.
             </div>
             <div className="mt-4 flex flex-col sm:flex-row gap-3 justify-center">
               {profile.receipt_no && (

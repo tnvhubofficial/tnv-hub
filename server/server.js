@@ -1233,6 +1233,11 @@ async function latestPaidAt(profile) {
 
 const publicBaseUrl = () => siteUrl();
 
+function latestLocalPayment(id) {
+  return inMemoryPayments.filter(row => row.profile_id === id && row.status === 'paid')
+    .sort((a,b) => Date.parse(b.paid_at) - Date.parse(a.paid_at))[0];
+}
+
 function attachVerificationFields(publicProfile) {
   if (!publicProfile || typeof publicProfile !== 'object') return publicProfile;
   const derived = deriveMemberVerificationRecord(publicProfile, inMemoryPayments);
@@ -1240,7 +1245,7 @@ function attachVerificationFields(publicProfile) {
     ...publicProfile,
     ...derived,
     canonical_payment_status: derived.payment_status,
-    payment_status: publicProfile.payment_status==='pending_verification'?'pending_verification':
+    payment_status: ['pending_verification','rejected'].includes(publicProfile.payment_status) ? publicProfile.payment_status :
       publicProfile.membership_paid ? 'paid' : (publicProfile.payment_status || derived.payment_status)
   };
 }
@@ -6150,7 +6155,7 @@ async function routeRequest(req, res) {
 
         const { aadhaar_enc: _, password: __, ...publicProfile } = profile;
 
-        const userPayment = inMemoryPayments.find(p => p.profile_id === profile.id && p.status === 'paid');
+        const userPayment = latestLocalPayment(profile.id);
         if (userPayment) {
           publicProfile.membership_paid = true;
           publicProfile.receipt_no = userPayment.receipt_no;
@@ -6376,7 +6381,7 @@ async function routeRequest(req, res) {
     }
 
     const { aadhaar_enc: _, password: __, ...publicProfile } = user;
-    const userPayment = inMemoryPayments.find(p => p.profile_id === user.id && p.status === 'paid');
+    const userPayment = latestLocalPayment(user.id);
     if (userPayment) {
       publicProfile.membership_paid = true;
       publicProfile.receipt_no = userPayment.receipt_no;
@@ -6413,7 +6418,7 @@ async function routeRequest(req, res) {
         // The proof snapshot is newest first. Only return this member's submission.
         const proofs = await supabaseBridge.getSupabaseSnapshot('payment_proofs', { bypassCache: true });
         const proof = proofs?.find(item => item.profile_id === user.id);
-        if (proof && (!publicProfile.membership_paid || (proof.status==='pending_verification' &&
+        if (proof && (!publicProfile.membership_paid || (['pending_verification','rejected'].includes(proof.status) &&
             (!payment?.paid_at || Date.parse(proof.created_at)>Date.parse(payment.paid_at))))) {
           publicProfile.payment_status = proof.status;
           publicProfile.gateway_ref = proof.gateway_ref;
@@ -6421,7 +6426,9 @@ async function routeRequest(req, res) {
           publicProfile.payment_screenshot = proof.screenshot;
         }
       }
-      publicProfile.membership_paid_at = payment?.paid_at || null;
+      publicProfile.membership_paid_at = payment?.paid_at ||
+        (stored?.membership_paid && !stored.previous_membership_expiry && !stored.previous_payment_verified_on
+          ? stored.payment_confirmed_at : null) || null;
       publicProfile.receipt_no = payment?.receipt_no || null;
     }
     res.setHeader('Cache-Control','private, no-store');
@@ -6849,11 +6856,10 @@ async function routeRequest(req, res) {
         dob: p.dob || null,
         tnv_id: p.tnv_id || null,
         approved_at: p.approved_at || null,
-        membership_paid_at: (inMemoryPayments.find(x => x.profile_id === p.id && x.status === 'paid') || {}).paid_at || null,
-        payment_status: p.membership_paid ? 'paid' : (p.payment_status || ((inMemoryPayments.find(x => x.profile_id === p.id && x.status === 'pending_verification')) ? 'pending_verification' : 'unpaid')),
-        payment_screenshot: p.payment_screenshot || (inMemoryPayments.find(x => x.profile_id === p.id && x.screenshot) || {}).screenshot || null,
+        membership_paid_at: latestLocalPayment(p.id)?.paid_at || null,
+        payment_screenshot: p.payment_screenshot || null,
         gateway_ref: p.gateway_ref || (inMemoryPayments.find(x => x.profile_id === p.id) || {}).gateway_ref || null,
-        receipt_no: p.receipt_no || (inMemoryPayments.find(x => x.profile_id === p.id && x.status === 'paid') || {}).receipt_no || null,
+        receipt_no: p.receipt_no || latestLocalPayment(p.id)?.receipt_no || null,
         blocked: Boolean(p.blocked),
         blocked_at: p.blocked_at || null,
         gender: p.gender || null,
@@ -6887,7 +6893,9 @@ async function routeRequest(req, res) {
         tree_dedication: p.tree_dedication || null,
         ...(() => {
           const derived = deriveMemberVerificationRecord(p, inMemoryPayments);
-          const legacyPayStatus = p.membership_paid ? 'paid' : (p.payment_status || ((inMemoryPayments.find(x => x.profile_id === p.id && x.status === 'pending_verification')) ? 'pending_verification' : 'unpaid'));
+          // Let decorateQueue supply the recorded club/volunteer type instead of the inferred tier.
+          if (!p.registration_type) delete derived.registration_type;
+          const legacyPayStatus = p.payment_status || (p.membership_paid ? 'paid' : 'unpaid');
           return {
             ...derived,
             canonical_payment_status: derived.payment_status,
@@ -8098,9 +8106,19 @@ async function routeRequest(req, res) {
           }));
         }
 
-        // If user already paid, return latest paid receipt
-        if (user.membership_paid) {
-          const userPay = inMemoryPayments.find(p => p.profile_id === user.id && p.status === 'paid');
+        if (user.payment_status === 'pending_verification') {
+          return sendJson(res, 409, {error:'Payment proof is already awaiting verification.'});
+        }
+        const userPay = latestLocalPayment(user.id);
+        const paidAt = userPay?.paid_at || user.membership_paid_at;
+        const priorEnd = user.previous_membership_expiry;
+        const period = membershipPeriod(user, new Date(), {
+          paidAt: paidAt || user.previous_payment_verified_on || (user.membership_paid && user.payment_confirmed_at)
+        });
+        const active = !paidAt && priorEnd
+          ? priorEnd > new Date().toLocaleDateString('en-CA', {timeZone:'Asia/Kolkata'})
+          : period.paid ? !period.expired : user.membership_paid;
+        if (active) {
           if (userPay) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify({
@@ -8113,6 +8131,7 @@ async function routeRequest(req, res) {
               message: 'Membership fee is already paid'
             }));
           }
+          return sendJson(res, 409, {error:'Membership is already paid. Check your expiry date.'});
         }
 
         // Check if mock fail
@@ -8244,9 +8263,16 @@ async function routeRequest(req, res) {
           return res.end(JSON.stringify({ error: 'Applicant record not found' }));
         }
 
-        // An earlier decision can be changed, but only with a remark saying why
-        const history = await phase1.paymentDecisions(applicant_id);
-        const previous = history[0] ? history[0].action : (applicant.membership_paid ? 'approve' : null);
+        // Review the latest proof independently of earlier years' decisions.
+        const live = supabaseBridge.isConfigured();
+        const proof = live
+          ? (await supabaseBridge.getSupabaseSnapshot('payment_proofs', {bypassCache:true, strict:true}))
+            ?.find(row => row.profile_id === applicant_id)
+          : inMemoryPayments.findLast(row => row.profile_id === applicant_id && row.gateway_ref === applicant.gateway_ref);
+        if (!proof?.gateway_ref || (body.reference && body.reference !== proof.gateway_ref)) {
+          return sendJson(res,409,{error:'Payment proof changed. Refresh before reviewing.'});
+        }
+        const previous = proof.status === 'paid' ? 'approve' : proof.status === 'rejected' ? 'reject' : null;
         if (previous === action) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: action === 'approve' ? 'This payment is already approved.' : 'This payment is already rejected.' }));
@@ -8257,17 +8283,16 @@ async function routeRequest(req, res) {
         }
         const by = adminUser.full_name || adminUser.username || 'Admin';
 
-        const earlier = history.find(d => d.receipt_no || d.voided_receipt);
-        const previousReceipt = earlier && (earlier.receipt_no || earlier.voided_receipt);
+        const previousReceipt = proof.receipt_no || proof.voided_receipt;
         let saved;
-        if (supabaseBridge.isConfigured()) {
-          saved = await supabaseBridge.reviewMembershipPayment(applicant_id, action, { previous_receipt: previousReceipt });
+        if (live) {
+          saved = await supabaseBridge.reviewMembershipPayment(applicant_id, action, { reference:proof.gateway_ref });
           if (saved.error) return sendJson(res, saved.status || 500, saved);
           applicant.gateway_ref = saved.gateway_ref;
         }
-        const currentPayment = inMemoryPayments.find(p => p.profile_id === applicant.id && p.gateway_ref === applicant.gateway_ref);
+        const currentPayment = live ? null : proof;
         if (action === 'reject') {
-          const voidedReceipt = applicant.membership_paid ? applicant.receipt_no || null : null;
+          const voidedReceipt = previous === 'approve' ? previousReceipt : null;
           applicant.payment_status = 'rejected';
           applicant.membership_paid = false;
           applicant.receipt_no = null;

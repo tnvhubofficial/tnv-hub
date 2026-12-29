@@ -837,7 +837,7 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
   let queue = [];
   const [res, proofs, summaries] = await Promise.all([
     fetch(url, { headers }),
-    photos || directory ? null : getSupabaseSnapshot('payment_proofs'),
+    photos || directory ? null : getSupabaseSnapshot('payment_proofs', { bypassCache: true }),
     media || directory ? [] : adminRows('interview_summary', '?select=*')
   ]);
   if (!res.ok) {
@@ -872,7 +872,7 @@ async function getAdminQueue(jwt, { compact = false, directory = false, photos, 
         if (proof) {
           return {
             ...applicant,
-            payment_status: applicant.membership_paid ? 'paid' : (proof.status || 'pending_verification'),
+            payment_status: proof.status || 'pending_verification',
             ...(compact ? { has_payment_screenshot: Boolean(proof.screenshot) }
               : { payment_screenshot: proof.screenshot || applicant.payment_screenshot || null }),
             gateway_ref: proof.gateway_ref || applicant.gateway_ref || null
