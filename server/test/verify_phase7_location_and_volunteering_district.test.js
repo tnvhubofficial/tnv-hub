@@ -118,12 +118,13 @@ async function runSourceAndSchemaChecks() {
   assert.ok(smSrc.includes('Area / Village / Locality'));
   assert.ok(smSrc.includes('pb-24') && smSrc.includes('sm:pb-28'), 'SupportingMember.jsx should reserve bottom padding for FeedbackFab');
 
-  assert.ok(dashSrc.includes('Volunteering District'));
-  assert.ok(dashSrc.includes('Native District'));
-  assert.ok(dashSrc.includes('Area / Village / Locality'));
-  assert.ok(dashSrc.includes("profile.panchayat || '—'"));
-  assert.ok(adminSrc.includes('Volunteering District'));
-  assert.ok(adminSrc.includes('Area / Village / Locality'));
+  const shared = fs.readFileSync(path.resolve(__dirname, '../../client/src/components/PortfolioDetails.jsx'), 'utf8');
+  assert.ok(dashSrc.includes('<PortfolioDetails member={profile}'));
+  assert.ok(adminSrc.includes('<PortfolioDetails member={a}'));
+  assert.ok(shared.includes('Volunteering District'));
+  assert.ok(shared.includes('Native District'));
+  assert.ok(shared.includes("'Area / Village / Locality',p.panchayat"));
+  assert.ok(shared.includes('Not filled'));
 
   // 2. Client Zod & collabValidation unit checks
   const { registerSchema } = await import(pathToFileURL(path.resolve(__dirname, '../../client/src/lib/registerSchema.js')).href);

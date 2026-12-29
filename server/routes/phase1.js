@@ -69,7 +69,9 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
   }
 
   async function loadMap(key) {
-    const snap = await read(key);
+    const snap = key===KEYS.extras
+      ? await supabaseBridge.getSupabaseSnapshot(key,{versions,strict:true,bypassCache:true})
+      : await read(key);
     if (snap && typeof snap === 'object' && !Array.isArray(snap) && snap.records && typeof snap.records === 'object') {
       return snap.records;
     }
@@ -436,7 +438,18 @@ function createPhase1({ inMemoryScores, inMemoryCallLogs, writing = false, supab
     let list = queue.map(row => {
       if (!row || !extras[row.id]) return row;
       const { emergency_contact, ...summary } = extras[row.id];
-      return { ...row, ...summary, updated_at: row.updated_at };
+      // The queue already contains current profile columns. Registration extras
+      // fill gaps (e.g. education), but must never replace a newer value.
+      const merged = { ...row, ...summary, updated_at: row.updated_at };
+      for (const key of Object.keys(summary)) {
+        if (row[key] != null) merged[key] = row[key];
+      }
+      if (Number(row.district_id)!==CHENNAI_DISTRICT_ID || (merged.residency && merged.residency!=='tamil_nadu')) {
+        delete merged.zone;
+        delete merged.zone_name;
+        delete merged.ward;
+      }
+      return merged;
     });
     if (includeActivity) try {
       const [attendance] = await Promise.all([loadList(KEYS.attendance), events.sync(), tasks?.sync()]);

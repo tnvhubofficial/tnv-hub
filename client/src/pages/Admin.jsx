@@ -1,3 +1,5 @@
+import { isChennai } from '../data/chennaiZones.js';
+import { PortfolioDetails } from '../components/PortfolioDetails.jsx';
 import EmergencyContact from '../components/EmergencyContact.jsx';
 import { ActivationBatches, ReviewEdits, PreviousSiteBadge } from '../components/MigratedVolunteer.jsx';
 import { interviewSheet } from '../lib/interviewSheet.mjs';
@@ -40,7 +42,6 @@ import AdminAccess from '../components/admin/AdminAccess.jsx';
 import ProgrammeMembers from '../components/admin/ProgrammeMembers.jsx';
 import { portfolioPath } from '../lib/portfolio.js';
 import Spinner from '../components/Spinner.jsx';
-import FieldWorkList from '../components/FieldWorkList.jsx';
 import AdminCrowdfunding from '../components/admin/AdminCrowdfunding.jsx';
 import AdminBeneficiaries from '../components/admin/AdminBeneficiaries.jsx';
 import AdminCoordinatorDonations from '../components/admin/AdminCoordinatorDonations.jsx';
@@ -811,8 +812,20 @@ export default function Admin() {
   // ----------------------------------------------------
   // DOSSIER & INTERVIEW SCORING HANDLERS
   // ----------------------------------------------------
-  const handleOpenEvaluation = async (applicant,tab='dossier') => {
+  const handleOpenEvaluation = async (applicant,tab='dossier',fullRecord=false) => {
     const request = ++evaluationRequest.current;
+    setProfileError('');
+    if (!fullRecord) {
+      const result = await getQueue({member:applicant.id}).catch(()=>null);
+      if(request!==evaluationRequest.current)return;
+      const detail=result?.data?.queue?.find(row=>row.id===applicant.id);
+      if(!detail){
+        setProfileError('Could not load the latest member details. Please try again.');
+        return;
+      }
+      applicant={...applicant,...detail};
+      setPhotos(old=>({...old,[detail.id]:detail.photo_path||null}));
+    }
     setScoresDirty(false);
     setApprovalNotes('');
     setApplicantScores({});
@@ -867,7 +880,7 @@ export default function Admin() {
     getQueue({ member: id }).then(result => {
       if (!active) return;
       const member = result.data?.queue?.find(row => row.id === id);
-      if (member) handleOpenEvaluation(member);
+      if (member) handleOpenEvaluation(member,'dossier',true);
       else setProfileError('This profile is unavailable or outside your admin access.');
     });
     return () => { active = false; };
@@ -3268,7 +3281,7 @@ export default function Admin() {
           ) : activeNav.startsWith('messages-') ? (
             <SendMessage members={applicants} initialTab={activeNav === 'messages-notices' ? 'notices' : 'compose'} />
           ) : activeNav === 'members-edits' && isMasterAdmin ? (
-            <ReviewEdits members={applicants} onChange={loadPortalData}
+            <ReviewEdits members={applicants} onChange={()=>{setPhotos({});return loadPortalData()}}
               onReview={id=>navigate('/admin?nav=members-pending&member='+encodeURIComponent(id))}/>
           ) : activeNav === 'emailManagement' ? (
             <>{isMasterAdmin && <ActivationBatches/>}
@@ -3731,6 +3744,8 @@ export default function Admin() {
                     { id: 'pending', label: 'Pending Approval', icon: 'clock', tone: 'amber', count: metrics.pendingApproval, nav: 'members-pending', fee: '' },
                     { id: 'blocked', label: 'Blocked', icon: 'ban', tone: 'rose', count: metrics.blockedCount, nav: 'members-blocked', fee: '' },
                     { id: 'paid', label: 'Paid Members', icon: 'card', tone: 'teal', count: applicants.filter(a => paymentState(a) === 'paid').length, nav: 'members-paid', fee: '' },
+                    { id: 'proof', label: 'Payment Pending', icon: 'clock', tone: 'orange', count: applicants.filter(a => paymentState(a) === 'pending').length, nav: 'members-all', fee: 'proof' },
+                    { id: 'failed', label: 'Payment Rejected', icon: 'ban', tone: 'rose', count: applicants.filter(a => paymentState(a) === 'rejected').length, nav: 'members-all', fee: 'rejected' }
                   ].map(t => {
                     const on = activeNav === t.nav && filterFee === t.fee;
                     const tone = TAB_TONE[t.tone];
@@ -3801,7 +3816,7 @@ export default function Admin() {
                         const callSt = !app.call_status || app.call_status === 'not_called' ? 'Not Called' : app.call_status;
                         const where = [
                           app.district_name || 'Tamil Nadu',
-                          app.zone ? `Zone ${app.zone}${app.ward ? ` · Ward ${app.ward}` : ''}` : app.assembly_constituency
+                          isChennai(app.district_id) && (!app.residency || app.residency==='tamil_nadu') && app.zone ? `Zone ${app.zone}${app.ward ? ` · Ward ${app.ward}` : ''}` : app.assembly_constituency
                         ].filter(Boolean).join(' · ');
                         return (
                           <li key={app.id}>
@@ -4621,74 +4636,7 @@ export default function Admin() {
                           </div>
                         </div>
 
-                        {/* 2. Where You Live */}
-                        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
-                          <h5 className="font-display text-sm font-bold text-brand-green-dark">2. Where You Live</h5>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            {renderBox('Country', a.country || (a.residency !== 'abroad' ? 'India' : null))}
-                            {renderBox('Nationality', a.nationality)}
-                            {renderBox('State / Union Territory', a.state || (a.residency === 'tamil_nadu' ? 'Tamil Nadu' : null))}
-                            {renderBox('Volunteering District', a.volunteering_district || a.district_name)}
-                            {a.native_same_as_volunteering === false && renderBox('Native District', [a.native_district, a.native_state && a.native_state !== 'Tamil Nadu' ? a.native_state : null].filter(Boolean).join(', '))}
-                            {renderBox('Other State / County District', a.home_district)}
-                            {renderBox('Chennai Corporation Zone', a.zone_name ? `${a.zone_name} (Zone ${a.zone})` : a.zone ? `Zone ${a.zone}` : null)}
-                            {renderBox('Chennai Ward', a.ward ? `Ward ${a.ward}` : null)}
-                            {renderBox('Assembly Constituency', a.assembly_constituency)}
-                            {renderBox('Area / Village / Locality', a.panchayat)}
-                            {renderBox('Town / City', a.city)}
-                            {renderBox(a.residency === 'abroad' ? 'Postal Code' : 'PIN Code', a.pincode)}
-                            {renderBox('Street Address', a.address, true)}
-                          </div>
-                        </div>
-
-                        {/* 3. Affiliation & Occupation */}
-                        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
-                          <h5 className="font-display text-sm font-bold text-brand-green-dark">3. Affiliation &amp; Occupation</h5>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            {renderBox('Affiliation / Category', a.affiliation || a.category)}
-                            {renderBox('Organization / College Name', a.organization_name || a.ngo_name)}
-                            {renderBox('Occupation / Field', a.occupation)}
-                            {renderBox('Work / Study Status', a.work_study_status)}
-                            {renderBox('Standard Studying', a.study_standard)}
-                            {renderBox('Degree', a.degree)}
-                            {renderBox('Year of Study', a.year_of_study)}
-                            {renderBox('Department / Class', a.subject)}
-                            {renderBox('Company / Workplace Name', a.employer_name)}
-                            {renderBox('Position / Job Role', a.job_position)}
-                            {renderBox('Qualification', a.qualification)}
-                            {renderBox('Work / College / Locality Area', a.company_area, true)}
-                          </div>
-                        </div>
-
-                        {/* 4. Volunteering Preferences & Wings */}
-                        <div className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-3">
-                          <h5 className="font-display text-sm font-bold text-brand-green-dark">4. Volunteering Preferences &amp; Wings</h5>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                            {renderBox('Registered as', registrationWayLabel(a))}
-                            {renderBox('Join Type', a.participation_type === 'volunteer' ? 'Volunteer (Free)' : a.participation_type === 'membership' ? 'Membership (₹365 / year)' : null)}
-                            {renderBox('Willing to Lead', a.willing_to_lead === true ? 'Yes' : a.willing_to_lead === false ? 'No' : a.preferred_designation)}
-                            {renderBox('Wing to Join', a.wing_to_join || a.wing_name)}
-                            {renderBox('Department', a.department)}
-                            {renderBox('Preferred Mode of Work', a.mode_of_work)}
-                            {renderBox('When Available', a.availability_days)}
-                            {renderBox('Hours per Week', a.availability_hours)}
-                            {renderBox('Skills', Array.isArray(a.skills) && a.skills.length ? a.skills.map(sk => (a.skill_levels && a.skill_levels[sk] ? `${sk} (${a.skill_levels[sk]})` : sk)).join(', ') : null, true)}
-                            <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200 col-span-full">
-                              <div className="text-neutral-600 text-[0.6875rem] uppercase font-bold tracking-wide mb-1.5">Past Field Work Experience</div>
-                              {Array.isArray(a.past_field_work) && a.past_field_work.length > 0 ? (
-                                <FieldWorkList record={a} />
-                              ) : (
-                                <div className="text-sm font-medium italic text-neutral-500">Not filled</div>
-                              )}
-                            </div>
-                            {renderBox('Previous Experience', a.past_field_work?.includes('Fresher') ? null : (a.previous_works || a.previous_experience), true)}
-                            {renderBox('Why Volunteer (Motivation)', a.motivation, true)}
-                            {a.willing_to_lead === true && renderBox('Leadership Experience', a.leadership_experience)}
-                            {a.willing_to_lead === true && renderBox('Leadership Team Size', a.leadership_team_size)}
-                            {a.willing_to_lead === true && renderBox('Leadership Areas', Array.isArray(a.leadership_areas) && a.leadership_areas.length ? a.leadership_areas.join(', ') : null, true)}
-                            {a.willing_to_lead === true && renderBox('Leadership Initiative Example', a.leadership_initiative, true)}
-                          </div>
-                        </div>
+                        <PortfolioDetails member={a} registeredAs={registrationWayLabel(a)}/>
                       </div>
                     );
                   })()}

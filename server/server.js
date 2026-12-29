@@ -1240,7 +1240,8 @@ function attachVerificationFields(publicProfile) {
     ...publicProfile,
     ...derived,
     canonical_payment_status: derived.payment_status,
-    payment_status: publicProfile.membership_paid ? 'paid' : (publicProfile.payment_status || derived.payment_status)
+    payment_status: publicProfile.payment_status==='pending_verification'?'pending_verification':
+      publicProfile.membership_paid ? 'paid' : (publicProfile.payment_status || derived.payment_status)
   };
 }
 
@@ -1568,11 +1569,14 @@ async function routeRequest(req, res) {
       if (!await portal.publish([message])) return storageFailure();
       return sendJson(res, 201, { ok: true });
     }
+    res.setHeader('Cache-Control','private, no-store');
     const key = 'sync_notification_reads_' + user.id;
-    const [messages, saved] = await Promise.all([readSnapshot('sync_notifications'), readSnapshot(key),
+    const {requests,portfolioMessages}=require('./routes/migrated');
+    const [messages, saved, reviews] = await Promise.all([readSnapshot('sync_notifications'), readSnapshot(key),
+      supabaseBridge.isConfigured() ? readSnapshot(requests) : null,
       syncTasksFromStorage(), syncEventsFromStorage()]);
     const reads = saved || {};
-    const items = portal.inbox(user, messages || [], inMemoryTasks, inMemoryEvents, reads);
+    const items = portal.inbox(user, [...portfolioMessages(user.id,reviews),...(messages || [])], inMemoryTasks, inMemoryEvents, reads);
     if (req.method === 'POST' && pathname.endsWith('/read')) {
       let ids;
       try { ids = JSON.parse(await getTaskReqRawBody(req)).ids; } catch { ids = null; }
@@ -6402,13 +6406,15 @@ async function routeRequest(req, res) {
             publicProfile[field] = stored[field];
           }
         }
+        Object.assign(publicProfile,require('./routes/migrated').approvedDetails(stored,publicProfile,payment));
         if (stored.gateway_payment_status) publicProfile.payment_status = stored.gateway_payment_status;
       }
-      if (!publicProfile.membership_paid) {
+      {
         // The proof snapshot is newest first. Only return this member's submission.
         const proofs = await supabaseBridge.getSupabaseSnapshot('payment_proofs', { bypassCache: true });
         const proof = proofs?.find(item => item.profile_id === user.id);
-        if (proof) {
+        if (proof && (!publicProfile.membership_paid || (proof.status==='pending_verification' &&
+            (!payment?.paid_at || Date.parse(proof.created_at)>Date.parse(payment.paid_at))))) {
           publicProfile.payment_status = proof.status;
           publicProfile.gateway_ref = proof.gateway_ref;
           publicProfile.payment_submitted_at = proof.created_at;
@@ -6418,6 +6424,7 @@ async function routeRequest(req, res) {
       publicProfile.membership_paid_at = payment?.paid_at || null;
       publicProfile.receipt_no = payment?.receipt_no || null;
     }
+    res.setHeader('Cache-Control','private, no-store');
     Object.assign(publicProfile, activity(publicProfile));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -6762,6 +6769,13 @@ async function routeRequest(req, res) {
         const compact = !media && parsedUrl.query.compact === 'true';
         const rows = await supabaseBridge.getAdminQueue(token, { compact, photos, proof, member });
         const queue = await phase1.decorateQueue(rows, user, { includeActivity: !media });
+        // Fetch details only after the district / constituency access checks.
+        if(member && !media && queue.length===1 && queue[0].id===member){
+          const [stored,payment]=await Promise.all([supabaseBridge.getProfileById(member),
+            supabaseBridge.getLatestMembershipPayment(member)]);
+          if(!stored)return sendJson(res,503,{error:'Unable to load the current profile.'});
+          queue[0]=require('./routes/migrated').approvedDetails(stored,queue[0],payment);
+        }
         if(!media && queue.some(row=>row.registered_on_previous_site)){
           const {requests,portfolioState}=require('./routes/migrated');
           const edits=await supabaseBridge.getSupabaseSnapshot(requests,{strict:true,bypassCache:true})||{};

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { api } from '../lib/api.js';
+import { notify } from './form/Feedback.jsx';
 import { getToken } from '../lib/session.js';
 
 const labels = {
@@ -14,7 +15,7 @@ const btn='px-4 py-2 rounded-xl bg-brand-green-dark text-white font-bold disable
 const secondary='px-3 py-2 rounded-xl border border-brand-green-tint font-semibold text-brand-green-dark';
 const field='block w-full bg-white rounded-lg mt-1 px-3 py-2 border border-neutral-300 focus:ring-2 focus:ring-brand-green/30';
 const heading='font-display text-lg font-bold text-brand-green-dark';
-function usePortal(section) {
+function usePortal(section,refreshKey) {
   const [data,setData]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   async function load(body) {
     setBusy(true);
@@ -24,7 +25,7 @@ function usePortal(section) {
     if(!body||section==='profile')setData(res.data);
     return res.data;
   }
-  useEffect(()=>{load()},[section]);
+  useEffect(()=>{load()},[section,refreshKey]);
   return {data,busy,message,setMessage,load};
 }
 export function PreviousSiteBadge(){
@@ -57,13 +58,12 @@ function EditDialog({current,close,submit}){
     </Suspense>
   </dialog>
 }
-export function VolunteerEdits(){
-  const {data,busy,message,load}=usePortal('profile');
+export function VolunteerEdits({decisionId}){
+  const {data,busy,message,load}=usePortal('profile',decisionId);
   const [editing,setEditing]=useState(false);
   if(!data?.legacy)return message?<p role="alert">{message}</p>:null;
-  const {current,request,expiry}=data;
+  const {current,request}=data;
   const pending=['pending','applying'].includes(request?.state);
-  const due=expiry&&expiry<=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
   async function submit(registration){
     const result=await api('/api/migration/profile',{method:'POST',token:getToken(),body:{registration}});
     if(!result.ok)return result.data?.error||'Could not submit your changes. Try again.';
@@ -72,9 +72,8 @@ export function VolunteerEdits(){
   }
   return <div className="space-y-2 text-sm">
     <PreviousSiteBadge/>
-    {expiry&&<p>Previous membership {due?'expired':'valid until'} {expiry}. {due&&'Check Membership & Renewal for your current status.'}</p>}
     {pending?<p role="status" className="font-semibold text-amber-800">Changes submitted · Pending admin approval</p>:<>
-      {request&&<p role="status">Last request {request.state}. {request.note}</p>}
+      {request&&<p role="status">Last request {request.state}. {request.note&&<span className="block whitespace-pre-wrap break-words">Admin note: {request.note}</span>}</p>}
       <button type="button" disabled={busy} className={btn} onClick={()=>setEditing(true)}>Edit portfolio</button>
     </>}
     {editing&&<EditDialog current={current} close={()=>setEditing(false)} submit={submit}/>}
@@ -88,13 +87,14 @@ export function ReviewEdits({members,onChange,onReview}){
     const m=members.find(m=>m.id===item.id);
     return [m?.district_name,m?.phone,m?.email].filter(Boolean).join(' · ');
   };
-  async function decide(item,decision){
+  async function decide(item,decision,openReview=false){
     setMessage('');
-    if(await load({id:item.id,revision:item.revision,decision,note:notes[item.id]})){
-      setMessage(decision==='approve'?'Changes approved.':'Request rejected.');
+    if(await load({id:item.id,revision:item.revision,decision,note:notes[item.revision]})){
+      notify(decision==='approve'?'Portfolio changes approved.':'Portfolio changes rejected.');
+      setNotes({});
       select(null);
       await Promise.all([load(),onChange()]);
-      if(decision==='approve')onReview(item.id);
+      if(openReview)onReview(item.id);
     }
   }
   return <section className="space-y-4">
@@ -111,10 +111,17 @@ export function ReviewEdits({members,onChange,onReview}){
     {data?.requests.filter(item=>item.revision===selected).map(item=><article className={card} key={item.revision}>
       <h3 className={heading}>{item.name}</h3><p className="text-xs">{new Date(item.at).toLocaleString('en-IN')}</p>
       <p className="break-words">{details(item)}</p>
-      <p>Approving these changes opens Member profile for review. New ID cards and appointment letters require final approval.</p>
+      <p>Approve changes to update the portfolio only. Open member review if an interview or appointment is needed.</p>
       <Diff item={item} districts={data.districts}/>
-      <label>Note for volunteer<input className={field} maxLength={300} value={notes[item.id]||''} onChange={e=>setNotes({...notes,[item.id]:e.target.value})}/></label>
-      <div className="flex gap-2">{item.state==='applying'?'Applying changes…':<><button className={btn} disabled={busy} onClick={()=>decide(item,'approve')}>Approve changes and open member review</button><button disabled={busy} className={secondary} onClick={()=>decide(item,'reject')}>Reject</button></>}</div>
+      <label className="block font-semibold">Admin note (optional)
+        <textarea rows={3} maxLength={300} disabled={busy} className={field+' font-normal'} value={notes[item.revision]||''} onChange={e=>setNotes({...notes,[item.revision]:e.target.value})}/>
+      </label>
+      <p className="text-xs text-neutral-600">The volunteer will see your decision and note in their profile and dashboard notifications.</p>
+      <div className="flex flex-wrap gap-2">{item.state==='applying'?'Applying changes…':<>
+        <button className={btn} disabled={busy} onClick={()=>decide(item,'approve')}>Approve Changes</button>
+        <button className={secondary} disabled={busy} onClick={()=>decide(item,'approve',true)}>Approve &amp; Open Profile Review</button>
+        <button className={secondary+' text-rose-800'} disabled={busy} onClick={()=>decide(item,'reject')}>Reject Changes</button>
+      </>}</div>
     </article>)}
   </section>
 }

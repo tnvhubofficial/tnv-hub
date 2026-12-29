@@ -54,8 +54,10 @@ async function runUnitAndSourceChecks() {
   // 1. Source polish checks
   assert.ok(!dashSrc.includes('fee not paid yet'), 'Old "fee not paid yet" text should be replaced');
   assert.ok(dashSrc.includes('items-stretch'), '3-column grid uses equal-height items-stretch');
-  assert.ok(dashSrc.includes('More · View full details'), 'Profile card includes More expansion trigger');
-  assert.ok(dashSrc.includes('Area / Village / Locality'), 'Location card uses simplified label');
+  const details = fs.readFileSync(path.resolve(__dirname, '../../client/src/components/PortfolioDetails.jsx'), 'utf8');
+  assert.ok(dashSrc.includes('<PortfolioDetails member={profile}'), 'Full details are visible inline');
+  assert.ok(details.includes('Area / Village / Locality'), 'Location card uses simplified label');
+  assert.ok(details.includes('Leadership Experience') && details.includes('Previous Experience'));
   assert.ok(fwSrc.includes('Experience details'), 'Legacy Fresher contradiction suppresses Fresher chip');
 
   // 2. Unpaid vs Prior Paid / Renewal CTA logic

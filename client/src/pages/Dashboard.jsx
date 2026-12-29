@@ -1,3 +1,5 @@
+import { PortfolioDetails, RenewalNotice } from '../components/PortfolioDetails.jsx';
+import { membershipSummary, displayDate, anniversary } from '../lib/membershipSummary.mjs';
 import EmergencyContact from '../components/EmergencyContact.jsx';
 import EventGuide from '../components/EventGuide.jsx';
 import EventDistrict from '../components/EventDistrict.jsx';
@@ -19,7 +21,6 @@ import { getMyProfile, getMyLinks, recordPayment } from '../lib/volunteerService
 import { logout } from '../lib/authService.js';
 import { getToken } from '../lib/session.js';
 import Spinner from '../components/Spinner.jsx';
-import FieldWorkList from '../components/FieldWorkList.jsx';
 import PortfolioCard from '../components/PortfolioCard.jsx';
 import { VolunteerEdits } from '../components/MigratedVolunteer.jsx';
 import { getPortfolio, portfolioPath } from '../lib/portfolio.js';
@@ -28,8 +29,7 @@ import SupportInquiryBox from '../components/SupportInquiryBox.jsx';
 import {
   canonicalMemberId,
   formatDisplayMemberId,
-  getMembershipCtaLabels,
-  hasFresherExperienceMismatch
+  getMembershipCtaLabels
 } from '../lib/dashboardHelpers.js';
 import {
   getEvents,
@@ -93,10 +93,7 @@ const formatDate = (value) => {
 
 // One year of membership from the payment date
 const validUntil = (paidAt) => {
-  const d = new Date(paidAt);
-  if (!paidAt || isNaN(d.getTime())) return '';
-  d.setFullYear(d.getFullYear() + 1);
-  return formatDate(d);
+  return displayDate(anniversary(paidAt));
 };
 
 
@@ -3252,7 +3249,7 @@ export default function Dashboard() {
   const [overviewDownloadingCertId, setOverviewDownloadingCertId] = useState(null);
   const [overviewPreviewCert, setOverviewPreviewCert] = useState(null);
   const [overviewPreviewBlobUrl, setOverviewPreviewBlobUrl] = useState(null);
-  const [profileMoreOpen, setProfileMoreOpen] = useState(false);
+  const profileRequest = useRef(0);
   const [copiedMemberId, setCopiedMemberId] = useState(false);
 
   const fetchOverviewCertificates = async () => {
@@ -3293,11 +3290,13 @@ export default function Dashboard() {
     }
   };
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (background=false) => {
+    const request=++profileRequest.current;
+    if (!background) setLoading(true);
     setError('');
 
     const res = await getMyProfile();
+    if(request!==profileRequest.current)return;
     if (res.ok && res.data) {
       const p = res.data.profile || res.data;
       const district = profileDistrict(p);
@@ -3317,12 +3316,13 @@ export default function Dashboard() {
         : null; // no made-up numbers: they open someone else's receipt
 
       const archive = await api('/api/membership-receipts', { token: getToken() });
+      if(request!==profileRequest.current)return;
       setPaymentHistory(
         archive.ok && archive.data?.receipts?.length ? archive.data.receipts.map(row => ({
           ...row, id: row.receipt_no, purpose: 'Annual Volunteer Membership',
           date: formatDate(row.verified_at), valid_until: validUntil(row.verified_at),
           payment_mode: 'UPI', status: 'PAID'
-        })) : membershipState(p) === 'ACTIVE'
+        })) : membershipState(p) === 'ACTIVE' && (paidAt || validReceiptNo)
           ? [{
               id: 'membership',
               receipt_no: validReceiptNo,
@@ -3338,7 +3338,7 @@ export default function Dashboard() {
       );
 
     } else {
-      setError('You are not logged in, or your session has expired.');
+      if(!background)setError('You are not logged in, or your session has expired.');
     }
     setLoading(false);
   };
@@ -3347,6 +3347,20 @@ export default function Dashboard() {
     loadData();
     fetchOverviewCertificates();
   }, []);
+  const decisionId=inbox.items.find(item=>item.id?.startsWith('portfolio-'))?.id;
+  const lastDecision=useRef();
+  useEffect(()=>{
+    if(decisionId && lastDecision.current!==decisionId){
+      lastDecision.current=decisionId;
+      if(profile)loadData(true);
+    }
+  },[decisionId,profile?.id]);
+  useEffect(()=>{
+    if(profile && (activeTab==='profile' || activeTab==='membership'))loadData(true);
+    const refresh=()=>{if(document.visibilityState==='visible')loadData(true)};
+    window.addEventListener('focus',refresh);
+    return ()=>window.removeEventListener('focus',refresh);
+  },[activeTab]);
   usePolling(fetchOverviewCertificates, 60000, { enabled: activeTab === 'overview' });
   useEffect(() => {
     if (activeTab !== 'about' || profile?.status !== 'approved' || links) return;
@@ -3544,9 +3558,9 @@ export default function Dashboard() {
 
   const isApproved = profile.status === 'approved' && (!profile.registered_on_previous_site || Boolean(profile.tnv_id && profile.appointment_title && !profile.blocked));
   const district = profileDistrict(profile);
-  const feeState = membershipState(profile);
-  const isPaid = feeState === 'ACTIVE';
-  const paymentPending = feeState === 'VERIFICATION_PENDING';
+  const membership=membershipSummary(profile);
+  const isPaid=membership.paid && !membership.expired;
+  const paymentPending=membership.pending;
   const verificationPill = <span className="inline-block text-center rounded-xl bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">Verification In Progress</span>;
   const isAdmin = profile.role === 'master_admin' || profile.role === 'dept_admin' || profile.role === 'admin';
   const initial = (profile.full_name || 'V').trim().charAt(0).toUpperCase();
@@ -3584,22 +3598,15 @@ export default function Dashboard() {
   const validRegDate = isNaN(regDateObj.getTime()) ? new Date() : regDateObj;
   const pad2 = n => String(n).padStart(2, '0');
   const joiningDateFormatted = `${pad2(validRegDate.getDate())}-${pad2(validRegDate.getMonth() + 1)}-${validRegDate.getFullYear()}`;
-  const validityDateFormatted = `${pad2(validRegDate.getDate())}-${pad2(validRegDate.getMonth() + 1)}-${validRegDate.getFullYear() + 1}`;
+  const validityDateFormatted = displayDate(membership.end) || `${pad2(validRegDate.getDate())}-${pad2(validRegDate.getMonth() + 1)}-${validRegDate.getFullYear() + 1}`;
   const dynamicStartYear = validRegDate.getFullYear();
   const dynamicYearString = `${dynamicStartYear} - ${dynamicStartYear + 1}`;
   const salutation = (profile.gender && String(profile.gender).toLowerCase() === 'female') ? 'Ms.' : 'Mr.';
-  const membershipLabels = getMembershipCtaLabels({ isPaid, paymentHistory });
-  const currentValidity = paymentPending ? 'Verification in progress' : membershipLabels.validityText;
+  const membershipLabels = getMembershipCtaLabels({ isPaid:membership.paid, paymentHistory });
+  const currentValidity = displayDate(membership.end) || (membership.paid?'Date unavailable':membershipLabels.validityText);
+  const validityText=membership.expired?'Expired on '+currentValidity:
+    membership.end?'Valid until '+currentValidity:membership.status;
   const totalAmountPaid = paymentHistory.reduce((acc, curr) => acc + (curr.amount || MEMBERSHIP_FEE), 0);
-  const hasProfileMoreDetails = Boolean(
-    profile.motivation ||
-    profile.previous_works ||
-    profile.previous_experience ||
-    (Array.isArray(profile.skills) && profile.skills.length > 0) ||
-    profile.willing_to_lead === true ||
-    profile.native_same_as_volunteering === false
-  );
-
   const certificates = (
               isApproved && overviewCertificates.length > 0 && (
                 <div className="rounded-2xl border-2 border-brand-yellow/80 bg-gradient-to-r from-amber-50 via-emerald-50/70 to-white p-5 sm:p-6 shadow-sm">
@@ -4189,7 +4196,7 @@ export default function Dashboard() {
                         </span>
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 font-bold text-amber-900 border border-amber-200 font-display">
                           <svg className="h-3.5 w-3.5 text-amber-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                          {paymentPending ? 'Verification in progress' : membershipLabels.validityBadgeText}
+                          {paymentPending ? 'Verification in progress' : validityText}
                         </span>
                       </div>
                     </div>
@@ -4223,260 +4230,24 @@ export default function Dashboard() {
 
               <PortfolioCard />
 
-              {/* 3-Column Profile Information Grid (Equal Height + More Expansion) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-                {/* 1. Personal & Contact Details */}
-                <div className="flex flex-col justify-between h-full rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm space-y-4">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 pb-3 border-b border-brand-green-tint">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-green-tint text-brand-green">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                        </svg>
-                      </span>
-                      <h3 className="font-display text-sm font-bold text-brand-green-dark">Personal Information</h3>
-                    </div>
-                    <VolunteerEdits/>
-
-                    <div className="space-y-3 text-xs">
-                      <div>
-                        <span className="text-neutral-500 block">Registered Mobile</span>
-                        <span className="font-mono font-bold text-neutral-900 text-sm">{profile.phone || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Email Address</span>
-                        <span className="font-semibold text-neutral-900 break-all">{profile.email || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Date of Birth &amp; Gender</span>
-                        <span className="font-semibold text-neutral-900">{[profile.dob, profile.gender].filter(Boolean).join(' • ') || '—'}</span>
-                      </div>
-                      <EmergencyContact memberId={profile.id} />
-                      <div>
-                        <span className="text-neutral-500 block">Blood Group</span>
-                        {profile.blood_group ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 mt-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200">
-                            {profile.blood_group}
-                          </span>
-                        ) : (
-                          <span className="font-semibold text-neutral-900">—</span>
-                        )}
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Aadhaar (Masked)</span>
-                        <span className="font-mono font-semibold text-neutral-700">{profile.aadhaar || profile.aadhaar_last4 ? `•••• •••• ${profile.aadhaar_last4 || String(profile.aadhaar).slice(-4)}` : '—'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. District & Location Details */}
-                <div className="flex flex-col justify-between h-full rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm space-y-4">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 pb-3 border-b border-brand-green-tint">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-green-tint text-brand-green">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-                        </svg>
-                      </span>
-                      <h3 className="font-display text-sm font-bold text-brand-green-dark">Location &amp; Jurisdiction</h3>
-                    </div>
-
-                    <div className="space-y-3 text-xs">
-                      <div>
-                        <span className="text-neutral-500 block">Volunteering District</span>
-                        <span className="font-bold text-neutral-900 text-sm">{district?.name || profile.volunteering_district || profile.district_name || '—'}</span>
-                        {district && <p className="text-xs font-semibold text-brand-green">{district.zone}</p>}
-                      </div>
-                      {profile.native_same_as_volunteering === false && (profile.native_district || profile.native_state) && (
-                        <div>
-                          <span className="text-neutral-500 block">Native District</span>
-                          <span className="font-semibold text-neutral-900">
-                            {[profile.native_district, profile.native_state && profile.native_state !== 'Tamil Nadu' ? profile.native_state : null].filter(Boolean).join(', ') || '—'}
-                          </span>
-                        </div>
-                      )}
-                      <div>
-                        <span className="text-neutral-500 block">Assembly Constituency</span>
-                        <span className="font-semibold text-neutral-900">{profile.assembly_constituency || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Area / Village / Locality</span>
-                        <span className="font-semibold text-neutral-900">{profile.panchayat || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Town / City</span>
-                        <span className="font-semibold text-neutral-900">{profile.city || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">PIN Code</span>
-                        <span className="font-mono font-semibold text-neutral-900">{profile.pincode || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Street Address</span>
-                        <span className="text-neutral-700 leading-relaxed line-clamp-2">{profile.address || '—'}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Volunteering Wings & Track Record */}
-                <div className="flex flex-col justify-between h-full rounded-2xl border border-brand-green-tint/80 bg-white p-6 shadow-sm space-y-4">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 pb-3 border-b border-brand-green-tint">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-green-tint text-brand-green">
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                        </svg>
-                      </span>
-                      <h3 className="font-display text-sm font-bold text-brand-green-dark">Volunteering Details</h3>
-                    </div>
-
-                    <div className="space-y-3 text-xs">
-                      <div>
-                        <span className="text-neutral-500 block">Affiliation Type</span>
-                        <span className="font-bold text-neutral-900">{profile.affiliation || 'Individual'} {profile.organization_name ? `(${profile.organization_name})` : ''}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Assigned Wing</span>
-                        <span className="font-bold text-brand-green-dark">{profile.wing_to_join || profile.wing || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Department</span>
-                        <span className="font-semibold text-neutral-900">{profile.department || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Mode of Work &amp; Role</span>
-                        <span className="font-semibold text-neutral-900">{[profile.mode_of_work, profile.preferred_designation].filter(Boolean).join(' • ') || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-neutral-500 block">Past Volunteering Experience</span>
-                        <FieldWorkList record={profile} className="mt-1" noteClassName="line-clamp-3" />
-                      </div>
-                      {profile.motivation && (
-                        <div>
-                          <span className="text-neutral-500 block">Why You Want to Volunteer</span>
-                          <span className="text-neutral-700 leading-relaxed line-clamp-2">{profile.motivation}</span>
-                        </div>
-                      )}
-                      {Array.isArray(profile.skills) && profile.skills.length > 0 && (
-                        <div>
-                          <span className="text-neutral-500 block">Skills</span>
-                          <div className="mt-1 flex flex-wrap gap-1.5">
-                            {profile.skills.slice(0, 4).map(sk => {
-                              const lvl = profile.skill_levels && profile.skill_levels[sk];
-                              return (
-                                <span key={sk} className="rounded-full bg-brand-green-tint px-2 py-0.5 text-[0.6875rem] font-semibold text-brand-green-dark">
-                                  {sk}{lvl ? ` · ${lvl}` : ''}
-                                </span>
-                              );
-                            })}
-                            {profile.skills.length > 4 && (
-                              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[0.6875rem] font-semibold text-neutral-600">
-                                +{profile.skills.length - 4} more
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {hasProfileMoreDetails && (
-                    <div className="border-t border-neutral-100 pt-3 mt-auto">
-                      <button
-                        type="button"
-                        onClick={() => setProfileMoreOpen(true)}
-                        className="text-xs font-bold text-brand-green-dark hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green rounded"
-                      >
-                        More · View full details &rarr;
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {profileMoreOpen && (
-                <div
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-                  onClick={() => setProfileMoreOpen(false)}
-                >
-                  <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label="Full volunteer profile details"
-                    onClick={e => e.stopPropagation()}
-                    onKeyDown={e => { if (e.key === 'Escape') setProfileMoreOpen(false); }}
-                    className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl space-y-5"
-                  >
-                    <div className="flex items-center justify-between border-b border-neutral-200 pb-3">
-                      <h3 className="font-display text-lg font-bold text-brand-green-dark">Full Volunteer Details</h3>
-                      <button
-                        type="button"
-                        onClick={() => setProfileMoreOpen(false)}
-                        aria-label="Close full details"
-                        className="rounded-lg px-2.5 py-1 text-sm font-bold text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
-                      >
-                        ✕
-                      </button>
-                    </div>
-
-                    <div className="space-y-4 text-xs">
-                      {profile.native_same_as_volunteering === false && (profile.native_district || profile.native_state) && (
-                        <div>
-                          <span className="font-bold uppercase tracking-wide text-neutral-500 block mb-1">Native District (Different from Volunteering District)</span>
-                          <p className="text-sm text-neutral-900">
-                            {[profile.native_district, profile.native_state].filter(Boolean).join(', ')}
-                          </p>
-                        </div>
-                      )}
-
-                      <div>
-                        <span className="font-bold uppercase tracking-wide text-neutral-500 block mb-1">
-                          {hasFresherExperienceMismatch(profile) ? 'Experience Details' : 'Past Volunteering & Previous Experience'}
-                        </span>
-                        <FieldWorkList record={profile} />
-                      </div>
-
-                      {profile.motivation && (
-                        <div>
-                          <span className="font-bold uppercase tracking-wide text-neutral-500 block mb-1">Why You Want to Volunteer</span>
-                          <p className="text-sm leading-relaxed text-neutral-800 whitespace-pre-line">{profile.motivation}</p>
-                        </div>
-                      )}
-
-                      {Array.isArray(profile.skills) && profile.skills.length > 0 && (
-                        <div>
-                          <span className="font-bold uppercase tracking-wide text-neutral-500 block mb-1.5">Skills &amp; Self-Assessment</span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {profile.skills.map(sk => {
-                              const lvl = profile.skill_levels && profile.skill_levels[sk];
-                              return (
-                                <span key={sk} className="rounded-full bg-brand-green-tint px-2.5 py-1 text-xs font-semibold text-brand-green-dark border border-brand-green/20">
-                                  {sk}{lvl ? ` · ${lvl}` : ''}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {profile.willing_to_lead === true && (
-                        <div className="rounded-xl border border-brand-green/20 bg-brand-green-tint/20 p-4 space-y-2">
-                          <span className="font-bold uppercase tracking-wide text-brand-green-dark block">Leadership Readiness</span>
-                          <p className="text-sm text-neutral-800"><strong>Prior Experience:</strong> {profile.leadership_experience || '—'}</p>
-                          <p className="text-sm text-neutral-800"><strong>Team Size:</strong> {profile.leadership_team_size || '—'}</p>
-                          <p className="text-sm text-neutral-800"><strong>Areas:</strong> {Array.isArray(profile.leadership_areas) && profile.leadership_areas.length ? profile.leadership_areas.join(', ') : '—'}</p>
-                          {profile.leadership_initiative && (
-                            <p className="text-sm text-neutral-800 whitespace-pre-line"><strong>Initiative Example:</strong> {profile.leadership_initiative}</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              <section className="rounded-2xl border border-brand-green-tint bg-white p-5 space-y-4">
+                <h3 className="font-display text-sm font-bold text-brand-green-dark">Personal Information</h3>
+                <VolunteerEdits decisionId={decisionId}/>
+                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+                  {[
+                    ['Full Name',profile.full_name],['Registered Mobile',profile.phone],['Email Address',profile.email],
+                    ['Date of Birth',profile.dob],['Gender',profile.gender],['Marital Status',profile.marital_status],
+                    ['Blood Group',profile.blood_group],
+                    [profile.id_type==='passport'?'Passport (Masked)':'Aadhaar (Masked)',
+                      profile.aadhaar_last4 && profile.aadhaar_last4!=='----'?'•••• '+profile.aadhaar_last4:null]
+                  ].map(([key,value])=><div key={key} className="rounded-xl bg-neutral-50 p-3 border border-neutral-200 min-w-0">
+                    <dt className="text-neutral-600 text-xs">{key}</dt>
+                    <dd className="font-semibold break-words">{value||<em className="font-normal text-neutral-500">Not filled</em>}</dd>
+                  </div>)}
+                </dl>
+                <EmergencyContact memberId={profile.id} key={decisionId}/>
+              </section>
+              <PortfolioDetails member={profile}/>
 
               {/* Requirement 4: Official Payment History & Transactions Ledger */}
               {paymentPending ? <PaymentReview memberId={memberId} /> : (
@@ -4515,7 +4286,7 @@ export default function Dashboard() {
                     </thead>
                     <tbody className="divide-y divide-neutral-100">
                       {paymentHistory.length === 0 && (
-                        <tr><td colSpan={8} className="py-4 text-center text-xs text-neutral-500">No payment recorded yet.</td></tr>
+                        <tr><td colSpan={8} className="py-4 text-center text-xs text-neutral-500">{membership.previous?'Previous website payment recorded. No TNV Hub receipt available.':'No verified TNV Hub payment recorded yet.'}</td></tr>
                       )}
                       {paymentHistory.map(item => (
                         <tr key={item.id} className="hover:bg-neutral-50/60 transition-colors">
@@ -4549,7 +4320,7 @@ export default function Dashboard() {
 
                 <div className="rounded-xl bg-brand-green-tint/40 border border-brand-green/20 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div className="text-brand-green-dark">
-                    <strong>Total Contributions Recorded:</strong> ₹{totalAmountPaid} &bull; Next renewal due on or before <strong>{currentValidity}</strong>.
+                    {paymentHistory.length>0 && <span>Verified TNV Hub payments: ₹{totalAmountPaid} · </span>}<strong>{validityText}</strong>
                   </div>
                   <div className="text-neutral-500 text-[0.6875rem]">
                     {'Official Payment Acknowledgment Receipts verifiable statewide'}
@@ -4575,7 +4346,7 @@ export default function Dashboard() {
                       Annual Membership Validity
                     </span>
                     <h2 className="font-display text-2xl font-black text-neutral-ink">
-                      {isPaid ? 'Membership Fee Paid' : 'Membership Fee Not Paid Yet'}
+                      {membership.status}
                     </h2>
                     <p className="mt-1 text-xs sm:text-sm text-neutral-600 max-w-xl">
                       Your annual contribution of ₹365 (₹1/day) directly sustains volunteer mobilization, crisis relief supplies, and verified identity cards across Tamil Nadu.
@@ -4583,10 +4354,10 @@ export default function Dashboard() {
                     <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
                       <div className="flex items-center gap-1.5 font-bold text-emerald-800 bg-brand-green-tint px-3 py-1.5 rounded-xl border border-brand-green/20 font-display">
                         <span>Fee Status:</span>
-                        <span className="uppercase">{isPaid ? 'Paid' : 'Not paid'}</span>
+                        <span className="uppercase">{membership.paid ? 'Paid' : 'Not paid'}</span>
                       </div>
                       <div className="flex items-center gap-1.5 font-bold text-amber-900 bg-brand-yellow-tint px-3 py-1.5 rounded-xl border border-amber-300 font-display">
-                        <span>Valid Until:</span>
+                        <span>{membership.expired?'Expired on':'Valid Until'}:</span>
                         <span>{currentValidity}</span>
                       </div>
                       <div className="font-mono text-neutral-600" title={canonicalId}>
@@ -4688,7 +4459,7 @@ export default function Dashboard() {
                     <tbody className="divide-y divide-neutral-100">
                       {paymentPending && <PendingRow profile={profile} date={profile.payment_submitted_at && formatDate(profile.payment_submitted_at)} amount={MEMBERSHIP_FEE} />}
                       {!paymentPending && paymentHistory.length === 0 && (
-                        <tr><td colSpan={8} className="py-4 text-center text-xs text-neutral-500">No payment recorded yet.</td></tr>
+                        <tr><td colSpan={8} className="py-4 text-center text-xs text-neutral-500">{membership.previous?'Previous website payment recorded. No TNV Hub receipt available.':'No verified TNV Hub payment recorded yet.'}</td></tr>
                       )}
                       {paymentHistory.map(item => (
                         <tr key={item.id}>
@@ -5374,6 +5145,7 @@ export default function Dashboard() {
           {/* =============================================================== */}
           {activeTab === 'overview' && (
             <div className="space-y-6 animate-in fade-in duration-200">
+              <RenewalNotice summary={membership} onOpen={()=>switchTab('membership')}/>
               {/* Active Task Deadline Warnings Banner */}
               {activeTaskWarnings.length > 0 && (
                 <div className="rounded-2xl border-2 border-red-500 bg-red-50/95 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
@@ -5470,7 +5242,7 @@ export default function Dashboard() {
                           Joined {joinedDate}
                         </span>
                         <span className="inline-flex items-center rounded-full bg-brand-yellow-tint text-amber-900 border border-amber-300 px-2.5 py-0.5 text-xs font-bold font-display">
-                          {paymentPending ? 'Verification in progress' : membershipLabels.validityBadgeText}
+                          {paymentPending ? 'Verification in progress' : validityText}
                         </span>
                         {myPoints && (
                           <Link
@@ -5561,7 +5333,7 @@ export default function Dashboard() {
                   <h3 className="font-display text-base font-bold text-neutral-ink">Your membership</h3>
                   <dl className="mt-3 divide-y divide-neutral-100">
                     {[
-                      { label: 'Membership fee', value: isPaid ? `₹${totalAmountPaid} paid` : paymentPending ? 'Awaiting approval' : 'Not paid yet', note: isPaid ? `Valid until ${currentValidity}` : paymentPending ? 'Admin is checking your payment proof' : 'Pay ₹365 to complete your membership', tab: 'membership' },
+                      { label: 'Membership fee', value: membership.status, note: paymentPending?'Admin is checking your payment proof':validityText, tab: 'membership' },
                       { label: 'District and wing', value: profile.district_name || 'Tamil Nadu', note: profile.wing_to_join || profile.wing || 'Wing not assigned yet', tab: 'whatsapp' },
                       { label: 'Category', value: profile.affiliation || 'Individual', note: 'Your profile and details', tab: 'profile' },
                       { label: 'ID card and letter', value: isApproved ? 'Ready to download' : 'After approval', note: isApproved ? 'ID card and appointment letter (PDF)' : 'Issued when the admin team approves you', tab: 'idcard' }
@@ -5681,7 +5453,7 @@ export default function Dashboard() {
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
                         {paymentHistory.length === 0 && (
-                          <tr><td colSpan={4} className="py-4 text-center text-xs text-neutral-500">No payment recorded yet.</td></tr>
+                          <tr><td colSpan={4} className="py-4 text-center text-xs text-neutral-500">{membership.previous?'Previous website payment recorded. No TNV Hub receipt available.':'No verified TNV Hub payment recorded yet.'}</td></tr>
                         )}
                         {paymentHistory.map(p => (
                           <tr key={p.id}>
@@ -5717,7 +5489,7 @@ export default function Dashboard() {
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-neutral-100 flex items-center justify-between">
-                    <span className="text-xs text-neutral-500">Valid until {currentValidity}</span>
+                    <span className="text-xs text-neutral-500">{validityText}</span>
                     <button
                       type="button"
                       onClick={() => setRenewalModalOpen(true)}
@@ -6051,7 +5823,7 @@ function VerificationProgress({ profile, isPaid, paymentPending, isApproved, onP
         : { label: 'Pending Verification', cls: 'bg-brand-yellow-tint text-amber-900' };
   const steps = [
     { label: 'Registration saved', done: true, note: formatDate(profile.created_at) },
-    { label: 'Membership fee', done: isPaid, note: 'Optional · ' + (isPaid ? 'Paid' : paymentPending ? 'Awaiting admin approval' : 'Unpaid') },
+    { label: 'Membership fee', done: isPaid, note: 'Optional · ' + membershipSummary(profile).status },
     { label: 'Admin call and interview', done: isApproved || called, note: isApproved || called ? 'Done' : 'Our team will call you' },
     { label: 'Approval and role', done: isApproved, note: isApproved ? (profile.appointment_title || profile.role || 'Approved') : 'Pending' },
     { label: 'ID card and appointment letter', done: isApproved, note: isApproved ? 'Issued' : 'After approval' }

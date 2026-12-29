@@ -332,10 +332,10 @@ var init_registerSchema = __esm({
     }).refine((d) => !d.affiliation || d.affiliation === "Individual" || (d.organization_name || "").trim(), {
       path: ["organization_name"],
       message: "Enter the name of your organization, trust or college."
-    }).refine((d) => String(d.district_id) !== String(CHENNAI_DISTRICT_ID) || Boolean(d.zone), {
+    }).refine((d) => d.residency !== "tamil_nadu" || String(d.district_id) !== String(CHENNAI_DISTRICT_ID) || Boolean(d.zone), {
       path: ["zone"],
       message: "Choose your Chennai Corporation zone."
-    }).refine((d) => String(d.district_id) !== String(CHENNAI_DISTRICT_ID) || Boolean(d.ward), {
+    }).refine((d) => d.residency !== "tamil_nadu" || String(d.district_id) !== String(CHENNAI_DISTRICT_ID) || Boolean(d.ward), {
       path: ["ward"],
       message: "Choose your ward."
     });

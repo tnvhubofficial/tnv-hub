@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {createMigration,eligible,validate,canAppoint,requests,documentsAvailable}=require('../routes/migrated');
+const {approvedDetails,portfolioMessages,createMigration,eligible,validate,canAppoint,requests,documentsAvailable}=require('../routes/migrated');
 const user='cf7a9d97-3401-462c-8191-6da76b54c890';
 const admin={id:'admin',role:'master_admin'};
 function mock(extra=[]){
@@ -114,7 +114,7 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  assert.equal(item.changes.role,undefined);
  assert.equal(canAppoint(p,snap[requests],'master_admin'),false);
  assert.equal((await submit()).status,409);assert.equal(p.full_name,'Example');
- const decision=d=>({id:p.id,revision:item.revision,decision:d});
+ const decision=d=>({id:p.id,revision:item.revision,decision:d,note:'Member only '+d});
  assert.equal((await run(p,'reviews',decision('approve'))).status,403);
  assert.equal((await run(admin,'reviews',decision('reject'))).status,200);
  assert.equal(p.full_name,'Example');
@@ -133,6 +133,24 @@ test('profile changes wait for approval, rejected values stay private',async()=>
  assert.equal((await run(p,'profile')).data.current.city,'Example City');
  assert.equal(snap.sync_member_extras.records[user].emergency_contact.relationship,'Sibling');
  assert.equal((await run(admin,'reviews',decision('approve'))).status,409);
+ const portal=require('../lib/portal');
+ const notices=portfolioMessages(user,snap[requests]);
+ assert.equal(notices.length,2);
+ assert.equal(portal.inbox({id:'different'},notices,[],[],{}).length,0);
+ assert.match(notices[0].body,/Member only approve/);
+ assert.match(notices[1].body,/Member only reject/);
+ assert.equal(portal.inbox(p,notices,[],[],{[notices[0].id]:'read'})[0].isRead,true);
+ Object.assign(p,{status:'approved',appointment_title:'Coordinator',tnv_id:'TNV-TEST',membership_paid:true});
+ const again=await submit({city:'Second city',skills:['Art'],skill_levels:{Art:'Strong'},zone:'9',ward:'100'});
+ assert.equal(again.status,200);
+ item=again.data.request;
+ assert.equal(portfolioMessages(user,snap[requests]).length,2);
+ assert.equal(item.changes.zone,undefined);
+ assert.equal((await run(admin,'reviews',decision('approve'))).status,200);
+ assert.equal(documentsAvailable(p),true);
+ assert.equal(p.membership_paid,true);
+ assert.equal((await run(p,'profile')).data.current.city,'Second city');
+ assert.deepEqual((await run(p,'profile')).data.current.skills,['Art']);
  assert.throws(()=>validate({emergency_phone:p.phone,emergency_relationship:'Sibling'},p,[]));
 });
 
@@ -186,4 +204,35 @@ test('both documents require a completed appointment for a migrated volunteer',(
  assert.equal(documentsAvailable({...approved,appointment_title:'Volunteer'}),true);
  assert.equal(documentsAvailable({...approved,appointment_title:'Volunteer',blocked:true}),false);
  assert.equal(documentsAvailable({status:'approved'}),true);
+});
+
+test('approved portfolio supersedes stale fields without exposing private columns',()=>{
+ const old={full_name:'Before',zone:'2',ward: '8',zone_name:'Old',gender:'Other',skills:['Old'],city:'City',photo_path:'old',willing_to_lead:true};
+ const stored={registered_on_previous_site:true,full_name:'Current',district_id:1,district_name:'Ariyalur',gender:null,skills:['Art'],willing_to_lead:false,photo_path:'new',aadhaar_enc:'private',emergency_contact:'private'};
+ const fresh=approvedDetails(stored,old,{paid_at:'2026-01-10',receipt_no:'test'});
+ assert.deepEqual([fresh.full_name,fresh.zone,fresh.ward,fresh.gender,fresh.photo_path,fresh.willing_to_lead],['Current',null,null,null,'new',false]);
+ assert.deepEqual(fresh.skills,['Art']);
+ assert.equal(fresh.city,'City');
+ assert.equal(fresh.receipt_no,'test');
+ assert.equal(fresh.aadhaar_enc,undefined);
+ assert.equal(fresh.emergency_contact,undefined);
+ assert.equal(approvedDetails({...stored,district_id:3},old).ward,'8');
+});
+
+test('membership notices use Indian dates and latest verified terms',async()=>{
+ const {membershipSummary:summary,anniversary}=await import('../../client/src/lib/membershipSummary.mjs');
+ const old={previous_payment_verified_on:'2025-09-15',previous_membership_expiry:'2026-10-10'};
+ const now=new Date('2026-10-09T18:31:00Z');
+ assert.equal(summary(old,now).reminder,'Membership renewal overdue');
+ assert.equal(summary(old,'2026-09-10').reminder,'Membership renewal approaching');
+ assert.equal(summary(old,'2026-10-03').reminder,'Membership expires soon');
+ assert.equal(summary(old,'2026-09-09').reminder,'');
+ assert.equal(summary({},now).reminder,'');
+ const paid={membership_paid:true,membership_paid_at:'2026-10-07'};
+ assert.equal(summary({...old,...paid},now).end,'2027-10-07');
+ assert.equal(summary({...old,...paid},now).reminder,'');
+ assert.equal(summary(paid,'2027-10-01').reminder,'Membership expires soon');
+ assert.equal(summary({...paid,payment_status:'pending_verification'},now).reminder,'Renewal awaiting verification');
+ assert.equal(summary({membership_paid:true},now).end,'');
+ assert.equal(anniversary('2024-02-29'),'2025-02-28');
 });
