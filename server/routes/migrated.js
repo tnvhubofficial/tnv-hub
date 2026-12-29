@@ -9,7 +9,7 @@ const day = 86400000;
 const formats={
   ta:{
     heading:'தமிழ்நாடு தன்னார்வலர்கள்',
-    footer:`இந்த இணைப்பு 24 மணி நேரம் மட்டுமே செல்லுபடியாகும். இதை யாருடனும் பகிர வேண்டாம். இணைப்பு காலாவதியானால் புதிய இணைப்பை TNV நிர்வாகியிடம் கேட்கவும். இது உங்கள் கணக்கு இல்லையெனில் இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்.`,
+    footer:`இந்தத் தனிப்பட்ட இணைப்பு 30 நாட்களுக்குச் செல்லுபடியாகும். இதை யாருடனும் பகிர வேண்டாம். காலாவதியான பிறகும் இதைத் திறந்து “புதிய இணைப்பை அனுப்பவும்” என்பதை அழுத்தலாம். புதிய இணைப்பு உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சல் முகவரிக்கு அனுப்பப்படும். இது உங்கள் கணக்கு இல்லையெனில் இந்த மின்னஞ்சலைப் புறக்கணிக்கவும்.`,
     defaults:{
       subject:'உங்கள் TNV கணக்கைச் செயல்படுத்துங்கள்',
       message:`வணக்கம் {{name}},
@@ -30,7 +30,7 @@ const formats={
   },
   en:{
     heading:'Tamil Nadu Volunteers',
-    footer:`This private link expires in 24 hours. Please don’t share it. If it expires, ask a TNV admin for a new link. If this account isn’t yours, ignore this email.`,
+    footer:`This private link is valid for 30 days. Please don’t share it. After it expires, open it and choose “Send new activation link” to receive a fresh link at your registered email address. If this account isn’t yours, ignore this email.`,
     defaults:{
       subject:'Activate your Tamil Nadu Volunteers account',
       message:`Dear {{name}},
@@ -153,8 +153,11 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
       else if(prior && ['sending','using'].includes(prior.state) && prior.updated>Date.now()-600000) groups.processing++;
       else groups[prior?'retry':'ready'].push({id:p.id,name:p.full_name,email:p.email,revision:prior?.revision});
     }
-    return {groups,mail,enabled:process.env.TNV_ACTIVATION_EMAIL_ENABLED==='true' &&
-      mail.configured && mail.provider==='smtp' && Boolean(process.env.SMTP_USER && process.env.SMTP_PASS)};
+    return {groups,mail,enabled:canSend(mail)};
+  }
+  function canSend(mail){
+    return process.env.TNV_ACTIVATION_EMAIL_ENABLED==='true' &&
+      mail.configured && mail.provider==='smtp' && Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
   }
   async function change(id,prior,data) {
     const detail={...data,revision:crypto.randomUUID(),updated:Date.now()};
@@ -166,23 +169,47 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
   async function invite(p,actor,pair,language,formatKey) {
     const token=p.id+'.'+crypto.randomBytes(32).toString('hex');
     const link=siteUrl('/activate-account')+'#'+token;
-    const record=await change(p.id,p.revision,{state:'sending',actor,formatKey,hash:digest(token),email:p.email,expires:Date.now()+day});
+    const record=await change(p.id,p.revision,{state:'sending',actor,formatKey,hash:digest(token),email:p.email,expires:Date.now()+30*day});
     const result=await mailer.send({kind:'volunteer_activation',to:p.email,
       ...renderInvite(pair,p,link,language)},{queueOverLimit:false});
     const success=result.status==='sent';
     await change(p.id,record.revision,{...record,state:success?'sent':'failed'});
     return success;
   }
-  async function verifiedInvite(token) {
+  async function verifiedInvite(token,allowExpired=false) {
     if (typeof token!=='string' || !/^[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(token)) fail(400,'Invalid activation link.');
 
     const id=token.split('.')[0];
     const [row]=await rows('audit_log','?id=eq.'+slot(id)+'&action=eq.'+invitations+'&target=eq.'+id+'&select=detail');
     const rec=row?.detail;
-    if(rec?.state!=='sent'||rec.expires<=Date.now()||rec.hash!==digest(token)) fail(400,'This link expired or was used. Request a fresh invitation from TNV.');
+    const hash=digest(token);
+    const expired=rec?.expires<=Date.now()||rec?.renewHash===hash;
+    if(rec?.state!=='sent'||(rec.hash!==hash&&rec.renewHash!==hash)) fail(400,'This link is invalid or already used.');
+    if(expired&&!allowExpired)fail(410,'This link has expired. Request a new activation link.');
     const p=await db.getProfileById(id);
     if(!eligible(p)||p.email!==rec.email) fail(403,'Please contact TNV to verify your account.');
-    return {id,rec,p};
+    return {id,rec,p,expired};
+  }
+  async function renew({token,language}){
+    const {id,rec,p,expired}=await verifiedInvite(token,true);
+    if(!expired)fail(409,'Your link is still valid.');
+    const now=Date.now();
+    const attempts=(rec.renewals||[]).filter(at=>at>now-day);
+    if(attempts.length>=3||attempts.some(at=>at>now-600000))
+      fail(429,'Please wait between requests. Limit of 3 requests per 24 hours and 1 every 10 minutes.');
+    const mail=await mailer.status();
+    if(!canSend(mail)||mail.remaining_today<1)fail(503,'Email delivery is unavailable. Please try again later.');
+    const saved=rec.formatKey?await read(rec.formatKey,new Map()):{};
+    const pair={ta:saved.ta||formats.ta.defaults,en:saved.en||formats.en.defaults};
+    const next=id+'.'+crypto.randomBytes(32).toString('hex');
+    const link=siteUrl('/activate-account')+'#'+next;
+    // Reserve the request with a revision check. Keep the prior token usable for retries on failure.
+    const reserved=await change(id,rec.revision,{...rec,renewals:[...attempts,now]});
+    const result=await mailer.send({kind:'volunteer_activation',to:p.email,
+      ...renderInvite(pair,{id,name:p.full_name},link,language==='ta'?'ta':'en')},{queueOverLimit:false});
+    if(result.status!=='sent')fail(503,'Unable to send the activation email. Please try again later.');
+    await change(id,reserved.revision,{...reserved,hash:digest(next),renewHash:digest(token),expires:Date.now()+30*day});
+    return {ok:true};
   }
   async function activate({token,password}) {
     if(typeof password!=='string'||password.length<8||Buffer.byteLength(password)>72) fail(400,'Use at least 8 characters and at most 72 bytes.');
@@ -275,8 +302,10 @@ function createMigration({db,mailer,getAuthUser,sendJson,readBody,districts}) {
     const reply=data=>{sendJson(res,200,data);return true};
     try{
       const body=req.method==='POST'?JSON.parse(await readBody(req)): {};
+      if(route==='POST renew-invitation')return reply(await renew(body));
       if(route==='POST invitation-view'){
-        const {rec,p}=await verifiedInvite(body.token);
+        const {rec,p,expired}=await verifiedInvite(body.token,true);
+        if(expired)return reply({expired:true});
         const pair=rec.formatKey?await read(rec.formatKey,new Map()):{};
         return reply(Object.fromEntries(['ta','en'].map(code=>[code,localizedInvite(pair[code]||formats[code].defaults,{name:p.full_name},code)])));
       }

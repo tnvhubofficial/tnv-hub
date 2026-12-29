@@ -12,7 +12,7 @@ export default function ResetPassword({activation=false}) {
   const ta=activation&&language==='ta';
   const message=invitation?.[language];
   useEffect(()=>{
-    if(!activation||!token||!searchParams.has('lang'))return;
+    if(!activation||!token)return;
     let active=true;
     api('/api/migration/invitation-view',{method:'POST',body:{token}}).then(res=>{
       if(active&&res.ok)setInvitation(res.data);
@@ -26,6 +26,15 @@ export default function ResetPassword({activation=false}) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [success, setSuccess] = useState(false);
 
+  const [renewed,setRenewed]=useState(false);
+  async function renew(){
+    setLoading(true);setError('');
+    try{
+      const res=await api('/api/migration/renew-invitation',{method:'POST',body:{token,language},timeoutMs:30000});
+      if(res.ok)setRenewed(true);
+      else setError(ta?'இப்போது அனுப்ப முடியவில்லை. 10 நிமிட இடைவெளியில், 24 மணி நேரத்தில் 3 முறை வரை முயற்சிக்கலாம்.':res.data?.error||'Please try again later.');
+    }finally{setLoading(false)}
+  }
   const validateField = (name, p = password, cp = confirmPassword) => {
     if (name === 'password') return p.length < 8 ? 'Password must be at least 8 characters long.' : '';
     if (name === 'confirmPassword') return cp !== p ? 'New password and confirm password do not match.' : '';
@@ -56,6 +65,7 @@ export default function ResetPassword({activation=false}) {
     });
     setLoading(false);
     if (!res.ok) {
+      if(activation&&res.status===410){setInvitation({expired:true});return}
       setError(res.data?.error || 'Failed to update password. Please request a new reset link.');
       return;
     }
@@ -88,13 +98,20 @@ export default function ResetPassword({activation=false}) {
           {ta ? 'கணக்கைச் செயல்படுத்தவும்' : activation ? 'Activate your account' : 'Set New Password'}
         </h1>
         <p className="mt-2 text-sm text-neutral-600">
-          {ta?'உங்கள் கணக்கிற்கு வலுவான கடவுச்சொல்லை அமைக்கவும்.':'Create a strong password for your Tamil Nadu Volunteers account.'}
+          {invitation?.expired?(ta?'இந்த இணைப்பு காலாவதியாகிவிட்டது.':'Your activation link has expired.'):ta?'உங்கள் கணக்கிற்கு வலுவான கடவுச்சொல்லை அமைக்கவும்.':'Create a strong password for your Tamil Nadu Volunteers account.'}
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm border border-neutral-200 rounded-2xl sm:px-10">
-          {success ? (
+          {invitation?.expired ? <div className="space-y-4 text-sm" lang={language}>
+            {renewed?<p role="status">{ta?'புதிய இணைப்பு அனுப்பப்பட்டது. உங்கள் மின்னஞ்சலைச் சரிபார்க்கவும்.':'New link sent. Check your inbox and spam folder. Use the latest email to activate your account.'}</p>:<>
+              <p>{ta?'புதிய இணைப்பு உங்கள் பதிவு செய்யப்பட்ட மின்னஞ்சல் முகவரிக்கு அனுப்பப்படும். அது 30 நாட்களுக்குச் செல்லுபடியாகும்.':'We’ll email a new 30-day link to your registered address. You don’t need admin approval to request it.'}</p>
+              <p>{ta?'10 நிமிடங்களுக்கு ஒரு முறை, 24 மணி நேரத்தில் 3 முறை வரை கோரலாம்.':'One request every 10 minutes, up to 3 in 24 hours.'}</p>
+              <button className="w-full rounded-xl bg-brand-green-dark text-white p-3 disabled:opacity-50" disabled={loading} onClick={renew}>{ta?'புதிய இணைப்பை அனுப்பவும்':'Send new activation link'}</button>
+              {error&&<p role="alert">{error}</p>}
+            </>}
+          </div> : success ? (
             <div className="text-center">
               <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

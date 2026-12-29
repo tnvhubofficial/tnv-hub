@@ -52,7 +52,7 @@ test('SMTP disabled, restricted accounts, activation replay and documents',async
  for(const format of [sent[0].text,sent[0].html]){
    assert.match(format,/lang=ta#/);
    assert.match(format,/Dear Example/);
-   assert.match(format,/24 hours/);
+   assert.match(format,/30 days/);
    assert.match(format,/Submit for approval/);
  }
  const token=sent[0].text.split('#')[1].split('\n')[0];
@@ -125,7 +125,30 @@ test('Tamil invitation opens in Tamil and keeps English independent',async()=>{
  assert.equal(sent[0].subject,'வணக்கம் Example');
  for(const content of [sent[0].html,sent[0].text]){
    assert.match(content,/வணக்கம் Example/);
-   assert.match(content,/24 மணி நேரம்/);
+   assert.match(content,/30 நாட்களுக்குச்/);
    assert.match(content,/lang=en#/);
  }
+});
+
+test('expired invitation renewal is rate limited and never changes the recipient',async()=>{
+ Object.assign(process.env,{SMTP_USER:'test@example.invalid',SMTP_PASS:'fake',TNV_ACTIVATION_EMAIL_ENABLED:'true'});
+ const {run,p,log,sent}=mock();
+ const recipients=(await run(admin,'invitations')).data.groups.ready;
+ await run(admin,'invitations',{ids:[user],recipients,language:'ta'});
+ const token=sent[0].text.split('#')[1].split('\n')[0];
+ const renew=()=>run(null,'renew-invitation',{token,language:'en',email:'other@example.invalid'});
+ assert.ok(log[0].detail.expires-Date.now()>29*86400000);
+ assert.equal((await renew()).status,409);
+ log[0].detail.expires=Date.now()-1;
+ assert.equal((await run(null,'invitation-view',{token})).data.expired,true);
+ assert.equal((await renew()).status,200);
+ assert.equal(sent[1].to,p.email);
+ assert.equal((await renew()).status,429);
+ assert.equal((await run(null,'activate',{token,password:'test-example-only'})).status,410);
+ const fresh=sent[1].text.split('#')[1].split('\n')[0];
+ log[0].detail.renewals=[1,2,3].map(n=>Date.now()-n*700000);
+ assert.equal((await renew()).status,429);
+ assert.equal((await run(null,'activate',{token:fresh,password:'test-example-only'})).status,200);
+ assert.equal((await renew()).status,400);
+ assert.equal(sent.length,2);
 });
