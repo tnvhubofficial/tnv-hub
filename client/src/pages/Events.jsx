@@ -2455,8 +2455,44 @@ export default function Events() {
                     )}
                   </div>
 
-                  {/* Right Sidebar: Official Event Organisers */}
+                  {/* Right Sidebar: Schedule, Locations & Official Event Organisers */}
                   <div className="space-y-4">
+                    <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/80 space-y-3 text-xs">
+                      <h4 className="font-bold text-xs uppercase tracking-wider text-brand-green-dark">
+                        Event Schedule &amp; Location
+                      </h4>
+                      <div>
+                        <span className="font-bold text-neutral-muted block mb-0.5">Date &amp; Time</span>
+                        <span className="font-semibold text-neutral-ink">
+                          {formatEventDate(selectedEvent.start_date)} ({formatEventTimeRange(selectedEvent)})
+                        </span>
+                      </div>
+                      <div>
+                        <span className="font-bold text-neutral-muted block mb-0.5">
+                          {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
+                            ? 'Participating Districts & Locations'
+                            : 'Venue & Location'}
+                        </span>
+                        <span className="font-semibold text-neutral-ink">
+                          {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
+                            ? `${[...new Set(selectedEvent.district_configs.map(dc => dc.district).filter(Boolean))].join(', ')} (${selectedEvent.district_configs.length} location${selectedEvent.district_configs.length > 1 ? 's' : ''})`
+                            : selectedEvent.venue}
+                        </span>
+                      </div>
+                      {selectedEvent.event_scope !== 'statewide' && getEventMapsUrl(selectedEvent) && (
+                        <div className="pt-1.5 border-t border-neutral-200">
+                          <a
+                            href={getEventMapsUrl(selectedEvent)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-brand-green-dark font-bold hover:underline inline-flex items-center gap-1"
+                          >
+                            📍 Open Location in Google Maps &rarr;
+                          </a>
+                        </div>
+                      )}
+                    </div>
+
                     <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/80 space-y-3">
                       <h4 className="font-bold text-xs uppercase tracking-wider text-brand-green-dark">
                         {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
