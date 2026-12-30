@@ -54,7 +54,7 @@ import usePolling from '../../lib/usePolling.js';
 import PollManager from './PollManager.jsx';
 import EventGuide from '../EventGuide.jsx';
 
-const createEmptyOrganiser = (designation = 'District Organiser') => ({
+const createEmptyOrganiser = (designation = 'Lead Organiser') => ({
   name: '',
   designation,
   phone: '',
@@ -66,7 +66,7 @@ const createEmptyDistrictConfig = () => ({
   district: '',
   venue: '',
   location_url: '',
-  organisers: [createEmptyOrganiser('District Lead')]
+  organisers: [createEmptyOrganiser('Lead Organiser')]
 });
 
 const INITIAL_FORM = {
@@ -93,7 +93,7 @@ const INITIAL_FORM = {
   image_url: '',
   tags: '',
   organisers: [
-    { name: '', designation: 'Lead Coordinator', phone: '', email: '', user_id: '' },
+    { name: '', designation: 'Lead Organiser', phone: '', email: '', user_id: '' },
     { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }
   ],
   guests: [
@@ -217,6 +217,8 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [rosterError, setRosterError] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
+  const [rosterDistrictFilter, setRosterDistrictFilter] = useState('all');
+  const [rosterVenueFilter, setRosterVenueFilter] = useState('all');
   // user id -> 'present' | 'absent', as marked by the volunteers themselves
   const [rosterAttendance, setRosterAttendance] = useState({});
   // Accompanying persons expanded registration IDs (inline row expansion)
@@ -256,6 +258,8 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
     setRosterEvent(evt);
     setRosterError('');
     setRosterSearch('');
+    setRosterDistrictFilter('all');
+    setRosterVenueFilter('all');
     setRosterAttendance({});
     setExpandedCompanionIds({});
     setShowImportPanel(Boolean(openImport));
@@ -847,7 +851,24 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
       return sum + (p.status === 'ATTENDED' || p.checked_in ? 1 : 0);
     }, 0);
 
+    const isStatewideRoster = rosterEvent.event_scope === 'statewide' && Array.isArray(rosterEvent.district_configs) && rosterEvent.district_configs.length > 0;
+    const rosterDistricts = isStatewideRoster
+      ? [...new Set(rosterEvent.district_configs.map(dc => dc.district).filter(Boolean))]
+      : [];
+    const rosterVenuesForSelectedDistrict = isStatewideRoster && rosterDistrictFilter !== 'all'
+      ? rosterEvent.district_configs
+          .filter(dc => String(dc.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase())
+          .map(dc => dc.venue)
+          .filter(Boolean)
+      : [];
+
     const filteredRoster = rosterParticipants.filter(p => {
+      if (isStatewideRoster && rosterDistrictFilter !== 'all') {
+        if (String(p.district || '').trim().toLowerCase() !== rosterDistrictFilter.toLowerCase()) return false;
+      }
+      if (isStatewideRoster && rosterVenueFilter !== 'all') {
+        if (String(p.venue || '').trim().toLowerCase() !== rosterVenueFilter.toLowerCase()) return false;
+      }
       if (!rosterSearch.trim()) return true;
       const q = rosterSearch.toLowerCase();
       const inPrimary =
@@ -924,14 +945,14 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
             )}
             <button
               type="button"
-              onClick={() => handleExportParticipants(rosterEvent, 'xlsx', rosterParticipants)}
+              onClick={() => handleExportParticipants(rosterEvent, 'xlsx', filteredRoster)}
               className="px-3.5 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
             >
               Export Excel
             </button>
             <button
               type="button"
-              onClick={() => handleExportParticipants(rosterEvent, 'pdf', rosterParticipants)}
+              onClick={() => handleExportParticipants(rosterEvent, 'pdf', filteredRoster)}
               className="px-3.5 py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition-colors"
             >
               Export PDF
@@ -1157,6 +1178,87 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
             </div>
           ) : (
             <div className="space-y-4">
+              {isStatewideRoster && (
+                <div className="space-y-2 pb-2 border-b border-neutral-100">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500 mr-1">District:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRosterDistrictFilter('all');
+                        setRosterVenueFilter('all');
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                        rosterDistrictFilter === 'all'
+                          ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                          : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                      }`}
+                    >
+                      All Districts ({rosterParticipants.length})
+                    </button>
+                    {rosterDistricts.map(dName => {
+                      const dCount = rosterParticipants.filter(p => String(p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
+                      const active = rosterDistrictFilter.toLowerCase() === dName.toLowerCase();
+                      return (
+                        <button
+                          key={dName}
+                          type="button"
+                          onClick={() => {
+                            setRosterDistrictFilter(dName);
+                            setRosterVenueFilter('all');
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                            active
+                              ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                              : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                          }`}
+                        >
+                          {dName} ({dCount})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {rosterDistrictFilter !== 'all' && rosterVenuesForSelectedDistrict.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500 mr-1">Venue:</span>
+                      <button
+                        type="button"
+                        onClick={() => setRosterVenueFilter('all')}
+                        className={`px-3 py-1 rounded-full text-[0.6875rem] font-semibold transition-all border ${
+                          rosterVenueFilter === 'all'
+                            ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                            : 'bg-emerald-50/50 text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                        }`}
+                      >
+                        All Venues
+                      </button>
+                      {rosterVenuesForSelectedDistrict.map(vName => {
+                        const vCount = rosterParticipants.filter(p =>
+                          String(p.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase() &&
+                          String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
+                        ).length;
+                        const active = rosterVenueFilter.toLowerCase() === vName.toLowerCase();
+                        return (
+                          <button
+                            key={vName}
+                            type="button"
+                            onClick={() => setRosterVenueFilter(vName)}
+                            className={`px-3 py-1 rounded-full text-[0.6875rem] font-semibold transition-all border ${
+                              active
+                                ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                                : 'bg-emerald-50/50 text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                            }`}
+                          >
+                            {vName} ({vCount})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <input
                   type="text"
@@ -1630,25 +1732,13 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
               {/* Organisers Section: District-wise (Min 2) OR State-wide Participating Districts (Min 1 district, Min 1 organiser each) */}
               {formData.event_scope === 'statewide' ? (
                 <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
-                  <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
-                        2. Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
-                      </h3>
-                      <p className="text-[0.6875rem] text-neutral-muted mt-0.5">
-                        Add each district participating in this state-wide event with its venue and at least 1 district organiser.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({
-                        ...formData,
-                        district_configs: [...(formData.district_configs || []), createEmptyDistrictConfig()]
-                      })}
-                      className="text-xs font-bold text-brand-green hover:underline shrink-0"
-                    >
-                      + Add District
-                    </button>
+                  <div className="border-b border-neutral-100 pb-2">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
+                      2. Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
+                    </h3>
+                    <p className="text-[0.6875rem] text-neutral-muted mt-0.5">
+                      Add each district participating in this state-wide event with its venue and at least 1 district organiser.
+                    </p>
                   </div>
 
                   {errText('district_configs')}
@@ -1734,25 +1824,9 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                         </div>
 
                         <div className="pt-2 border-t border-neutral-200/70 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-700">
-                              District Organisers (Min. 1 required) *
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = [...formData.district_configs];
-                                updated[dIdx] = {
-                                  ...updated[dIdx],
-                                  organisers: [...(updated[dIdx].organisers || []), createEmptyOrganiser('District Co-Organiser')]
-                                };
-                                setFormData({ ...formData, district_configs: updated });
-                              }}
-                              className="text-[0.6875rem] font-bold text-brand-green hover:underline"
-                            >
-                              + Add Organiser
-                            </button>
-                          </div>
+                          <span className="block text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-700">
+                            District Organisers (Min. 1 required) *
+                          </span>
 
                           {errText(`district_configs.${dIdx}.organisers`)}
 
@@ -1803,7 +1877,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                       orgs[oIdx] = {
                                         ...orgs[oIdx],
                                         name: member.name || '',
-                                        designation: member.designation || orgs[oIdx].designation || 'District Organiser',
+                                        designation: orgs[oIdx].designation || (oIdx === 0 ? 'Lead Organiser' : 'Co-Organiser'),
                                         phone: member.phone || orgs[oIdx].phone || '',
                                         email: member.email || orgs[oIdx].email || '',
                                         user_id: member.id || ''
@@ -1870,32 +1944,47 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                               </div>
                             </div>
                           ))}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = [...formData.district_configs];
+                              const currentOrgs = updated[dIdx].organisers || [];
+                              updated[dIdx] = {
+                                ...updated[dIdx],
+                                organisers: [...currentOrgs, createEmptyOrganiser(currentOrgs.length === 0 ? 'Lead Organiser' : 'Co-Organiser')]
+                              };
+                              setFormData({ ...formData, district_configs: updated });
+                            }}
+                            className="w-full py-2 rounded-lg border border-dashed border-brand-green/50 text-xs font-bold text-brand-green hover:bg-brand-green-tint/25 transition-colors"
+                          >
+                            + Add Organiser
+                          </button>
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
-              ) : (
-              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
-                <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
-                      2. Event Organisers (Min. 2 required) <span className="text-red-500">*</span>
-                    </h3>
-                    <p className="text-[0.6875rem] text-neutral-muted mt-0.5">
-                      Type a member&apos;s name to auto-fill all organiser fields from the TNV directory, or enter manually.
-                    </p>
-                  </div>
+
                   <button
                     type="button"
                     onClick={() => setFormData({
                       ...formData,
-                      organisers: [...formData.organisers, { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }]
+                      district_configs: [...(formData.district_configs || []), createEmptyDistrictConfig()]
                     })}
-                    className="text-xs font-bold text-brand-green hover:underline shrink-0"
+                    className="w-full py-2.5 rounded-xl border border-dashed border-brand-green/60 text-xs font-bold text-brand-green-dark hover:bg-brand-green-tint/30 transition-colors"
                   >
-                    + Add Organiser
+                    + Add District
                   </button>
+                </div>
+              ) : (
+              <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="border-b border-neutral-100 pb-2">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
+                    2. Event Organisers (Min. 2 required) <span className="text-red-500">*</span>
+                  </h3>
+                  <p className="text-[0.6875rem] text-neutral-muted mt-0.5">
+                    Type a member&apos;s name to auto-fill all organiser fields from the TNV directory, or enter manually.
+                  </p>
                 </div>
 
                 {errText('organisers')}
@@ -1944,7 +2033,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                               updated[index] = {
                                 ...updated[index],
                                 name: member.name || '',
-                                designation: member.designation || updated[index].designation || (index === 0 ? 'Lead Coordinator' : 'Co-Organiser'),
+                                designation: updated[index].designation || (index === 0 ? 'Lead Organiser' : 'Co-Organiser'),
                                 phone: member.phone || updated[index].phone || '',
                                 email: member.email || updated[index].email || '',
                                 user_id: member.id || ''
@@ -2008,6 +2097,17 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       </div>
                     </div>
                   ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setFormData({
+                      ...formData,
+                      organisers: [...formData.organisers, { name: '', designation: formData.organisers.length === 0 ? 'Lead Organiser' : 'Co-Organiser', phone: '', email: '', user_id: '' }]
+                    })}
+                    className="w-full py-2 rounded-xl border border-dashed border-brand-green/60 text-xs font-bold text-brand-green-dark hover:bg-brand-green-tint/30 transition-colors"
+                  >
+                    + Add Organiser
+                  </button>
                 </div>
               </div>
               )}
@@ -3166,10 +3266,6 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
 
                       <span className="inline-block px-2.5 py-0.5 rounded-md text-xs font-medium bg-brand-green-tint text-brand-green-dark">
                         🏛️ {evt.department || evt.wing}
-                      </span>
-
-                      <span className="text-xs text-neutral-muted font-mono">
-                        {evt.id}
                       </span>
                     </div>
 

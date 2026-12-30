@@ -119,6 +119,7 @@ export default function Events() {
     phone: '',
     email: '',
     district: '',
+    venue: '',
     category: '',
     emergency_phone: '',
     address: '',
@@ -374,12 +375,17 @@ export default function Events() {
     const defaultDistrict = isStatewide
       ? (evt.district_configs.find(dc => dc.district.toLowerCase() === (profile.district_name || '').toLowerCase())?.district || '')
       : (profile.district_name || '');
+    const defaultDistrictVenues = isStatewide && defaultDistrict
+      ? evt.district_configs.filter(dc => dc.district.toLowerCase() === defaultDistrict.toLowerCase())
+      : [];
+    const defaultVenue = defaultDistrictVenues.length === 1 ? defaultDistrictVenues[0].venue : '';
     setIsMemberRegMode(true);
     setRegForm({
       name: profile.full_name || user?.full_name || '',
       phone: profile.phone || '',
       email: profile.email || '',
       district: defaultDistrict,
+      venue: defaultVenue,
       category: mappedCat,
       emergency_phone: '',
       address: profile.address || '',
@@ -402,6 +408,7 @@ export default function Events() {
       phone: '',
       email: '',
       district: '',
+      venue: '',
       category: '',
       emergency_phone: '',
       address: '',
@@ -529,6 +536,17 @@ export default function Events() {
       return;
     }
 
+    if (registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs)) {
+      const districtVenues = registerModalEvent.district_configs.filter(
+        dc => String(dc.district || '').trim().toLowerCase() === regForm.district.trim().toLowerCase()
+      );
+      if (districtVenues.length > 1 && !String(regForm.venue || '').trim()) {
+        setRegFieldErrors({ venue: 'Please select a venue for the chosen district.' });
+        setRegError('Please select a venue for the chosen district.');
+        return;
+      }
+    }
+
     setSubmittingReg(true);
     setRegError('');
     setRegFieldErrors({});
@@ -538,6 +556,7 @@ export default function Events() {
       phone: regForm.phone.trim(),
       email: regForm.email.trim(),
       district: regForm.district.trim(),
+      venue: String(regForm.venue || '').trim(),
       category: regForm.category,
       participant_category: regForm.category,
       emergency_phone: regForm.emergency_phone.trim(),
@@ -1129,32 +1148,71 @@ export default function Events() {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <svg className="w-4 h-4 text-brand-green shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                          </svg>
-                          <span className="truncate">
-                            <strong>Venue:</strong> {evt.venue}
-                          </span>
-                        </div>
-
-                        {/* All Organisers Details */}
-                        <div className="flex items-start gap-2 pt-0.5">
-                          <svg className="w-4 h-4 text-brand-green shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                          </svg>
-                          <div className="space-y-1 min-w-0 flex-1">
-                            <strong className="block text-neutral-800">Organisers:</strong>
-                            {organisersList.map((org, oi) => (
-                              <div key={oi} className="text-[0.6875rem] text-neutral-600 leading-snug break-words">
-                                <span className="font-semibold text-neutral-800">{org.name}</span>
-                                {org.designation ? ` · ${org.designation}` : ''}
-                                {org.phone ? ` · ${org.phone}` : ''}
-                                {org.email ? ` · ${org.email}` : ''}
-                              </div>
-                            ))}
+                        {evt.event_scope === 'statewide' && Array.isArray(evt.district_configs) && evt.district_configs.length > 0 ? (
+                          <div className="space-y-2 pt-0.5">
+                            <strong className="block text-neutral-800">Participating Districts, Locations &amp; Organisers:</strong>
+                            <div className="space-y-2">
+                              {evt.district_configs.map((dc, dIdx) => (
+                                <div key={dIdx} className="rounded-lg border border-neutral-200/80 bg-neutral-50/70 p-2 text-[0.6875rem] space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-bold text-brand-green-dark">{dc.district}</span>
+                                    {dc.location_url && (
+                                      <a
+                                        href={dc.location_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        onClick={e => e.stopPropagation()}
+                                        className="font-semibold text-brand-green hover:underline shrink-0"
+                                      >
+                                        📍 Map &rarr;
+                                      </a>
+                                    )}
+                                  </div>
+                                  <div className="text-neutral-700 break-words">
+                                    <strong>Venue:</strong> {dc.venue}
+                                  </div>
+                                  {(dc.organisers || []).map((org, oi) => (
+                                    <div key={oi} className="text-neutral-600 leading-snug break-words">
+                                      <span className="font-semibold text-neutral-800">{org.name}</span>
+                                      {org.designation ? ` · ${org.designation}` : ''}
+                                      {org.phone ? ` · ${org.phone}` : ''}
+                                      {org.email ? ` · ${org.email}` : ''}
+                                    </div>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-2">
+                              <svg className="w-4 h-4 text-brand-green shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                              </svg>
+                              <span className="truncate">
+                                <strong>Venue:</strong> {evt.venue}
+                              </span>
+                            </div>
+
+                            {/* All Organisers Details */}
+                            <div className="flex items-start gap-2 pt-0.5">
+                              <svg className="w-4 h-4 text-brand-green shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                              </svg>
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <strong className="block text-neutral-800">Organisers:</strong>
+                                {organisersList.map((org, oi) => (
+                                  <div key={oi} className="text-[0.6875rem] text-neutral-600 leading-snug break-words">
+                                    <span className="font-semibold text-neutral-800">{org.name}</span>
+                                    {org.designation ? ` · ${org.designation}` : ''}
+                                    {org.phone ? ` · ${org.phone}` : ''}
+                                    {org.email ? ` · ${org.email}` : ''}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
 
                       {/* Guest Highlights */}
@@ -1586,8 +1644,19 @@ export default function Events() {
                         required
                         value={regForm.district}
                         onChange={e => {
+                          const nextDistrict = e.target.value;
                           clearRegFieldError('district');
-                          setRegForm({ ...regForm, district: e.target.value });
+                          clearRegFieldError('venue');
+                          let nextVenue = '';
+                          if (registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs)) {
+                            const matches = registerModalEvent.district_configs.filter(
+                              dc => String(dc.district || '').trim().toLowerCase() === nextDistrict.trim().toLowerCase()
+                            );
+                            if (matches.length === 1) {
+                              nextVenue = matches[0].venue || '';
+                            }
+                          }
+                          setRegForm({ ...regForm, district: nextDistrict, venue: nextVenue });
                         }}
                         onBlur={() => validateRegSingleField('district')}
                         aria-invalid={Boolean(regFieldErrors.district)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
@@ -1596,7 +1665,7 @@ export default function Events() {
                       >
                         <option value="">-- Select District --</option>
                         {(registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0
-                          ? registerModalEvent.district_configs.map(dc => dc.district)
+                          ? [...new Set(registerModalEvent.district_configs.map(dc => dc.district))]
                           : TN_DISTRICTS.filter(d => d !== 'All Districts')
                         ).map(d => (
                           <option key={d} value={d}>{d}</option>
@@ -1606,21 +1675,60 @@ export default function Events() {
                         <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.district}</p>
                       )}
                       {registerModalEvent.event_scope === 'statewide' && regForm.district && (() => {
-                        const dc = (registerModalEvent.district_configs || []).find(c => c.district === regForm.district);
-                        if (!dc) return null;
-                        const lead = dc.organisers?.[0];
+                        const matches = (registerModalEvent.district_configs || []).filter(
+                          c => String(c.district || '').trim().toLowerCase() === regForm.district.trim().toLowerCase()
+                        );
+                        if (matches.length === 0) return null;
+                        const activeConfig = matches.length === 1
+                          ? matches[0]
+                          : matches.find(c => c.venue === regForm.venue) || null;
                         return (
-                          <div className="mt-2 p-2.5 rounded-lg bg-brand-green-tint/30 border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
-                            <div><span className="font-bold text-brand-green-dark">Venue:</span> {dc.venue}</div>
-                            {dc.location_url && (
+                          <div className="mt-2 space-y-2">
+                            {matches.length > 1 ? (
                               <div>
-                                <a href={dc.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
-                                  📍 Open Google Maps &rarr;
-                                </a>
+                                <label className="block text-xs font-bold text-neutral-ink mb-1">
+                                  Select Venue in {regForm.district} <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                  required
+                                  value={regForm.venue}
+                                  onChange={e => {
+                                    clearRegFieldError('venue');
+                                    setRegForm({ ...regForm, venue: e.target.value });
+                                  }}
+                                  className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
+                                    regFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
+                                  }`}
+                                >
+                                  <option value="">-- Select Venue --</option>
+                                  {matches.map((m, mi) => (
+                                    <option key={mi} value={m.venue}>{m.venue}</option>
+                                  ))}
+                                </select>
+                                {regFieldErrors.venue && (
+                                  <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.venue}</p>
+                                )}
                               </div>
-                            )}
-                            {lead && (
-                              <div><span className="font-bold">Organiser:</span> {lead.name}{lead.phone ? ` (${lead.phone})` : ''}</div>
+                            ) : null}
+
+                            {activeConfig && (
+                              <div className="p-2.5 rounded-lg bg-brand-green-tint/30 border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
+                                <div><span className="font-bold text-brand-green-dark">Venue:</span> {activeConfig.venue}</div>
+                                {activeConfig.location_url && (
+                                  <div>
+                                    <a href={activeConfig.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
+                                      📍 Open Google Maps &rarr;
+                                    </a>
+                                  </div>
+                                )}
+                                {(activeConfig.organisers || []).map((org, oi) => (
+                                  <div key={oi}>
+                                    <span className="font-bold">{org.designation || 'Organiser'}:</span> {org.name}
+                                    {org.phone ? ` · ${org.phone}` : ''}
+                                    {org.email ? ` · ${org.email}` : ''}
+                                  </div>
+                                ))}
+                              </div>
                             )}
                           </div>
                         );
@@ -2343,10 +2451,40 @@ export default function Events() {
                   <div className="space-y-4">
                     <div className="p-4 rounded-xl bg-neutral-50 border border-neutral-200/80 space-y-3">
                       <h4 className="font-bold text-xs uppercase tracking-wider text-brand-green-dark">
-                        Official Event Organisers
+                        {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
+                          ? `Participating Districts & Organisers (${selectedEvent.district_configs.length})`
+                          : 'Official Event Organisers'}
                       </h4>
-                      <div className="space-y-2">
-                        {Array.isArray(selectedEvent.organisers) && selectedEvent.organisers.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0 ? (
+                          selectedEvent.district_configs.map((dc, dIdx) => (
+                            <div key={dIdx} className="text-xs p-3 rounded-lg bg-white border border-neutral-200/80 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-brand-green-dark">{dc.district}</span>
+                                {dc.location_url && (
+                                  <a href={dc.location_url} target="_blank" rel="noreferrer" className="text-[0.6875rem] font-semibold text-brand-green hover:underline">
+                                    📍 Map &rarr;
+                                  </a>
+                                )}
+                              </div>
+                              <div className="text-neutral-700">📍 {dc.venue}</div>
+                              <div className="space-y-1.5 pt-1 border-t border-neutral-100">
+                                {(dc.organisers || []).map((org, oIdx) => (
+                                  <div key={oIdx} className="space-y-0.5">
+                                    <div className="font-semibold text-neutral-ink">
+                                      {org.name}{' '}
+                                      {org.designation && <span className="text-neutral-500 font-normal">({org.designation})</span>}
+                                    </div>
+                                    <div className="font-mono text-neutral-700">{org.phone || 'N/A'}</div>
+                                    {org.email && (
+                                      <div className="text-[0.6875rem] text-neutral-500 break-all">{org.email}</div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))
+                        ) : Array.isArray(selectedEvent.organisers) && selectedEvent.organisers.length > 0 ? (
                           selectedEvent.organisers.map((org, i) => (
                             <div key={i} className="text-xs p-3 rounded-lg bg-white border border-neutral-100 space-y-1">
                               <div className="font-semibold text-neutral-ink">

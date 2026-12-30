@@ -3385,18 +3385,43 @@ async function routeRequest(req, res) {
           const cleanPhone = normalizeIndianMobile(rawPhone).normalized;
           const volunteerPhone = cleanPhone;
           let volunteerDistrict = rawDistrict;
+          let volunteerVenue = currentEvent.venue || '';
           if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs) && currentEvent.district_configs.length > 0) {
-            const matchedConfig = currentEvent.district_configs.find(
+            const matchingConfigs = currentEvent.district_configs.filter(
               dc => String(dc.district || '').trim().toLowerCase() === rawDistrict.toLowerCase()
             );
-            if (!matchedConfig) {
+            if (matchingConfigs.length === 0) {
+              const uniqueDistricts = [...new Set(currentEvent.district_configs.map(dc => dc.district))];
               return sendJson(res, 400, {
                 ok: false,
                 field: 'district',
-                error: `Please select a participating district (${currentEvent.district_configs.map(dc => dc.district).join(', ')}).`
+                error: `Please select a participating district (${uniqueDistricts.join(', ')}).`
               });
             }
-            volunteerDistrict = matchedConfig.district;
+            volunteerDistrict = matchingConfigs[0].district;
+            const rawVenue = String(body.venue || '').trim();
+            if (matchingConfigs.length === 1) {
+              if (rawVenue && rawVenue.toLowerCase() !== matchingConfigs[0].venue.toLowerCase()) {
+                return sendJson(res, 400, {
+                  ok: false,
+                  field: 'venue',
+                  error: `Invalid venue for ${volunteerDistrict}. Expected "${matchingConfigs[0].venue}".`
+                });
+              }
+              volunteerVenue = matchingConfigs[0].venue;
+            } else {
+              const matchedVenueCfg = rawVenue
+                ? matchingConfigs.find(dc => String(dc.venue || '').trim().toLowerCase() === rawVenue.toLowerCase())
+                : null;
+              if (!matchedVenueCfg) {
+                return sendJson(res, 400, {
+                  ok: false,
+                  field: 'venue',
+                  error: `Please select a venue for ${volunteerDistrict} (${matchingConfigs.map(dc => dc.venue).join(', ')}).`
+                });
+              }
+              volunteerVenue = matchedVenueCfg.venue;
+            }
           }
           const emergencyPhone = rawEmergencyPhone ? normalizeIndianMobile(rawEmergencyPhone).normalized : '';
           const volunteerAddress = rawAddress;
@@ -3489,6 +3514,7 @@ async function routeRequest(req, res) {
             emergency_phone: emergencyPhone,
             address: volunteerAddress,
             district: volunteerDistrict,
+            venue: volunteerVenue,
             participant_category: participantCategory,
             wing: volunteerWing,
             attendees,

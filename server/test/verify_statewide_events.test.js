@@ -84,7 +84,7 @@ test('validateEventCreateOrUpdate enforces district vs statewide rules', () => {
   assert.equal(emptyState.ok, false);
   assert.equal(emptyState.field, 'district_configs');
 
-  // Statewide rejects duplicate districts
+  // Statewide rejects duplicate (district, venue) pair
   const dupState = validateEventCreateOrUpdate({
     event_scope: 'statewide',
     title: 'TN Green Drive',
@@ -98,13 +98,34 @@ test('validateEventCreateOrUpdate enforces district vs statewide rules', () => {
       },
       {
         district: 'Chennai',
-        venue: 'Besant Nagar',
+        venue: 'Marina Beach',
         organisers: [{ name: 'Org Two', phone: '9840111112' }]
       }
     ]
   });
   assert.equal(dupState.ok, false);
-  assert.equal(dupState.field, 'district_configs.1.district');
+  assert.equal(dupState.field, 'district_configs.1.venue');
+
+  // Statewide allows same district with DIFFERENT venues and same organiser
+  const multiVenueSameDist = validateEventCreateOrUpdate({
+    event_scope: 'statewide',
+    title: 'TN Green Drive',
+    description: 'State-wide plantation across districts.',
+    start_date: '2099-05-01',
+    district_configs: [
+      {
+        district: 'Chennai',
+        venue: 'Marina Beach',
+        organisers: [{ name: 'Org One', phone: '9840111111' }]
+      },
+      {
+        district: 'Chennai',
+        venue: 'Besant Nagar',
+        organisers: [{ name: 'Org One', phone: '9840111111' }]
+      }
+    ]
+  });
+  assert.equal(multiVenueSameDist.ok, true);
 
   // Statewide succeeds with 1 district and 1 organiser
   const goodState = validateEventCreateOrUpdate({
@@ -209,10 +230,23 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
           organisers: [
             {
               name: volA.full_name || 'Chennai Organiser',
-              designation: 'Chennai Lead',
+              designation: 'Lead Organiser',
               phone: '9840200001',
               email: volA.email || `${volUsername}@example.com`,
               user_id: volA.id
+            }
+          ]
+        },
+        {
+          district: 'Chennai',
+          venue: 'Adyar Signal',
+          location_url: 'https://maps.google.com/?q=Adyar',
+          organisers: [
+            {
+              name: 'Adyar Lead',
+              designation: 'Lead Organiser',
+              phone: '9840200003',
+              email: 'adyar_lead@example.com'
             }
           ]
         },
@@ -284,16 +318,29 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
   });
   assert.equal(badReg.status, 400);
 
+  // Missing venue when district has 2 venues should fail
+  const missingVenueReg = await mockRequest('POST', `/api/events/${evtId}/register-public`, {
+    name: 'Chennai Citizen Missing Venue',
+    email: 'chn_missing@example.com',
+    phone: '9840300099',
+    district: 'Chennai',
+    category: 'Student'
+  });
+  assert.equal(missingVenueReg.status, 400);
+
   const regChennai = await mockRequest('POST', `/api/events/${evtId}/register-public`, {
     name: 'Chennai Citizen',
     email: 'chn_cit@example.com',
     phone: '9840300002',
     district: 'Chennai',
+    venue: 'Adyar Signal',
     category: 'Student'
   });
   assert.equal(regChennai.status, 200);
+  assert.equal(regChennai.data.registration.venue, 'Adyar Signal');
   const chennaiTicket = regChennai.data.attendees[0].ticket_id;
 
+  // Madurai has 1 venue so it auto-defaults even without venue in body
   const regMadurai = await mockRequest('POST', `/api/events/${evtId}/register-public`, {
     name: 'Madurai Citizen',
     email: 'mdu_cit@example.com',
@@ -302,6 +349,7 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
     category: 'Working'
   });
   assert.equal(regMadurai.status, 200);
+  assert.equal(regMadurai.data.registration.venue, 'Vaigai Riverbank');
   const maduraiTicket = regMadurai.data.attendees[0].ticket_id;
 
   // 7. District Organiser A sees ONLY Chennai participants

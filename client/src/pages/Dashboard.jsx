@@ -249,7 +249,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       return next;
     });
   };
-  const createEmptyPropOrganiser = (designation = 'District Organiser', prefillSelf = false) => ({
+  const createEmptyPropOrganiser = (designation = 'Lead Organiser', prefillSelf = false) => ({
     name: prefillSelf ? (userProfile?.full_name || '') : '',
     designation,
     phone: prefillSelf ? (userProfile?.phone || '') : '',
@@ -261,7 +261,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     district: prefillSelf ? (userDistrict || '') : '',
     venue: '',
     location_url: '',
-    organisers: [createEmptyPropOrganiser('District Lead', prefillSelf)]
+    organisers: [createEmptyPropOrganiser('Lead Organiser', prefillSelf)]
   });
 
   const [proposalForm, setProposalForm] = useState({
@@ -281,7 +281,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     capacity: 0,
     image_url: '',
     organisers: [
-      { name: userProfile?.full_name || '', designation: 'Lead Coordinator', phone: userProfile?.phone || '', email: userProfile?.email || '', user_id: userProfile?.id || '' },
+      { name: userProfile?.full_name || '', designation: 'Lead Organiser', phone: userProfile?.phone || '', email: userProfile?.email || '', user_id: userProfile?.id || '' },
       { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }
     ],
     guests: [
@@ -294,6 +294,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   const [orgRosterList, setOrgRosterList] = useState([]);
   const [loadingOrgRoster, setLoadingOrgRoster] = useState(false);
   const [orgRosterSearch, setOrgRosterSearch] = useState('');
+  const [orgRosterDistrictFilter, setOrgRosterDistrictFilter] = useState('all');
+  const [orgRosterVenueFilter, setOrgRosterVenueFilter] = useState('all');
   const [expandedOrgCompanionIds, setExpandedOrgCompanionIds] = useState(() => new Set());
 
   const toggleOrgCompanionRow = (regId) => {
@@ -318,6 +320,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   const handleOpenOrgRoster = async (evt) => {
     setOrgRosterEvt(evt);
     setOrgRosterSearch('');
+    setOrgRosterDistrictFilter('all');
+    setOrgRosterVenueFilter('all');
     setExpandedOrgCompanionIds(new Set());
     await loadOrgRoster(evt.id, true);
   };
@@ -587,7 +591,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       capacity: 0,
       image_url: '',
       organisers: [
-        { name: userProfile?.full_name || '', designation: 'Lead Coordinator', phone: userProfile?.phone || '', email: userProfile?.email || '', user_id: userProfile?.id || '' },
+        { name: userProfile?.full_name || '', designation: 'Lead Organiser', phone: userProfile?.phone || '', email: userProfile?.email || '', user_id: userProfile?.id || '' },
         { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }
       ],
       guests: [
@@ -1193,8 +1197,125 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   <div className="py-10 text-center text-xs text-neutral-500 bg-neutral-50 rounded-xl border border-neutral-200">
                     No participants registered yet.
                   </div>
-                ) : (
+                ) : (() => {
+                  const isStatewideOrgRoster = orgRosterEvt.event_scope === 'statewide' && Array.isArray(orgRosterEvt.district_configs) && orgRosterEvt.district_configs.length > 0;
+                  const visibleConfigs = isStatewideOrgRoster
+                    ? (orgRosterEvt.is_full_organiser
+                        ? orgRosterEvt.district_configs
+                        : orgRosterEvt.district_configs.filter(dc =>
+                            (orgRosterEvt.assigned_districts || []).some(ad => ad.toLowerCase() === String(dc.district || '').trim().toLowerCase())
+                          ))
+                    : [];
+                  const orgRosterDistricts = [...new Set(visibleConfigs.map(dc => dc.district).filter(Boolean))];
+                  const orgRosterVenues = orgRosterDistrictFilter !== 'all'
+                    ? visibleConfigs
+                        .filter(dc => String(dc.district || '').trim().toLowerCase() === orgRosterDistrictFilter.toLowerCase())
+                        .map(dc => dc.venue)
+                        .filter(Boolean)
+                    : [];
+                  const filteredOrgRoster = orgRosterList.filter(p => {
+                    if (isStatewideOrgRoster && orgRosterDistrictFilter !== 'all') {
+                      if (String(p.district || '').trim().toLowerCase() !== orgRosterDistrictFilter.toLowerCase()) return false;
+                    }
+                    if (isStatewideOrgRoster && orgRosterVenueFilter !== 'all') {
+                      if (String(p.venue || '').trim().toLowerCase() !== orgRosterVenueFilter.toLowerCase()) return false;
+                    }
+                    if (!orgRosterSearch.trim()) return true;
+                    const q = orgRosterSearch.toLowerCase();
+                    return (
+                      (p.volunteer_name && p.volunteer_name.toLowerCase().includes(q)) ||
+                      (p.volunteer_email && p.volunteer_email.toLowerCase().includes(q)) ||
+                      (p.volunteer_phone && p.volunteer_phone.includes(q)) ||
+                      (Array.isArray(p.attendees) && p.attendees.some(a =>
+                        (a.name && a.name.toLowerCase().includes(q)) ||
+                        (a.phone && a.phone.includes(q)) ||
+                        (a.email && a.email.toLowerCase().includes(q))
+                      ))
+                    );
+                  });
+
+                  return (
                   <>
+                    {isStatewideOrgRoster && (
+                      <div className="space-y-2 pb-2 border-b border-neutral-100">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500 mr-1">District:</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOrgRosterDistrictFilter('all');
+                              setOrgRosterVenueFilter('all');
+                            }}
+                            className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                              orgRosterDistrictFilter === 'all'
+                                ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                                : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                            }`}
+                          >
+                            All ({orgRosterList.length})
+                          </button>
+                          {orgRosterDistricts.map(dName => {
+                            const dCount = orgRosterList.filter(p => String(p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
+                            const active = orgRosterDistrictFilter.toLowerCase() === dName.toLowerCase();
+                            return (
+                              <button
+                                key={dName}
+                                type="button"
+                                onClick={() => {
+                                  setOrgRosterDistrictFilter(dName);
+                                  setOrgRosterVenueFilter('all');
+                                }}
+                                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                                  active
+                                    ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                                    : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                                }`}
+                              >
+                                {dName} ({dCount})
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {orgRosterDistrictFilter !== 'all' && orgRosterVenues.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500 mr-1">Venue:</span>
+                            <button
+                              type="button"
+                              onClick={() => setOrgRosterVenueFilter('all')}
+                              className={`px-3 py-1 rounded-full text-[0.6875rem] font-semibold transition-all border ${
+                                orgRosterVenueFilter === 'all'
+                                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                                  : 'bg-emerald-50/50 text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                              }`}
+                            >
+                              All Venues
+                            </button>
+                            {orgRosterVenues.map(vName => {
+                              const vCount = orgRosterList.filter(p =>
+                                String(p.district || '').trim().toLowerCase() === orgRosterDistrictFilter.toLowerCase() &&
+                                String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
+                              ).length;
+                              const active = orgRosterVenueFilter.toLowerCase() === vName.toLowerCase();
+                              return (
+                                <button
+                                  key={vName}
+                                  type="button"
+                                  onClick={() => setOrgRosterVenueFilter(vName)}
+                                  className={`px-3 py-1 rounded-full text-[0.6875rem] font-semibold transition-all border ${
+                                    active
+                                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                                      : 'bg-emerald-50/50 text-emerald-900 border-emerald-200 hover:bg-emerald-100/60'
+                                  }`}
+                                >
+                                  {vName} ({vCount})
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <input
                       type="text"
                       placeholder="Search registrant or companion by name, phone, email..."
@@ -1214,21 +1335,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-neutral-100">
-                          {orgRosterList
-                            .filter(p => {
-                              if (!orgRosterSearch.trim()) return true;
-                              const q = orgRosterSearch.toLowerCase();
-                              return (
-                                (p.volunteer_name && p.volunteer_name.toLowerCase().includes(q)) ||
-                                (p.volunteer_email && p.volunteer_email.toLowerCase().includes(q)) ||
-                                (p.volunteer_phone && p.volunteer_phone.includes(q)) ||
-                                (Array.isArray(p.attendees) && p.attendees.some(a =>
-                                  (a.name && a.name.toLowerCase().includes(q)) ||
-                                  (a.phone && a.phone.includes(q)) ||
-                                  (a.email && a.email.toLowerCase().includes(q))
-                                ))
-                              );
-                            })
+                          {filteredOrgRoster
                             .map((p, idx) => {
                               const rowId = p.id || idx;
                               const isExpanded = expandedOrgCompanionIds.has(rowId);
@@ -1315,7 +1422,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       </table>
                     </div>
                   </>
-                )}
+                  );
+                })()}
               </div>
             </div>
           ) : organisingEvents.length === 0 ? (
@@ -1617,25 +1725,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
                 {proposalForm.event_scope === 'statewide' ? (
                   <div className="pt-2 border-t border-neutral-100 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <label className="block text-xs font-bold text-neutral-ink">
-                          Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
-                        </label>
-                        <p className="text-[0.6875rem] text-neutral-muted">
-                          Add each district with its venue and at least 1 organiser.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setProposalForm({
-                          ...proposalForm,
-                          district_configs: [...(proposalForm.district_configs || []), createEmptyPropDistrictConfig(false)]
-                        })}
-                        className="text-xs font-bold text-brand-green hover:underline shrink-0"
-                      >
-                        + Add District
-                      </button>
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-ink">
+                        Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
+                      </label>
+                      <p className="text-[0.6875rem] text-neutral-muted">
+                        Add each district with its venue and at least 1 organiser.
+                      </p>
                     </div>
 
                     {proposalFieldErrors.district_configs && (
@@ -1735,23 +1831,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                           </div>
 
                           <div className="pt-2 border-t border-neutral-200/60 space-y-2">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[0.6875rem] font-bold text-neutral-700">District Organisers (Min. 1 required) *</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = [...proposalForm.district_configs];
-                                  updated[dIdx] = {
-                                    ...updated[dIdx],
-                                    organisers: [...(updated[dIdx].organisers || []), createEmptyPropOrganiser('District Co-Organiser', false)]
-                                  };
-                                  setProposalForm({ ...proposalForm, district_configs: updated });
-                                }}
-                                className="text-[0.6875rem] font-bold text-brand-green hover:underline"
-                              >
-                                + Add Organiser
-                              </button>
-                            </div>
+                            <span className="block text-[0.6875rem] font-bold text-neutral-700">District Organisers (Min. 1 required) *</span>
                             {proposalFieldErrors[`district_configs.${dIdx}.organisers`] && (
                               <p className="text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.organisers`]}</p>
                             )}
@@ -1802,7 +1882,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                         orgs[oIdx] = {
                                           ...orgs[oIdx],
                                           name: member.name || '',
-                                          designation: member.designation || orgs[oIdx].designation || 'District Organiser',
+                                          designation: orgs[oIdx].designation || (oIdx === 0 ? 'Lead Organiser' : 'Co-Organiser'),
                                           phone: member.phone || orgs[oIdx].phone || '',
                                           email: member.email || orgs[oIdx].email || '',
                                           user_id: member.id || ''
@@ -1879,10 +1959,37 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                 </div>
                               </div>
                             ))}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...proposalForm.district_configs];
+                                const currentOrgs = updated[dIdx].organisers || [];
+                                updated[dIdx] = {
+                                  ...updated[dIdx],
+                                  organisers: [...currentOrgs, createEmptyPropOrganiser(currentOrgs.length === 0 ? 'Lead Organiser' : 'Co-Organiser', false)]
+                                };
+                                setProposalForm({ ...proposalForm, district_configs: updated });
+                              }}
+                              className="w-full py-2 rounded-lg border border-dashed border-brand-green/50 text-xs font-bold text-brand-green hover:bg-brand-green-tint/25 transition-colors"
+                            >
+                              + Add Organiser
+                            </button>
                           </div>
                         </div>
                       ))}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setProposalForm({
+                        ...proposalForm,
+                        district_configs: [...(proposalForm.district_configs || []), createEmptyPropDistrictConfig(false)]
+                      })}
+                      className="w-full py-2.5 rounded-xl border border-dashed border-brand-green/60 text-xs font-bold text-brand-green-dark hover:bg-brand-green-tint/30 transition-colors"
+                    >
+                      + Add District
+                    </button>
                   </div>
                 ) : (
                   <>
@@ -2061,25 +2168,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 {/* Organisers Section (Min 2 required for District-wise events) */}
                 {proposalForm.event_scope !== 'statewide' && (
                 <div className="space-y-3 pt-2 border-t border-neutral-200">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <label className="block text-xs font-bold text-neutral-ink">
-                        Event Organisers (Min. 2 required) <span className="text-red-500">*</span>
-                      </label>
-                      <p className="text-[0.6875rem] text-neutral-muted">
-                        Type an organiser&apos;s name to auto-fill from TNV member directory.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setProposalForm({
-                        ...proposalForm,
-                        organisers: [...proposalForm.organisers, { name: '', designation: 'Co-Organiser', phone: '', email: '', user_id: '' }]
-                      })}
-                      className="text-xs font-bold text-brand-green hover:underline"
-                    >
-                      + Add Organiser
-                    </button>
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-ink">
+                      Event Organisers (Min. 2 required) <span className="text-red-500">*</span>
+                    </label>
+                    <p className="text-[0.6875rem] text-neutral-muted">
+                      Type an organiser&apos;s name to auto-fill from TNV member directory.
+                    </p>
                   </div>
 
                   {proposalFieldErrors.organisers && (
@@ -2128,7 +2223,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                 updated[index] = {
                                   ...updated[index],
                                   name: member.name || '',
-                                  designation: member.designation || updated[index].designation || (index === 0 ? 'Lead Coordinator' : 'Co-Organiser'),
+                                  designation: updated[index].designation || (index === 0 ? 'Lead Organiser' : 'Co-Organiser'),
                                   phone: member.phone || updated[index].phone || '',
                                   email: member.email || updated[index].email || '',
                                   user_id: member.id || ''
@@ -2199,6 +2294,17 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       </div>
                     ))}
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setProposalForm({
+                      ...proposalForm,
+                      organisers: [...proposalForm.organisers, { name: '', designation: proposalForm.organisers.length === 0 ? 'Lead Organiser' : 'Co-Organiser', phone: '', email: '', user_id: '' }]
+                    })}
+                    className="w-full py-2 rounded-xl border border-dashed border-brand-green/60 text-xs font-bold text-brand-green-dark hover:bg-brand-green-tint/30 transition-colors"
+                  >
+                    + Add Organiser
+                  </button>
                 </div>
                 )}
 

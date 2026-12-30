@@ -151,18 +151,11 @@ function validateEventCreateOrUpdate(payload = {}, { isEdit = false, existingEve
     if (configs.length === 0) {
       fieldErrors.district_configs = 'State-wide events require at least 1 district configuration.';
     } else {
-      const seenDistricts = new Set();
+      const seenDistrictVenues = new Set();
       configs.forEach((dc, dIdx) => {
         const dName = String(dc?.district ?? '').trim();
         if (!dName) {
           fieldErrors[`district_configs.${dIdx}.district`] = `District #${dIdx + 1}: district name is required.`;
-        } else {
-          const dKey = dName.toLowerCase();
-          if (seenDistricts.has(dKey)) {
-            fieldErrors[`district_configs.${dIdx}.district`] = `District #${dIdx + 1}: "${dName}" is already added.`;
-          } else {
-            seenDistricts.add(dKey);
-          }
         }
 
         const dVenue = String(dc?.venue ?? '').trim();
@@ -170,6 +163,13 @@ function validateEventCreateOrUpdate(payload = {}, { isEdit = false, existingEve
           fieldErrors[`district_configs.${dIdx}.venue`] = `District #${dIdx + 1}: venue / location address is required.`;
         } else if (dVenue.length < 3 || dVenue.length > 300) {
           fieldErrors[`district_configs.${dIdx}.venue`] = `District #${dIdx + 1}: venue must be between 3 and 300 characters.`;
+        } else if (dName) {
+          const dvKey = `${dName.toLowerCase()}::${dVenue.toLowerCase()}`;
+          if (seenDistrictVenues.has(dvKey)) {
+            fieldErrors[`district_configs.${dIdx}.venue`] = `District #${dIdx + 1}: venue "${dVenue}" is already added for ${dName}. Please enter a different venue.`;
+          } else {
+            seenDistrictVenues.add(dvKey);
+          }
         }
 
         const dLocUrl = String(dc?.location_url ?? '').trim();
