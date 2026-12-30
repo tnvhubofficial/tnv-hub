@@ -130,21 +130,103 @@ export function validateEventForm(formData = {}, { isEdit = false, minRegistered
     errors.description = 'Description cannot exceed 5000 characters.';
   }
 
-  const district = String(formData.district ?? '').trim();
-  if (!district) {
-    errors.district = 'District is required.';
-  }
+  const eventScope = String(formData.event_scope || 'district').trim().toLowerCase() === 'statewide'
+    ? 'statewide'
+    : 'district';
+  const isStatewide = eventScope === 'statewide';
 
-  const venue = String(formData.venue ?? '').trim();
-  if (!venue) {
-    errors.venue = 'Venue / location address is required.';
-  } else if (venue.length < 3 || venue.length > 300) {
-    errors.venue = 'Venue address must be between 3 and 300 characters.';
-  }
+  if (!isStatewide) {
+    const district = String(formData.district ?? '').trim();
+    if (!district) {
+      errors.district = 'District is required.';
+    }
 
-  const locationUrl = String(formData.location_url ?? '').trim();
-  if (locationUrl && !isValidHttpUrl(locationUrl)) {
-    errors.location_url = 'Enter a valid http:// or https:// Google Maps link.';
+    const venue = String(formData.venue ?? '').trim();
+    if (!venue) {
+      errors.venue = 'Venue / location address is required.';
+    } else if (venue.length < 3 || venue.length > 300) {
+      errors.venue = 'Venue address must be between 3 and 300 characters.';
+    }
+
+    const locationUrl = String(formData.location_url ?? '').trim();
+    if (locationUrl && !isValidHttpUrl(locationUrl)) {
+      errors.location_url = 'Enter a valid http:// or https:// Google Maps link.';
+    }
+  } else {
+    const configs = Array.isArray(formData.district_configs) ? formData.district_configs : [];
+    if (configs.length === 0) {
+      errors.district_configs = 'At least 1 district with venue and organiser is required for a State-wide event.';
+    } else {
+      const seenDistricts = new Set();
+      configs.forEach((dc, dIdx) => {
+        const dName = String(dc?.district ?? '').trim();
+        if (!dName) {
+          errors[`district_configs.${dIdx}.district`] = 'District name is required.';
+        } else {
+          const dKey = dName.toLowerCase();
+          if (seenDistricts.has(dKey)) {
+            errors[`district_configs.${dIdx}.district`] = `"${dName}" is already added.`;
+          } else {
+            seenDistricts.add(dKey);
+          }
+        }
+
+        const dVenue = String(dc?.venue ?? '').trim();
+        if (!dVenue) {
+          errors[`district_configs.${dIdx}.venue`] = 'Venue / location address is required.';
+        } else if (dVenue.length < 3 || dVenue.length > 300) {
+          errors[`district_configs.${dIdx}.venue`] = 'Venue address must be between 3 and 300 characters.';
+        }
+
+        const dLocUrl = String(dc?.location_url ?? '').trim();
+        if (dLocUrl && !isValidHttpUrl(dLocUrl)) {
+          errors[`district_configs.${dIdx}.location_url`] = 'Enter a valid http:// or https:// Google Maps link.';
+        }
+
+        const dOrgs = Array.isArray(dc?.organisers) ? dc.organisers : [];
+        const seenOrgPhones = new Map();
+        let validCount = 0;
+
+        dOrgs.forEach((org, oIdx) => {
+          const oName = String(org?.name ?? '').trim();
+          const oPhone = String(org?.phone ?? '').trim();
+          const oEmail = String(org?.email ?? '').trim();
+          const rowRequired = oIdx === 0 || Boolean(oName || oPhone || oEmail);
+          if (!rowRequired) return;
+
+          let rowValid = true;
+          if (!oName) {
+            errors[`district_configs.${dIdx}.organisers.${oIdx}.name`] = 'Organiser name is required.';
+            rowValid = false;
+          } else if (oName.length < 2 || !HAS_LETTER_RE.test(oName)) {
+            errors[`district_configs.${dIdx}.organisers.${oIdx}.name`] = 'Enter a valid organiser full name (min 2 characters).';
+            rowValid = false;
+          }
+
+          const phoneRes = normalizeIndianMobile(oPhone);
+          if (!phoneRes.ok) {
+            errors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] = phoneRes.error;
+            rowValid = false;
+          } else if (seenOrgPhones.has(phoneRes.normalized)) {
+            errors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] = 'Duplicate phone number in this district.';
+            rowValid = false;
+          } else {
+            seenOrgPhones.set(phoneRes.normalized, oIdx);
+          }
+
+          if (oEmail && !isValidEmail(oEmail)) {
+            errors[`district_configs.${dIdx}.organisers.${oIdx}.email`] = 'Enter a valid email address.';
+            rowValid = false;
+          }
+
+          if (rowValid) validCount += 1;
+        });
+
+        if (validCount < 1) {
+          errors[`district_configs.${dIdx}.organisers`] = 'At least 1 organiser with valid name and 10-digit mobile number is required for this district.';
+        }
+      });
+    }
   }
 
   const imageUrl = String(formData.image_url || formData.banner_url || '').trim();
@@ -215,49 +297,51 @@ export function validateEventForm(formData = {}, { isEdit = false, minRegistered
     }
   }
 
-  // Organisers validation (min 2 coordinators, valid name + 10-digit Indian phone)
-  const organisers = Array.isArray(formData.organisers) ? formData.organisers : [];
-  const seenOrgPhones = new Map();
-  let validOrganisersCount = 0;
+  // Organisers validation (min 2 coordinators for District-wise events)
+  if (!isStatewide) {
+    const organisers = Array.isArray(formData.organisers) ? formData.organisers : [];
+    const seenOrgPhones = new Map();
+    let validOrganisersCount = 0;
 
-  organisers.forEach((org, index) => {
-    const oName = String(org?.name ?? '').trim();
-    const oPhone = String(org?.phone ?? '').trim();
-    const oEmail = String(org?.email ?? '').trim();
-    const rowRequired = index < 2 || Boolean(oName || oPhone || oEmail);
+    organisers.forEach((org, index) => {
+      const oName = String(org?.name ?? '').trim();
+      const oPhone = String(org?.phone ?? '').trim();
+      const oEmail = String(org?.email ?? '').trim();
+      const rowRequired = index < 2 || Boolean(oName || oPhone || oEmail);
 
-    if (!rowRequired) return;
+      if (!rowRequired) return;
 
-    let rowValid = true;
-    if (!oName) {
-      errors[`organisers.${index}.name`] = 'Organiser name is required.';
-      rowValid = false;
-    } else if (oName.length < 2 || !HAS_LETTER_RE.test(oName)) {
-      errors[`organisers.${index}.name`] = 'Enter a valid organiser full name (min 2 characters).';
-      rowValid = false;
+      let rowValid = true;
+      if (!oName) {
+        errors[`organisers.${index}.name`] = 'Organiser name is required.';
+        rowValid = false;
+      } else if (oName.length < 2 || !HAS_LETTER_RE.test(oName)) {
+        errors[`organisers.${index}.name`] = 'Enter a valid organiser full name (min 2 characters).';
+        rowValid = false;
+      }
+
+      const phoneRes = normalizeIndianMobile(oPhone);
+      if (!phoneRes.ok) {
+        errors[`organisers.${index}.phone`] = phoneRes.error;
+        rowValid = false;
+      } else if (seenOrgPhones.has(phoneRes.normalized)) {
+        errors[`organisers.${index}.phone`] = 'Duplicate phone number — each organiser should have a distinct mobile number.';
+        rowValid = false;
+      } else {
+        seenOrgPhones.set(phoneRes.normalized, index);
+      }
+
+      if (oEmail && !isValidEmail(oEmail)) {
+        errors[`organisers.${index}.email`] = 'Enter a valid email address.';
+        rowValid = false;
+      }
+
+      if (rowValid) validOrganisersCount += 1;
+    });
+
+    if (validOrganisersCount < 2) {
+      errors.organisers = 'At least 2 organisers with valid names and 10-digit mobile numbers are required.';
     }
-
-    const phoneRes = normalizeIndianMobile(oPhone);
-    if (!phoneRes.ok) {
-      errors[`organisers.${index}.phone`] = phoneRes.error;
-      rowValid = false;
-    } else if (seenOrgPhones.has(phoneRes.normalized)) {
-      errors[`organisers.${index}.phone`] = 'Duplicate phone number — each organiser should have a distinct mobile number.';
-      rowValid = false;
-    } else {
-      seenOrgPhones.set(phoneRes.normalized, index);
-    }
-
-    if (oEmail && !isValidEmail(oEmail)) {
-      errors[`organisers.${index}.email`] = 'Enter a valid email address.';
-      rowValid = false;
-    }
-
-    if (rowValid) validOrganisersCount += 1;
-  });
-
-  if (validOrganisersCount < 2) {
-    errors.organisers = 'At least 2 organisers with valid names and 10-digit mobile numbers are required.';
   }
 
   // Guests validation (any partially filled row requires a valid guest name)
@@ -281,6 +365,28 @@ export function validateEventForm(formData = {}, { isEdit = false, minRegistered
 
 export function validateOrganiserQuickEditForm(editForm = {}, minRegisteredCount = 0) {
   const errors = {};
+
+  if (editForm.is_district_scoped) {
+    const updates = Array.isArray(editForm.district_updates) ? editForm.district_updates : [];
+    updates.forEach((du, idx) => {
+      const venue = String(du?.venue ?? '').trim();
+      if (!venue) {
+        errors[`district_updates.${idx}.venue`] = 'Venue / location address is required.';
+      } else if (venue.length < 3 || venue.length > 300) {
+        errors[`district_updates.${idx}.venue`] = 'Venue must be between 3 and 300 characters.';
+      }
+      const locationUrl = String(du?.location_url ?? '').trim();
+      if (locationUrl && !isValidHttpUrl(locationUrl)) {
+        errors[`district_updates.${idx}.location_url`] = 'Enter a valid http:// or https:// Google Maps link.';
+      }
+    });
+    const keys = Object.keys(errors);
+    return {
+      valid: keys.length === 0,
+      errors,
+      firstError: keys.length > 0 ? errors[keys[0]] : ''
+    };
+  }
 
   const title = String(editForm.title ?? '').trim();
   if (!title) {

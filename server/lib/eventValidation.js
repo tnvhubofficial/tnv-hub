@@ -120,18 +120,102 @@ function validateEventCreateOrUpdate(payload = {}, { isEdit = false, existingEve
     fieldErrors.title = 'Event title must be between 3 and 160 characters.';
   }
 
-  const district = String(merged.district ?? '').trim();
-  if (!district) {
-    fieldErrors.district = 'District is required.';
-  }
+  const eventScope = String(merged.event_scope || 'district').trim().toLowerCase() === 'statewide'
+    ? 'statewide'
+    : 'district';
+  const isStatewide = eventScope === 'statewide';
 
-  // Require venue & description on create and whenever updated in edit
-  if (!isEdit || payload.venue !== undefined) {
-    const venue = String(merged.venue ?? '').trim();
-    if (!venue) {
-      fieldErrors.venue = 'Venue / location address is required.';
-    } else if (venue.length < 3 || venue.length > 300) {
-      fieldErrors.venue = 'Venue address must be between 3 and 300 characters.';
+  if (!isStatewide) {
+    const district = String(merged.district ?? '').trim();
+    if (!district) {
+      fieldErrors.district = 'District is required.';
+    }
+
+    // Require venue on create and whenever updated in edit
+    if (!isEdit || payload.venue !== undefined) {
+      const venue = String(merged.venue ?? '').trim();
+      if (!venue) {
+        fieldErrors.venue = 'Venue / location address is required.';
+      } else if (venue.length < 3 || venue.length > 300) {
+        fieldErrors.venue = 'Venue address must be between 3 and 300 characters.';
+      }
+    }
+
+    if (merged.location_url && String(merged.location_url).trim()) {
+      if (!isValidHttpUrl(String(merged.location_url).trim())) {
+        fieldErrors.location_url = 'Please enter a valid http:// or https:// location URL.';
+      }
+    }
+  } else if (!isEdit || payload.district_configs !== undefined) {
+    const configs = Array.isArray(merged.district_configs) ? merged.district_configs : [];
+    if (configs.length === 0) {
+      fieldErrors.district_configs = 'State-wide events require at least 1 district configuration.';
+    } else {
+      const seenDistricts = new Set();
+      configs.forEach((dc, dIdx) => {
+        const dName = String(dc?.district ?? '').trim();
+        if (!dName) {
+          fieldErrors[`district_configs.${dIdx}.district`] = `District #${dIdx + 1}: district name is required.`;
+        } else {
+          const dKey = dName.toLowerCase();
+          if (seenDistricts.has(dKey)) {
+            fieldErrors[`district_configs.${dIdx}.district`] = `District #${dIdx + 1}: "${dName}" is already added.`;
+          } else {
+            seenDistricts.add(dKey);
+          }
+        }
+
+        const dVenue = String(dc?.venue ?? '').trim();
+        if (!dVenue) {
+          fieldErrors[`district_configs.${dIdx}.venue`] = `District #${dIdx + 1}: venue / location address is required.`;
+        } else if (dVenue.length < 3 || dVenue.length > 300) {
+          fieldErrors[`district_configs.${dIdx}.venue`] = `District #${dIdx + 1}: venue must be between 3 and 300 characters.`;
+        }
+
+        const dLocUrl = String(dc?.location_url ?? '').trim();
+        if (dLocUrl && !isValidHttpUrl(dLocUrl)) {
+          fieldErrors[`district_configs.${dIdx}.location_url`] = `District #${dIdx + 1}: enter a valid http:// or https:// location URL.`;
+        }
+
+        const dOrgs = Array.isArray(dc?.organisers) ? dc.organisers : [];
+        const seenPhones = new Set();
+        let validCount = 0;
+        dOrgs.forEach((o, oIdx) => {
+          const oName = String(o?.name ?? '').trim();
+          const oPhone = String(o?.phone ?? '').trim();
+          const oEmail = String(o?.email ?? '').trim();
+          const rowRequired = oIdx === 0 || Boolean(oName || oPhone || oEmail);
+          if (!rowRequired) return;
+
+          let rowValid = true;
+          if (!oName) {
+            fieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.name`] = `District #${dIdx + 1} Organiser #${oIdx + 1} name is required.`;
+            rowValid = false;
+          } else if (oName.length < 2 || !HAS_LETTER_RE.test(oName)) {
+            fieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.name`] = `District #${dIdx + 1} Organiser #${oIdx + 1} name must be at least 2 characters.`;
+            rowValid = false;
+          }
+          const pRes = normalizeIndianMobile(oPhone);
+          if (!pRes.ok) {
+            fieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] = `District #${dIdx + 1} Organiser #${oIdx + 1}: ${pRes.error}`;
+            rowValid = false;
+          } else if (seenPhones.has(pRes.normalized)) {
+            fieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] = `District #${dIdx + 1} Organiser #${oIdx + 1}: duplicate mobile number.`;
+            rowValid = false;
+          } else {
+            seenPhones.add(pRes.normalized);
+          }
+          if (oEmail && !isValidEmail(oEmail)) {
+            fieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.email`] = `District #${dIdx + 1} Organiser #${oIdx + 1}: enter a valid email address.`;
+            rowValid = false;
+          }
+          if (rowValid) validCount += 1;
+        });
+
+        if (validCount < 1) {
+          fieldErrors[`district_configs.${dIdx}.organisers`] = `District #${dIdx + 1} requires at least 1 organiser with valid name and 10-digit mobile number.`;
+        }
+      });
     }
   }
 
@@ -141,12 +225,6 @@ function validateEventCreateOrUpdate(payload = {}, { isEdit = false, existingEve
       fieldErrors.description = 'Description & volunteer agenda is required.';
     } else if (description.length < 10 || description.length > 5000) {
       fieldErrors.description = 'Description must be between 10 and 5000 characters.';
-    }
-  }
-
-  if (merged.location_url && String(merged.location_url).trim()) {
-    if (!isValidHttpUrl(String(merged.location_url).trim())) {
-      fieldErrors.location_url = 'Please enter a valid http:// or https:// location URL.';
     }
   }
 
@@ -220,7 +298,7 @@ function validateEventCreateOrUpdate(payload = {}, { isEdit = false, existingEve
     }
   }
 
-  if (Array.isArray(payload.organisers)) {
+  if (!isStatewide && Array.isArray(payload.organisers)) {
     const seenPhones = new Set();
     let validOrgs = 0;
 

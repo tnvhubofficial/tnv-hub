@@ -35,6 +35,7 @@ const { membershipPeriod, paymentYearLabel, dmy } = require('./lib/membership');
 const {
   normalizeIndianMobile,
   isValidEmail: isValidEventEmail,
+  isValidHttpUrl,
   validateEventCreateOrUpdate,
   validateRegistrationInput,
   normalizeParticipantCategory
@@ -298,7 +299,68 @@ function isCheckoutAutoOpen(evt) {
   return false;
 }
 
-const { isMasterRole, isEventOrganiser, listed, plainText, eventSummary, posterInfo } = require('./lib/publicEvents');
+const { isMasterRole, listed, plainText, eventSummary, posterInfo } = require('./lib/publicEvents');
+
+// Helper: check if user is an appointed organiser or admin of the event
+function getUserEventAccess(user, evt) {
+  if (!user || !evt) return { isOrganiser: false, isFullAccess: false, assignedDistricts: [] };
+  if (user.role === 'master_admin' || user.role === 'admin') {
+    return { isOrganiser: true, isFullAccess: true, assignedDistricts: null };
+  }
+  if (evt.created_by_user_id && evt.created_by_user_id === user.id) {
+    return { isOrganiser: true, isFullAccess: true, assignedDistricts: null };
+  }
+
+  const userEmail = user.email ? user.email.toLowerCase() : '';
+  const matchesOrg = (org) => Boolean(
+    org && (
+      (org.user_id && org.user_id === user.id) ||
+      (userEmail && org.email && org.email.toLowerCase() === userEmail)
+    )
+  );
+
+  if (evt.event_scope === 'statewide' && Array.isArray(evt.district_configs)) {
+    const matchedDistricts = [];
+    evt.district_configs.forEach(dc => {
+      if (dc && Array.isArray(dc.organisers) && dc.organisers.some(matchesOrg)) {
+        const dName = String(dc.district || '').trim();
+        if (dName && !matchedDistricts.some(d => d.toLowerCase() === dName.toLowerCase())) {
+          matchedDistricts.push(dName);
+        }
+      }
+    });
+    if (matchedDistricts.length > 0) {
+      return { isOrganiser: true, isFullAccess: false, assignedDistricts: matchedDistricts };
+    }
+  }
+
+  if (Array.isArray(evt.organisers) && evt.organisers.some(matchesOrg)) {
+    return { isOrganiser: true, isFullAccess: true, assignedDistricts: null };
+  }
+  return { isOrganiser: false, isFullAccess: false, assignedDistricts: [] };
+}
+
+function isEventOrganiser(user, evt) {
+  return getUserEventAccess(user, evt).isOrganiser;
+}
+
+function normalizeDistrictConfigs(configs) {
+  if (!Array.isArray(configs)) return [];
+  return configs.map(dc => ({
+    district: String(dc?.district || '').trim(),
+    venue: String(dc?.venue || '').trim(),
+    location_url: String(dc?.location_url || '').trim(),
+    organisers: (Array.isArray(dc?.organisers) ? dc.organisers : [])
+      .filter(o => o && o.name && String(o.name).trim())
+      .map(o => ({
+        ...o,
+        name: String(o.name).trim(),
+        phone: normalizeIndianMobile(o.phone).normalized || String(o.phone || '').trim(),
+        email: String(o.email || '').trim(),
+        designation: String(o.designation || '').trim() || 'District Organiser'
+      }))
+  }));
+}
 
 // Helper: normalize public Google Drive image URLs so <img> tags can render them reliably
 // Event banners are stored as base64 text inside the events data. Sending that
@@ -2002,12 +2064,16 @@ async function routeRequest(req, res) {
 
     // District Filter
     if (districtFilter && districtFilter.toLowerCase() !== 'all' && districtFilter.toLowerCase() !== 'all districts') {
-      results = results.filter(e =>
-        !e.district ||
-        e.district.toLowerCase() === 'all districts' ||
-        e.district.toLowerCase() === 'statewide' ||
-        e.district.toLowerCase() === districtFilter.toLowerCase()
-      );
+      const dfLow = districtFilter.toLowerCase();
+      results = results.filter(e => {
+        if (e.event_scope === 'statewide' && Array.isArray(e.district_configs)) {
+          return e.district_configs.some(dc => String(dc.district || '').trim().toLowerCase() === dfLow);
+        }
+        return !e.district ||
+          e.district.toLowerCase() === 'all districts' ||
+          e.district.toLowerCase() === 'statewide' ||
+          e.district.toLowerCase() === dfLow;
+      });
     }
 
     // Category Filter
@@ -2066,7 +2132,8 @@ async function routeRequest(req, res) {
         (r.volunteer_phone && authUser.phone && r.volunteer_phone.replace(/\D/g, '') === authUser.phone.replace(/\D/g, ''))
       ));
 
-      const isOrganiser = isEventOrganiser(authUser, evt);
+      const access = getUserEventAccess(authUser, evt);
+      const isOrganiser = access.isOrganiser;
       const isAdminUser = Boolean(authUser && (authUser.role === 'master_admin' || authUser.role === 'admin'));
       const showAverageRating = Boolean(evt.show_average_rating);
 
@@ -2080,6 +2147,8 @@ async function routeRequest(req, res) {
         checked_in_count: checkedInCount,
         is_registered: isRegistered,
         is_organiser: isOrganiser,
+        is_full_organiser: access.isFullAccess,
+        assigned_districts: access.assignedDistricts,
         is_full: cap > 0 && count >= cap,
         show_average_rating: showAverageRating,
         average_rating: (isAdminUser || showAverageRating) ? (evt.average_rating || null) : null,
@@ -2118,8 +2187,13 @@ async function routeRequest(req, res) {
           ? (EVENT_STATUSES.includes(body.status) ? body.status : 'Published')
           : 'Pending Approval';
 
+        const eventScope = String(body.event_scope || 'district').trim().toLowerCase() === 'statewide'
+          ? 'statewide'
+          : 'district';
+        const isStatewide = eventScope === 'statewide';
+
         let organisersForValidation = Array.isArray(body.organisers) ? body.organisers : null;
-        if (!organisersForValidation) {
+        if (!isStatewide && !organisersForValidation) {
           if (!isAdmin) {
             return sendJson(res, 400, {
               ok: false,
@@ -2145,7 +2219,12 @@ async function routeRequest(req, res) {
         }
 
         const eventValidation = validateEventCreateOrUpdate(
-          { ...body, status: initialStatus, organisers: organisersForValidation },
+          {
+            ...body,
+            event_scope: eventScope,
+            status: initialStatus,
+            organisers: isStatewide ? undefined : organisersForValidation
+          },
           { isEdit: false }
         );
         if (!eventValidation.ok) {
@@ -2182,29 +2261,41 @@ async function routeRequest(req, res) {
           if (!scannerPassword) scannerPassword = 'TNV' + Math.floor(100000 + Math.random() * 900000);
         }
 
-        const organisersList = organisersForValidation
-          .filter(o => o && o.name && o.name.trim())
-          .map(o => ({
-            ...o,
-            name: o.name.trim(),
-            phone: normalizeIndianMobile(o.phone).normalized || String(o.phone || '').trim(),
-            email: String(o.email || '').trim(),
-            designation: String(o.designation || '').trim()
-          }));
+        const normalizedDistrictConfigs = isStatewide
+          ? normalizeDistrictConfigs(body.district_configs)
+          : [];
+
+        const organisersList = !isStatewide && Array.isArray(organisersForValidation)
+          ? organisersForValidation
+            .filter(o => o && o.name && o.name.trim())
+            .map(o => ({
+              ...o,
+              name: o.name.trim(),
+              phone: normalizeIndianMobile(o.phone).normalized || String(o.phone || '').trim(),
+              email: String(o.email || '').trim(),
+              designation: String(o.designation || '').trim()
+            }))
+          : [];
 
         // Guests list
         const guestsList = Array.isArray(body.guests) ? body.guests : [];
 
+        const firstStateOrg = normalizedDistrictConfigs[0]?.organisers?.[0];
         const newEvent = {
           id: eventId,
+          event_scope: eventScope,
           title: body.title.trim(),
           category: (body.category || '').trim() || 'General',
           department: (body.department || body.wing || 'Operations Wing').trim(),
           description: (body.description || '').trim(),
-          district: String(body.district).trim(),
-          venue: (body.venue || '').trim() || 'TNV Central Hall, Chennai',
+          district: isStatewide ? 'Statewide' : String(body.district).trim(),
+          venue: isStatewide
+            ? normalizedDistrictConfigs.map(d => d.district).join(', ')
+            : ((body.venue || '').trim() || 'TNV Central Hall, Chennai'),
+          district_configs: normalizedDistrictConfigs,
+          district_reports: {},
           wing: body.wing || body.department || 'Operations Wing',
-          location_url: (body.location_url || '').trim(),
+          location_url: isStatewide ? '' : (body.location_url || '').trim(),
           image_url: normalizedBanner,
           banner_url: normalizedBanner,
           start_date: body.start_date || new Date().toISOString().split('T')[0],
@@ -2224,8 +2315,12 @@ async function routeRequest(req, res) {
           created_by_name: authUser.full_name || authUser.username || 'TNV Member',
           created_by_email: authUser.email || '',
           created_by_phone: authUser.phone || '',
-          organizer_name: organisersList[0]?.name || (authUser.full_name || 'TNV Lead'),
-          organizer_contact: organisersList[0]?.phone || (authUser.phone || '+91 94440 00000'),
+          organizer_name: isStatewide
+            ? (firstStateOrg?.name || authUser.full_name || 'TNV Lead')
+            : (organisersList[0]?.name || (authUser.full_name || 'TNV Lead')),
+          organizer_contact: isStatewide
+            ? (firstStateOrg?.phone || authUser.phone || '+91 94440 00000')
+            : (organisersList[0]?.phone || (authUser.phone || '+91 94440 00000')),
           organisers: organisersList,
           guests: guestsList,
           scanner_username: scannerUsername,
@@ -2364,7 +2459,8 @@ async function routeRequest(req, res) {
         (r.volunteer_phone && authUser.phone && r.volunteer_phone.replace(/\D/g, '') === authUser.phone.replace(/\D/g, ''))
       ));
 
-      const isOrganiser = isEventOrganiser(authUser, currentEvent);
+      const access = getUserEventAccess(authUser, currentEvent);
+      const isOrganiser = access.isOrganiser;
       const isAdminUser = Boolean(authUser && (authUser.role === 'master_admin' || authUser.role === 'admin'));
       const showAverageRating = Boolean(currentEvent.show_average_rating);
 
@@ -2381,6 +2477,8 @@ async function routeRequest(req, res) {
         checked_in_count: checkedInCount,
         is_registered: isRegistered,
         is_organiser: isOrganiser,
+        is_full_organiser: access.isFullAccess,
+        assigned_districts: access.assignedDistricts,
         is_full: cap > 0 && count >= cap,
         show_average_rating: showAverageRating,
         average_rating: (isAdminUser || showAverageRating) ? (currentEvent.average_rating || null) : null,
@@ -2452,7 +2550,29 @@ async function routeRequest(req, res) {
             }
 
             // Notify Organisers
-            if (Array.isArray(currentEvent.organisers)) {
+            if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs)) {
+              currentEvent.district_configs.forEach(dc => {
+                (dc.organisers || []).forEach(org => {
+                  if (org && org.email) {
+                    notify({
+                      to: org.email,
+                      toName: org.name,
+                      kind: 'event_organiser_appointed',
+                      ...mailTemplates.eventOrganiserAppointed({
+                        full_name: org.name,
+                        event_title: currentEvent.title,
+                        event_date: currentEvent.start_date,
+                        venue: `${dc.venue} (${dc.district})`,
+                        scanner_username: currentEvent.scanner_username,
+                        scanner_password: currentEvent.scanner_password,
+                        event_id: currentEvent.id,
+                        portal_base_url: portalBase
+                      })
+                    });
+                  }
+                });
+              });
+            } else if (Array.isArray(currentEvent.organisers)) {
               currentEvent.organisers.forEach(org => {
                 if (org && org.email) {
                   notify({
@@ -2607,6 +2727,18 @@ async function routeRequest(req, res) {
 
           if (!matchedAttendee) {
             return sendJson(res, 404, { ok: false, error: 'Ticket not found for this event.' });
+          }
+
+          const access = getUserEventAccess(authUser, currentEvent);
+          if (!isScannerToken && !access.isFullAccess && currentEvent.event_scope === 'statewide') {
+            const regDistrict = String(matchedReg.district || '').trim().toLowerCase();
+            const allowed = (access.assignedDistricts || []).some(d => d.toLowerCase() === regDistrict);
+            if (!allowed) {
+              return sendJson(res, 403, {
+                ok: false,
+                error: `Access denied: You can only check in participants registered in your assigned district(s) (${(access.assignedDistricts || []).join(', ')}).`
+              });
+            }
           }
 
           const buildEnrichedAttendee = (att, reg) => ({
@@ -2924,7 +3056,8 @@ async function routeRequest(req, res) {
     // POST /api/events/:id/report (Post-Event Completion Report Upload)
     if (req.method === 'POST' && subAction === 'report') {
       const authUser = await getAuthUser(req);
-      if (!isEventOrganiser(authUser, currentEvent)) {
+      const access = getUserEventAccess(authUser, currentEvent);
+      if (!access.isOrganiser) {
         return sendJson(res, 403, { ok: false, error: 'Access denied: Only appointed event organisers or master admins can submit reports.' });
       }
 
@@ -2940,8 +3073,26 @@ async function routeRequest(req, res) {
             return sendJson(res, 400, { ok: false, error: 'Event narrative overview is required.' });
           }
 
+          const isDistrictScopedReport = currentEvent.event_scope === 'statewide' && !access.isFullAccess;
+          let targetDistrict = null;
+          if (isDistrictScopedReport) {
+            const requestedDist = String(body.district || '').trim();
+            const assigned = access.assignedDistricts || [];
+            if (requestedDist) {
+              targetDistrict = assigned.find(d => d.toLowerCase() === requestedDist.toLowerCase());
+              if (!targetDistrict) {
+                return sendJson(res, 403, { ok: false, error: 'Access denied: You can only submit a report for your assigned district(s).' });
+              }
+            } else {
+              targetDistrict = assigned[0];
+            }
+          }
+
           // Count checked in / checked out attendees
-          const regs = inMemoryEventRegistrations.filter(r => r.event_id === eventId);
+          let regs = inMemoryEventRegistrations.filter(r => r.event_id === eventId);
+          if (targetDistrict) {
+            regs = regs.filter(r => String(r.district || '').trim().toLowerCase() === targetDistrict.toLowerCase());
+          }
           let checkedInCount = 0;
           let checkedOutCount = 0;
           let totalCount = 0;
@@ -2967,6 +3118,7 @@ async function routeRequest(req, res) {
 
           const reportData = {
             overview,
+            district: targetDistrict || undefined,
             photos: photos.slice(0, 4),
             pdf_base64: body.pdf_base64 || null,
             submitted_by: authUser ? (authUser.full_name || authUser.username) : 'Event Organiser',
@@ -2979,14 +3131,23 @@ async function routeRequest(req, res) {
             attendees: attendeeRoster
           };
 
-          currentEvent.completion_report = reportData;
-          currentEvent.status = 'Completed';
+          if (targetDistrict) {
+            if (!currentEvent.district_reports || typeof currentEvent.district_reports !== 'object') {
+              currentEvent.district_reports = {};
+            }
+            currentEvent.district_reports[targetDistrict] = reportData;
+          } else {
+            currentEvent.completion_report = reportData;
+            currentEvent.status = 'Completed';
+          }
           currentEvent.updated_at = new Date().toISOString();
           if (!await syncEventsToStorage()) return storageFailure();
 
           return sendJson(res, 200, {
             ok: true,
-            message: 'Event completion report saved successfully!',
+            message: targetDistrict
+              ? `District report for ${targetDistrict} saved successfully!`
+              : 'Event completion report saved successfully!',
             report: reportData
           });
         } catch (err) {
@@ -3001,11 +3162,13 @@ async function routeRequest(req, res) {
       return sendJson(res, 200, {
         ok: true,
         report: currentEvent.completion_report || null,
+        district_reports: currentEvent.district_reports || {},
         event: {
           id: currentEvent.id,
           title: currentEvent.title,
           start_date: currentEvent.start_date,
-          district: currentEvent.district
+          district: currentEvent.district,
+          event_scope: currentEvent.event_scope || 'district'
         }
       });
     }
@@ -3015,15 +3178,34 @@ async function routeRequest(req, res) {
       const authUser = await getAuthUser(req);
       const authHeader = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       const isScannerToken = authHeader.startsWith(`sc_${eventId}_`);
-      if (!isScannerToken && !isEventOrganiser(authUser, currentEvent)) {
+      const access = getUserEventAccess(authUser, currentEvent);
+      if (!isScannerToken && !access.isOrganiser) {
         return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin, appointed organiser, or scanner permissions required to view registered roster' });
       }
 
-      const { regs: participants, count: totalAttendees, checkedInCount } = computeEventHeadcount(eventId);
+      let { regs: participants, count: totalAttendees, checkedInCount } = computeEventHeadcount(eventId);
+      if (!isScannerToken && !access.isFullAccess && currentEvent.event_scope === 'statewide') {
+        const allowedSet = new Set((access.assignedDistricts || []).map(d => d.toLowerCase()));
+        participants = participants.filter(r => allowedSet.has(String(r.district || '').trim().toLowerCase()));
+        totalAttendees = 0;
+        checkedInCount = 0;
+        participants.forEach(r => {
+          if (Array.isArray(r.attendees) && r.attendees.length > 0) {
+            totalAttendees += r.attendees.length;
+            r.attendees.forEach(a => {
+              if (a && a.checked_in) checkedInCount += 1;
+            });
+          } else {
+            totalAttendees += 1;
+            if (r.status === 'ATTENDED' || r.checked_in) checkedInCount += 1;
+          }
+        });
+      }
       return sendJson(res, 200, {
         ok: true,
         event_id: eventId,
         event_title: currentEvent.title,
+        assigned_districts: access.assignedDistricts,
         participants,
         total: participants.length,
         total_attendees: totalAttendees,
@@ -3202,7 +3384,20 @@ async function routeRequest(req, res) {
           const volunteerEmail = rawEmail;
           const cleanPhone = normalizeIndianMobile(rawPhone).normalized;
           const volunteerPhone = cleanPhone;
-          const volunteerDistrict = rawDistrict;
+          let volunteerDistrict = rawDistrict;
+          if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs) && currentEvent.district_configs.length > 0) {
+            const matchedConfig = currentEvent.district_configs.find(
+              dc => String(dc.district || '').trim().toLowerCase() === rawDistrict.toLowerCase()
+            );
+            if (!matchedConfig) {
+              return sendJson(res, 400, {
+                ok: false,
+                field: 'district',
+                error: `Please select a participating district (${currentEvent.district_configs.map(dc => dc.district).join(', ')}).`
+              });
+            }
+            volunteerDistrict = matchedConfig.district;
+          }
           const emergencyPhone = rawEmergencyPhone ? normalizeIndianMobile(rawEmergencyPhone).normalized : '';
           const volunteerAddress = rawAddress;
           const participantCategory = normalizeParticipantCategory(rawParticipantCategory) || '';
@@ -3750,7 +3945,8 @@ async function routeRequest(req, res) {
     if (req.method === 'PUT' && !subAction) {
       const authUser = await getAuthUser(req);
       if (!authUser) return sendJson(res, 401, { error: 'Session expired. Sign in again to edit this event.' });
-      if (!isEventOrganiser(authUser, currentEvent)) {
+      const access = getUserEventAccess(authUser, currentEvent);
+      if (!access.isOrganiser) {
         return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin or appointed Organiser role required to update event details' });
       }
 
@@ -3760,12 +3956,65 @@ async function routeRequest(req, res) {
         try {
           const body = JSON.parse(bodyStr || '{}');
 
+          if (currentEvent.event_scope === 'statewide' && !access.isFullAccess) {
+            const updates = Array.isArray(body.district_updates)
+              ? body.district_updates
+              : (body.venue !== undefined || body.location_url !== undefined)
+                ? [{ district: (access.assignedDistricts || [])[0], venue: body.venue, location_url: body.location_url }]
+                : [];
+            if (updates.length === 0) {
+              return sendJson(res, 403, { ok: false, error: 'District organisers can only update venue and location link for their assigned district(s).' });
+            }
+            const allowedSet = new Set((access.assignedDistricts || []).map(d => d.toLowerCase()));
+            const nextConfigs = Array.isArray(currentEvent.district_configs)
+              ? currentEvent.district_configs.map(dc => ({ ...dc }))
+              : [];
+
+            for (const upd of updates) {
+              const dName = String(upd.district || '').trim();
+              if (!dName || !allowedSet.has(dName.toLowerCase())) {
+                return sendJson(res, 403, { ok: false, error: `Access denied: Cannot edit district "${dName || 'unknown'}".` });
+              }
+              const idx = nextConfigs.findIndex(dc => String(dc.district || '').trim().toLowerCase() === dName.toLowerCase());
+              if (idx === -1) continue;
+              if (upd.venue !== undefined) {
+                const v = String(upd.venue || '').trim();
+                if (!v || v.length < 3 || v.length > 300) {
+                  return sendJson(res, 400, { ok: false, error: `${dName}: Venue address must be between 3 and 300 characters.` });
+                }
+                nextConfigs[idx].venue = v;
+              }
+              if (upd.location_url !== undefined) {
+                const lu = String(upd.location_url || '').trim();
+                if (lu && !isValidHttpUrl(lu)) {
+                  return sendJson(res, 400, { ok: false, error: `${dName}: Enter a valid http:// or https:// Google Maps link.` });
+                }
+                nextConfigs[idx].location_url = lu;
+              }
+            }
+
+            const updatedEvent = {
+              ...currentEvent,
+              district_configs: nextConfigs,
+              updated_at: new Date().toISOString()
+            };
+            inMemoryEvents[eventIdx] = updatedEvent;
+            await syncEventsToStorage();
+            return sendJson(res, 200, { ok: true, event: updatedEvent });
+          }
+
           const currentRegisteredCount = computeEventHeadcount(eventId).count;
-          const updateValidation = validateEventCreateOrUpdate(body, {
-            isEdit: true,
-            existingEvent: currentEvent,
-            currentRegisteredCount
-          });
+          const nextEventScope = body.event_scope !== undefined
+            ? (String(body.event_scope || 'district').trim().toLowerCase() === 'statewide' ? 'statewide' : 'district')
+            : (currentEvent.event_scope || 'district');
+          const updateValidation = validateEventCreateOrUpdate(
+            { ...body, event_scope: nextEventScope },
+            {
+              isEdit: true,
+              existingEvent: currentEvent,
+              currentRegisteredCount
+            }
+          );
           if (!updateValidation.ok) {
             return sendJson(res, 400, {
               ok: false,
@@ -3780,7 +4029,11 @@ async function routeRequest(req, res) {
             : (body.banner_url !== undefined ? body.banner_url.trim() : undefined);
           const keepStoredImage = typeof rawImageUrl === 'string' && OWN_BANNER_LINK_RE.test(rawImageUrl);
           const normalizedImage = rawImageUrl !== undefined && !keepStoredImage ? normalizeEventImageUrl(rawImageUrl) : undefined;
-          const nextOrganisers = Array.isArray(body.organisers)
+          const isStatewide = nextEventScope === 'statewide';
+          const nextDistrictConfigs = isStatewide
+            ? (body.district_configs !== undefined ? normalizeDistrictConfigs(body.district_configs) : (currentEvent.district_configs || []))
+            : [];
+          const nextOrganisers = !isStatewide && Array.isArray(body.organisers)
             ? body.organisers
               .filter(o => o && String(o.name || '').trim())
               .map(o => ({
@@ -3790,18 +4043,27 @@ async function routeRequest(req, res) {
                 email: String(o.email || '').trim(),
                 designation: String(o.designation || '').trim()
               }))
-            : currentEvent.organisers;
+            : (isStatewide ? [] : currentEvent.organisers);
 
+          const firstStateOrg = nextDistrictConfigs[0]?.organisers?.[0];
           const updatedEvent = {
             ...currentEvent,
+            event_scope: nextEventScope,
             title: body.title !== undefined ? body.title.trim() : currentEvent.title,
             category: body.category !== undefined ? (body.category || '').trim() : currentEvent.category,
             department: body.department !== undefined ? (body.department || '').trim() : currentEvent.department,
             description: body.description !== undefined ? body.description.trim() : currentEvent.description,
-            district: body.district !== undefined ? String(body.district).trim() : currentEvent.district,
-            venue: body.venue !== undefined ? body.venue.trim() : currentEvent.venue,
+            district: isStatewide
+              ? 'Statewide'
+              : (body.district !== undefined ? String(body.district).trim() : currentEvent.district),
+            venue: isStatewide
+              ? nextDistrictConfigs.map(d => d.district).join(', ')
+              : (body.venue !== undefined ? body.venue.trim() : currentEvent.venue),
+            district_configs: nextDistrictConfigs,
             wing: body.wing !== undefined ? body.wing : currentEvent.wing,
-            location_url: body.location_url !== undefined ? body.location_url.trim() : currentEvent.location_url,
+            location_url: isStatewide
+              ? ''
+              : (body.location_url !== undefined ? body.location_url.trim() : currentEvent.location_url),
             image_url: normalizedImage !== undefined ? normalizedImage : currentEvent.image_url,
             banner_url: normalizedImage !== undefined ? normalizedImage : currentEvent.banner_url,
             start_date: body.start_date !== undefined ? body.start_date : currentEvent.start_date,
@@ -3818,8 +4080,12 @@ async function routeRequest(req, res) {
             show_average_rating: (authUser && (authUser.role === 'master_admin' || authUser.role === 'admin') && body.show_average_rating !== undefined)
               ? Boolean(body.show_average_rating)
               : Boolean(currentEvent.show_average_rating),
-            organizer_name: body.organizer_name !== undefined ? body.organizer_name.trim() : (nextOrganisers[0]?.name || currentEvent.organizer_name),
-            organizer_contact: body.organizer_contact !== undefined ? body.organizer_contact.trim() : (nextOrganisers[0]?.phone || currentEvent.organizer_contact),
+            organizer_name: isStatewide
+              ? (firstStateOrg?.name || currentEvent.organizer_name)
+              : (body.organizer_name !== undefined ? body.organizer_name.trim() : (nextOrganisers[0]?.name || currentEvent.organizer_name)),
+            organizer_contact: isStatewide
+              ? (firstStateOrg?.phone || currentEvent.organizer_contact)
+              : (body.organizer_contact !== undefined ? body.organizer_contact.trim() : (nextOrganisers[0]?.phone || currentEvent.organizer_contact)),
             organisers: nextOrganisers,
             guests: Array.isArray(body.guests) ? body.guests : currentEvent.guests,
             tags: body.tags !== undefined ? (Array.isArray(body.tags) ? body.tags : body.tags.split(',').map(t => t.trim())) : currentEvent.tags,

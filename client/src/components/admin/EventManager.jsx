@@ -54,13 +54,30 @@ import usePolling from '../../lib/usePolling.js';
 import PollManager from './PollManager.jsx';
 import EventGuide from '../EventGuide.jsx';
 
+const createEmptyOrganiser = (designation = 'District Organiser') => ({
+  name: '',
+  designation,
+  phone: '',
+  email: '',
+  user_id: ''
+});
+
+const createEmptyDistrictConfig = () => ({
+  district: '',
+  venue: '',
+  location_url: '',
+  organisers: [createEmptyOrganiser('District Lead')]
+});
+
 const INITIAL_FORM = {
+  event_scope: 'district',
   title: '',
   category: 'Palm seed plantation',
   department: 'Field Operations Department',
   description: '',
   district: '',
   venue: '',
+  district_configs: [createEmptyDistrictConfig()],
   wing: 'Operations Wing',
   start_date: '',
   end_date: '',
@@ -450,9 +467,16 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
       }
       // District filter
       if (districtFilter !== 'all' && districtFilter !== 'All Districts') {
-        const d = (e.district || '').toLowerCase();
-        if (d !== 'all districts' && d !== 'statewide' && d !== districtFilter.toLowerCase()) {
-          return false;
+        const dfLow = districtFilter.toLowerCase();
+        if (e.event_scope === 'statewide' && Array.isArray(e.district_configs)) {
+          if (!e.district_configs.some(dc => String(dc.district || '').trim().toLowerCase() === dfLow)) {
+            return false;
+          }
+        } else {
+          const d = (e.district || '').toLowerCase();
+          if (d !== 'all districts' && d !== 'statewide' && d !== dfLow) {
+            return false;
+          }
         }
       }
       // Wing filter
@@ -517,13 +541,25 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
     if (duplicate) setDetailEventId(null);
     setEditingId(duplicate ? null : evt.id);
     setEditingMinRegistered(duplicate ? 0 : evt.registered_count || 0);
+    const isStatewide = evt.event_scope === 'statewide';
     setFormData({
+      event_scope: isStatewide ? 'statewide' : 'district',
       title: evt.title || '',
       category: evt.category || 'Palm seed plantation',
       department: evt.department || evt.wing || 'Field Operations Department',
       description: evt.description || '',
-      district: evt.district || '',
-      venue: evt.venue || '',
+      district: isStatewide ? 'Statewide' : (evt.district || ''),
+      venue: isStatewide ? '' : (evt.venue || ''),
+      district_configs: isStatewide && Array.isArray(evt.district_configs) && evt.district_configs.length > 0
+        ? evt.district_configs.map(dc => ({
+            district: dc.district || '',
+            venue: dc.venue || '',
+            location_url: dc.location_url || '',
+            organisers: Array.isArray(dc.organisers) && dc.organisers.length > 0
+              ? dc.organisers.map(o => ({ email: '', user_id: '', ...o }))
+              : [createEmptyOrganiser('District Lead')]
+          }))
+        : [createEmptyDistrictConfig()],
       wing: evt.wing || 'Operations Wing',
       start_date: evt.start_date || '',
       end_date: evt.end_date || evt.start_date || '',
@@ -569,7 +605,16 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
       return;
     }
 
-    const validOrganisers = formData.organisers.filter(p => p.name && p.name.trim());
+    const isStatewide = formData.event_scope === 'statewide';
+    const validOrganisers = isStatewide ? [] : formData.organisers.filter(p => p.name && p.name.trim());
+    const cleanedDistrictConfigs = isStatewide
+      ? (formData.district_configs || []).map(dc => ({
+          district: String(dc.district || '').trim(),
+          venue: String(dc.venue || '').trim(),
+          location_url: String(dc.location_url || '').trim(),
+          organisers: (dc.organisers || []).filter(o => o && o.name && o.name.trim())
+        }))
+      : [];
     setSubmitting(true);
     setModalError('');
     setFieldErrors({});
@@ -584,22 +629,30 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
 
     const payload = {
       ...formData,
+      event_scope: isStatewide ? 'statewide' : 'district',
       title: formData.title.trim(),
       category: formData.category.trim(),
       department: (formData.department || formData.wing || 'Field Operations Department').trim(),
       description: formData.description.trim(),
-      district: formData.district.trim(),
-      venue: formData.venue.trim(),
+      district: isStatewide ? 'Statewide' : formData.district.trim(),
+      venue: isStatewide
+        ? cleanedDistrictConfigs.map(d => d.district).filter(Boolean).join(', ')
+        : formData.venue.trim(),
+      district_configs: cleanedDistrictConfigs,
       capacity: parsedCap,
       points: parsedPoints,
       tags: formData.tags ? formData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
       organisers: validOrganisers,
-      organizer_name: validOrganisers[0]?.name || '',
-      organizer_contact: validOrganisers[0]?.phone || '',
+      organizer_name: isStatewide
+        ? (cleanedDistrictConfigs[0]?.organisers?.[0]?.name || '')
+        : (validOrganisers[0]?.name || ''),
+      organizer_contact: isStatewide
+        ? (cleanedDistrictConfigs[0]?.organisers?.[0]?.phone || '')
+        : (validOrganisers[0]?.phone || ''),
       guests: formData.guests.filter(g => g.name && g.name.trim()),
       image_url: normalizedBanner,
       banner_url: normalizedBanner,
-      location_url: formData.location_url.trim(),
+      location_url: isStatewide ? '' : formData.location_url.trim(),
       ...(formData.scanner_username?.trim() ? { scanner_username: formData.scanner_username.trim() } : {}),
       ...(formData.scanner_password?.trim() ? { scanner_password: formData.scanner_password.trim() } : {})
     };
@@ -1450,6 +1503,50 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                 </h3>
 
                 <div>
+                  <label className="block text-xs font-bold text-neutral-ink mb-1.5">
+                    Event Coverage Scope <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFieldErrors({});
+                        setFormData(prev => ({ ...prev, event_scope: 'district' }));
+                      }}
+                      className={`rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                        formData.event_scope !== 'statewide'
+                          ? 'border-brand-green bg-brand-green-tint/40 ring-1 ring-brand-green'
+                          : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-neutral-ink">District-wise Event</div>
+                      <div className="text-[0.6875rem] text-neutral-muted mt-0.5">Single district &amp; venue (Default)</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFieldErrors({});
+                        setFormData(prev => ({
+                          ...prev,
+                          event_scope: 'statewide',
+                          district_configs: Array.isArray(prev.district_configs) && prev.district_configs.length > 0
+                            ? prev.district_configs
+                            : [createEmptyDistrictConfig()]
+                        }));
+                      }}
+                      className={`rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+                        formData.event_scope === 'statewide'
+                          ? 'border-brand-green bg-brand-green-tint/40 ring-1 ring-brand-green'
+                          : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-neutral-ink">State-wide Event</div>
+                      <div className="text-[0.6875rem] text-neutral-muted mt-0.5">Multiple districts with per-district organisers</div>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
                     Event Title <span className="text-red-500">*</span>
                   </label>
@@ -1530,7 +1627,255 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                 </div>
               </div>
 
-              {/* Organisers Section (Min 2 required, Autocomplete from TNV Members) */}
+              {/* Organisers Section: District-wise (Min 2) OR State-wide Participating Districts (Min 1 district, Min 1 organiser each) */}
+              {formData.event_scope === 'statewide' ? (
+                <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-brand-green-dark">
+                        2. Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
+                      </h3>
+                      <p className="text-[0.6875rem] text-neutral-muted mt-0.5">
+                        Add each district participating in this state-wide event with its venue and at least 1 district organiser.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({
+                        ...formData,
+                        district_configs: [...(formData.district_configs || []), createEmptyDistrictConfig()]
+                      })}
+                      className="text-xs font-bold text-brand-green hover:underline shrink-0"
+                    >
+                      + Add District
+                    </button>
+                  </div>
+
+                  {errText('district_configs')}
+
+                  <div className="space-y-4">
+                    {(formData.district_configs || []).map((dc, dIdx) => (
+                      <div key={dIdx} className="p-4 rounded-xl border border-brand-green/25 bg-brand-green-tint/15 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-extrabold uppercase tracking-wide text-brand-green-dark">
+                            District #{dIdx + 1} {dc.district ? `— ${dc.district}` : ''}
+                          </span>
+                          {(formData.district_configs || []).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFieldErrors({});
+                                setFormData({
+                                  ...formData,
+                                  district_configs: formData.district_configs.filter((_, i) => i !== dIdx)
+                                });
+                              }}
+                              className="text-xs font-semibold text-red-600 hover:text-red-800"
+                            >
+                              Remove District
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[0.6875rem] font-semibold text-neutral-700 mb-1">District Name *</label>
+                            <select
+                              value={dc.district}
+                              onChange={e => {
+                                clearFieldError(`district_configs.${dIdx}.district`);
+                                const updated = [...formData.district_configs];
+                                updated[dIdx] = { ...updated[dIdx], district: e.target.value };
+                                setFormData({ ...formData, district_configs: updated });
+                              }}
+                              className={`w-full rounded-lg border px-2.5 py-2 text-xs bg-white focus:outline-none ${errRowCls(`district_configs.${dIdx}.district`)}`}
+                            >
+                              <option value="">-- Select District --</option>
+                              {SELECTABLE_DISTRICTS.map(d => (
+                                <option key={d} value={d}>{d}</option>
+                              ))}
+                            </select>
+                            {errText(`district_configs.${dIdx}.district`)}
+                          </div>
+
+                          <div>
+                            <label className="block text-[0.6875rem] font-semibold text-neutral-700 mb-1">Venue / Location Address *</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. Anna Nagar Tower Park, Chennai"
+                              value={dc.venue}
+                              onChange={e => {
+                                clearFieldError(`district_configs.${dIdx}.venue`);
+                                const updated = [...formData.district_configs];
+                                updated[dIdx] = { ...updated[dIdx], venue: e.target.value };
+                                setFormData({ ...formData, district_configs: updated });
+                              }}
+                              className={`w-full rounded-lg border px-2.5 py-2 text-xs bg-white focus:outline-none ${errRowCls(`district_configs.${dIdx}.venue`)}`}
+                            />
+                            {errText(`district_configs.${dIdx}.venue`)}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[0.6875rem] font-semibold text-neutral-700 mb-1">Google Maps Location Link</label>
+                          <input
+                            type="url"
+                            placeholder="https://maps.google.com/?q=..."
+                            value={dc.location_url || ''}
+                            onChange={e => {
+                              clearFieldError(`district_configs.${dIdx}.location_url`);
+                              const updated = [...formData.district_configs];
+                              updated[dIdx] = { ...updated[dIdx], location_url: e.target.value };
+                              setFormData({ ...formData, district_configs: updated });
+                            }}
+                            className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${errRowCls(`district_configs.${dIdx}.location_url`)}`}
+                          />
+                          {errText(`district_configs.${dIdx}.location_url`)}
+                        </div>
+
+                        <div className="pt-2 border-t border-neutral-200/70 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-700">
+                              District Organisers (Min. 1 required) *
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...formData.district_configs];
+                                updated[dIdx] = {
+                                  ...updated[dIdx],
+                                  organisers: [...(updated[dIdx].organisers || []), createEmptyOrganiser('District Co-Organiser')]
+                                };
+                                setFormData({ ...formData, district_configs: updated });
+                              }}
+                              className="text-[0.6875rem] font-bold text-brand-green hover:underline"
+                            >
+                              + Add Organiser
+                            </button>
+                          </div>
+
+                          {errText(`district_configs.${dIdx}.organisers`)}
+
+                          {(dc.organisers || []).map((person, oIdx) => (
+                            <div key={oIdx} className="p-3 rounded-lg border border-neutral-200 bg-white space-y-2">
+                              <div className="flex items-center justify-between text-[0.6875rem] font-bold text-neutral-500">
+                                <span>Organiser #{oIdx + 1}</span>
+                                {(dc.organisers || []).length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setFieldErrors({});
+                                      const updated = [...formData.district_configs];
+                                      updated[dIdx] = {
+                                        ...updated[dIdx],
+                                        organisers: updated[dIdx].organisers.filter((_, i) => i !== oIdx)
+                                      };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                    className="text-red-600 hover:text-red-800"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div>
+                                  <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Full Name *</label>
+                                  <OrganiserSearchInput
+                                    required
+                                    value={person.name}
+                                    onChange={val => {
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.name`);
+                                      clearFieldError(`district_configs.${dIdx}.organisers`);
+                                      const updated = [...formData.district_configs];
+                                      const orgs = [...updated[dIdx].organisers];
+                                      orgs[oIdx] = { ...orgs[oIdx], name: val };
+                                      updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                    onSelectMember={member => {
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.name`);
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.phone`);
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.email`);
+                                      clearFieldError(`district_configs.${dIdx}.organisers`);
+                                      const updated = [...formData.district_configs];
+                                      const orgs = [...updated[dIdx].organisers];
+                                      orgs[oIdx] = {
+                                        ...orgs[oIdx],
+                                        name: member.name || '',
+                                        designation: member.designation || orgs[oIdx].designation || 'District Organiser',
+                                        phone: member.phone || orgs[oIdx].phone || '',
+                                        email: member.email || orgs[oIdx].email || '',
+                                        user_id: member.id || ''
+                                      };
+                                      updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                  />
+                                  {errText(`district_configs.${dIdx}.organisers.${oIdx}.name`)}
+                                </div>
+                                <div>
+                                  <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Role / Designation</label>
+                                  <input
+                                    type="text"
+                                    placeholder="e.g. District Lead"
+                                    value={person.designation}
+                                    onChange={e => {
+                                      const updated = [...formData.district_configs];
+                                      const orgs = [...updated[dIdx].organisers];
+                                      orgs[oIdx] = { ...orgs[oIdx], designation: e.target.value };
+                                      updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                    className="w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs bg-white focus:border-brand-green focus:outline-none"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Phone Number (10-digit) *</label>
+                                  <input
+                                    type="tel"
+                                    placeholder="10-digit Indian mobile *"
+                                    value={person.phone || ''}
+                                    onChange={e => {
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.phone`);
+                                      clearFieldError(`district_configs.${dIdx}.organisers`);
+                                      const updated = [...formData.district_configs];
+                                      const orgs = [...updated[dIdx].organisers];
+                                      orgs[oIdx] = { ...orgs[oIdx], phone: e.target.value };
+                                      updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                    className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${errRowCls(`district_configs.${dIdx}.organisers.${oIdx}.phone`)}`}
+                                  />
+                                  {errText(`district_configs.${dIdx}.organisers.${oIdx}.phone`)}
+                                </div>
+                                <div>
+                                  <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Email ID</label>
+                                  <input
+                                    type="email"
+                                    placeholder="organiser@example.com"
+                                    value={person.email || ''}
+                                    onChange={e => {
+                                      clearFieldError(`district_configs.${dIdx}.organisers.${oIdx}.email`);
+                                      const updated = [...formData.district_configs];
+                                      const orgs = [...updated[dIdx].organisers];
+                                      orgs[oIdx] = { ...orgs[oIdx], email: e.target.value };
+                                      updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                      setFormData({ ...formData, district_configs: updated });
+                                    }}
+                                    className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${errRowCls(`district_configs.${dIdx}.organisers.${oIdx}.email`)}`}
+                                  />
+                                  {errText(`district_configs.${dIdx}.organisers.${oIdx}.email`)}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
               <div className="validation-section bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex flex-wrap items-center justify-between border-b border-neutral-100 pb-2">
                   <div>
@@ -1665,6 +2010,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   ))}
                 </div>
               </div>
+              )}
             </div>
 
             {/* Right Column: Location, Schedule, Capacity, Points, Guests */}
@@ -1674,69 +2020,77 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   3. Location &amp; Schedule
                 </h3>
 
-                <div>
-                  <label className="block text-xs font-bold text-neutral-ink mb-1">
-                    District <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={formData.district}
-                    onChange={e => {
-                      clearFieldError('district');
-                      setFormData({ ...formData, district: e.target.value });
-                    }}
-                    onBlur={() => validateSingleField('district')}
-                    aria-invalid={fieldErrors.district ? 'true' : 'false'}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('district')}`}
-                  >
-                    <option value="">-- Select District --</option>
-                    {SELECTABLE_DISTRICTS.map(d => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                    <option value="Statewide">Statewide / All Districts</option>
-                  </select>
-                  {errText('district')}
-                </div>
+                {formData.event_scope === 'statewide' ? (
+                  <div className="rounded-xl border border-brand-green/30 bg-brand-green-tint/20 p-3 text-xs text-brand-green-dark">
+                    <span className="font-bold">State-wide Mode:</span> District names, venues, and Google Maps links are configured per-district in Section 2 ({(formData.district_configs || []).length} district(s) added).
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-ink mb-1">
+                        District <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        required
+                        value={formData.district}
+                        onChange={e => {
+                          clearFieldError('district');
+                          setFormData({ ...formData, district: e.target.value });
+                        }}
+                        onBlur={() => validateSingleField('district')}
+                        aria-invalid={fieldErrors.district ? 'true' : 'false'}
+                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('district')}`}
+                      >
+                        <option value="">-- Select District --</option>
+                        {SELECTABLE_DISTRICTS.map(d => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                        <option value="Statewide">Statewide / All Districts</option>
+                      </select>
+                      {errText('district')}
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-neutral-ink mb-1">
-                    Specific Venue / Location Address <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Marina Beach Gathering Point, Chennai"
-                    value={formData.venue}
-                    onChange={e => {
-                      clearFieldError('venue');
-                      setFormData({ ...formData, venue: e.target.value });
-                    }}
-                    onBlur={() => validateSingleField('venue')}
-                    aria-invalid={fieldErrors.venue ? 'true' : 'false'}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('venue')}`}
-                  />
-                  {errText('venue')}
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-ink mb-1">
+                        Specific Venue / Location Address <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Marina Beach Gathering Point, Chennai"
+                        value={formData.venue}
+                        onChange={e => {
+                          clearFieldError('venue');
+                          setFormData({ ...formData, venue: e.target.value });
+                        }}
+                        onBlur={() => validateSingleField('venue')}
+                        aria-invalid={fieldErrors.venue ? 'true' : 'false'}
+                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('venue')}`}
+                      />
+                      {errText('venue')}
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-neutral-ink mb-1">
-                    Location Link (Google Maps)
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://maps.google.com/?q=..."
-                    value={formData.location_url}
-                    onChange={e => {
-                      clearFieldError('location_url');
-                      setFormData({ ...formData, location_url: e.target.value });
-                    }}
-                    onBlur={() => validateSingleField('location_url')}
-                    aria-invalid={fieldErrors.location_url ? 'true' : 'false'}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('location_url')}`}
-                  />
-                  {errText('location_url')}
-                  <p className="text-[0.6875rem] text-neutral-muted mt-1">Direct map navigation link shown to registered volunteers and attendees.</p>
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-ink mb-1">
+                        Location Link (Google Maps)
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://maps.google.com/?q=..."
+                        value={formData.location_url}
+                        onChange={e => {
+                          clearFieldError('location_url');
+                          setFormData({ ...formData, location_url: e.target.value });
+                        }}
+                        onBlur={() => validateSingleField('location_url')}
+                        aria-invalid={fieldErrors.location_url ? 'true' : 'false'}
+                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${errCls('location_url')}`}
+                      />
+                      {errText('location_url')}
+                      <p className="text-[0.6875rem] text-neutral-muted mt-1">Direct map navigation link shown to registered volunteers and attendees.</p>
+                    </div>
+                  </>
+                )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -2534,9 +2888,43 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                 {/* Organisers Card */}
                 <div className="bg-white rounded-2xl border border-brand-green-tint p-5 sm:p-6 shadow-xs space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-brand-green-dark border-b border-neutral-100 pb-2">
-                    Official Event Organisers
+                    {detailEvent.event_scope === 'statewide'
+                      ? `Participating Districts & Organisers (${(detailEvent.district_configs || []).length})`
+                      : 'Official Event Organisers'}
                   </h3>
-                  {Array.isArray(detailEvent.organisers) && detailEvent.organisers.length > 0 ? (
+                  {detailEvent.event_scope === 'statewide' && Array.isArray(detailEvent.district_configs) && detailEvent.district_configs.length > 0 ? (
+                    <div className="space-y-3">
+                      {detailEvent.district_configs.map((dc, dIdx) => (
+                        <div key={dIdx} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/80 text-xs space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-brand-green-dark">{dc.district}</span>
+                            {dc.location_url && (
+                              <a href={dc.location_url} target="_blank" rel="noreferrer" className="text-[0.6875rem] font-semibold text-brand-green hover:underline">
+                                Map &rarr;
+                              </a>
+                            )}
+                          </div>
+                          <div className="text-neutral-700">📍 {dc.venue}</div>
+                          <div className="space-y-1.5 pt-1 border-t border-neutral-200/60">
+                            {(dc.organisers || []).map((org, oIdx) => (
+                              <div key={oIdx} className="text-[0.6875rem]">
+                                <span className="font-bold text-neutral-ink">{org.name}</span>
+                                {org.designation && <span className="text-neutral-500"> ({org.designation})</span>}
+                                {' • '}
+                                <span className="font-mono text-neutral-700">{org.phone || 'N/A'}</span>
+                                {org.email && <span className="text-neutral-500"> • {org.email}</span>}
+                              </div>
+                            ))}
+                          </div>
+                          {detailEvent.district_reports?.[dc.district] && (
+                            <div className="pt-1.5 border-t border-emerald-200 text-[0.6875rem] text-emerald-800 bg-emerald-50/70 p-2 rounded-lg">
+                              <span className="font-bold">District Report Submitted:</span> {detailEvent.district_reports[dc.district].overview}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : Array.isArray(detailEvent.organisers) && detailEvent.organisers.length > 0 ? (
                     <div className="space-y-2.5">
                       {detailEvent.organisers.map((org, i) => (
                         <div key={i} className="p-3 rounded-xl bg-neutral-50 border border-neutral-200/70 text-xs space-y-1">

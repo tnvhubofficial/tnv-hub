@@ -249,7 +249,23 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       return next;
     });
   };
+  const createEmptyPropOrganiser = (designation = 'District Organiser', prefillSelf = false) => ({
+    name: prefillSelf ? (userProfile?.full_name || '') : '',
+    designation,
+    phone: prefillSelf ? (userProfile?.phone || '') : '',
+    email: prefillSelf ? (userProfile?.email || '') : '',
+    user_id: prefillSelf ? (userProfile?.id || '') : ''
+  });
+
+  const createEmptyPropDistrictConfig = (prefillSelf = false) => ({
+    district: prefillSelf ? (userDistrict || '') : '',
+    venue: '',
+    location_url: '',
+    organisers: [createEmptyPropOrganiser('District Lead', prefillSelf)]
+  });
+
   const [proposalForm, setProposalForm] = useState({
+    event_scope: 'district',
     title: '',
     category: 'Palm seed plantation',
     department: 'Field Operations Department',
@@ -257,6 +273,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     district: userDistrict || '',
     venue: '',
     location_url: '',
+    district_configs: [createEmptyPropDistrictConfig(true)],
     start_date: '',
     end_date: '',
     start_time: '09:00',
@@ -354,17 +371,46 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
   const handleOpenEditModal = (evt) => {
     setEditingOrganiserEvt(evt);
-    setEditEventForm({
-      title: evt.title || '',
-      description: evt.description || '',
-      venue: evt.venue || '',
-      location_url: evt.location_url || '',
-      start_date: evt.start_date || '',
-      end_date: evt.end_date || evt.start_date || '',
-      start_time: evt.start_time || '09:00',
-      end_time: evt.end_time || '17:00',
-      capacity: evt.capacity ?? 100
-    });
+    const isDistrictScoped = evt.event_scope === 'statewide' && !evt.is_full_organiser;
+    if (isDistrictScoped) {
+      const assigned = Array.isArray(evt.assigned_districts) ? evt.assigned_districts : [];
+      const configs = Array.isArray(evt.district_configs) ? evt.district_configs : [];
+      const districtUpdates = assigned.map(dName => {
+        const match = configs.find(dc => String(dc.district || '').trim().toLowerCase() === String(dName).trim().toLowerCase());
+        return {
+          district: match?.district || dName,
+          venue: match?.venue || '',
+          location_url: match?.location_url || ''
+        };
+      });
+      setEditEventForm({
+        is_district_scoped: true,
+        district_updates: districtUpdates,
+        title: evt.title || '',
+        description: evt.description || '',
+        venue: '',
+        location_url: '',
+        start_date: evt.start_date || '',
+        end_date: evt.end_date || evt.start_date || '',
+        start_time: evt.start_time || '09:00',
+        end_time: evt.end_time || '17:00',
+        capacity: evt.capacity ?? 100
+      });
+    } else {
+      setEditEventForm({
+        is_district_scoped: false,
+        district_updates: [],
+        title: evt.title || '',
+        description: evt.description || '',
+        venue: evt.venue || '',
+        location_url: evt.location_url || '',
+        start_date: evt.start_date || '',
+        end_date: evt.end_date || evt.start_date || '',
+        start_time: evt.start_time || '09:00',
+        end_time: evt.end_time || '17:00',
+        capacity: evt.capacity ?? 100
+      });
+    }
     setEditEventError('');
     setEditEventFieldErrors({});
   };
@@ -381,13 +427,22 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     setSavingEdit(true);
     setEditEventError('');
     setEditEventFieldErrors({});
-    const res = await updateEvent(editingOrganiserEvt.id, {
-      ...editEventForm,
-      title: editEventForm.title.trim(),
-      description: editEventForm.description.trim(),
-      venue: editEventForm.venue.trim(),
-      location_url: editEventForm.location_url.trim()
-    });
+    const payload = editEventForm.is_district_scoped
+      ? {
+          district_updates: (editEventForm.district_updates || []).map(du => ({
+            district: du.district,
+            venue: String(du.venue || '').trim(),
+            location_url: String(du.location_url || '').trim()
+          }))
+        }
+      : {
+          ...editEventForm,
+          title: editEventForm.title.trim(),
+          description: editEventForm.description.trim(),
+          venue: editEventForm.venue.trim(),
+          location_url: editEventForm.location_url.trim()
+        };
+    const res = await updateEvent(editingOrganiserEvt.id, payload);
     setSavingEdit(false);
     if (res.ok) {
       setMsg(`Drive "${editEventForm.title.trim()}" updated successfully!`);
@@ -516,6 +571,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   // Proposal Submission Handler
   const handleOpenProposalModal = () => {
     setProposalForm({
+      event_scope: 'district',
       title: '',
       category: 'Palm seed plantation',
       department: 'Field Operations Department',
@@ -523,6 +579,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       district: userDistrict || '',
       venue: '',
       location_url: '',
+      district_configs: [createEmptyPropDistrictConfig(true)],
       start_date: '',
       end_date: '',
       start_time: '09:00',
@@ -551,7 +608,16 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       return;
     }
 
-    const validOrganisers = proposalForm.organisers.filter(p => p.name && p.name.trim());
+    const isStatewide = proposalForm.event_scope === 'statewide';
+    const validOrganisers = isStatewide ? [] : proposalForm.organisers.filter(p => p.name && p.name.trim());
+    const cleanedDistrictConfigs = isStatewide
+      ? (proposalForm.district_configs || []).map(dc => ({
+          district: String(dc.district || '').trim(),
+          venue: String(dc.venue || '').trim(),
+          location_url: String(dc.location_url || '').trim(),
+          organisers: (dc.organisers || []).filter(o => o && o.name && o.name.trim())
+        }))
+      : [];
     setSubmittingProposal(true);
     setProposalError('');
     setProposalFieldErrors({});
@@ -563,17 +629,21 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
     const payload = {
       ...proposalForm,
+      event_scope: isStatewide ? 'statewide' : 'district',
       title: proposalForm.title.trim(),
       category: proposalForm.category.trim(),
       department: proposalForm.department.trim(),
       wing: proposalForm.department.trim(),
       description: proposalForm.description.trim(),
-      district: proposalForm.district.trim(),
-      venue: proposalForm.venue.trim(),
+      district: isStatewide ? 'Statewide' : proposalForm.district.trim(),
+      venue: isStatewide
+        ? cleanedDistrictConfigs.map(d => d.district).filter(Boolean).join(', ')
+        : proposalForm.venue.trim(),
+      district_configs: cleanedDistrictConfigs,
       capacity: parsedCap,
       image_url: normalizedImg,
       banner_url: normalizedImg,
-      location_url: proposalForm.location_url.trim(),
+      location_url: isStatewide ? '' : proposalForm.location_url.trim(),
       organisers: validOrganisers,
       guests: proposalForm.guests.filter(g => g.name && g.name.trim())
     };
@@ -609,10 +679,15 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
   const handleOpenReport = (evt) => {
     setReportEvt(evt);
-    setReportOverview(evt.completion_report?.overview || evt.description || '');
-    const photos = evt.completion_report?.photos?.length === 4
-      ? evt.completion_report.photos
-      : (evt.completion_report?.photos || ['', '', '', '']);
+    const isDistReport = evt.event_scope === 'statewide' && !evt.is_full_organiser;
+    const targetDist = isDistReport ? (evt.assigned_districts?.[0] || '') : '';
+    const existingReport = isDistReport
+      ? evt.district_reports?.[targetDist]
+      : evt.completion_report;
+    setReportOverview(existingReport?.overview || evt.description || '');
+    const photos = existingReport?.photos?.length === 4
+      ? existingReport.photos
+      : (existingReport?.photos || ['', '', '', '']);
     setReportPhotos(photos);
   };
 
@@ -624,10 +699,13 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       requestAnimationFrame(() => revealInvalid(document.getElementById('member-report')?.parentElement));
       return;
     }
+    const isDistReport = reportEvt.event_scope === 'statewide' && !reportEvt.is_full_organiser;
+    const targetDist = isDistReport ? (reportEvt.assigned_districts?.[0] || '') : undefined;
     setSubmittingReport(true);
     const res = await submitEventReport(reportEvt.id, {
       overview: reportOverview.trim(),
-      photos: reportPhotos
+      photos: reportPhotos,
+      ...(targetDist ? { district: targetDist } : {})
     });
     setSubmittingReport(false);
     if (res.ok) {
@@ -1254,9 +1332,15 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 <div key={evt.id} className="p-4 rounded-xl border border-brand-green/30 bg-white shadow-xs space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-block px-2 py-0.5 rounded-full text-[0.6875rem] font-bold bg-brand-green-tint text-brand-green-dark border border-brand-green-tint">
-                      Lead Organiser Desk
+                      {evt.event_scope === 'statewide' && !evt.is_full_organiser
+                        ? `District Organiser (${(evt.assigned_districts || []).join(', ')})`
+                        : 'Lead Organiser Desk'}
                     </span>
-                    <EventDistrict district={evt.district} />
+                    <span className="text-xs text-neutral-muted">
+                      📍 {evt.event_scope === 'statewide' && !evt.is_full_organiser
+                        ? (evt.assigned_districts || []).join(', ')
+                        : evt.district}
+                    </span>
                   </div>
 
                   <div>
@@ -1390,6 +1474,50 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 )}
 
                 <div>
+                  <label className="block text-xs font-bold text-neutral-ink mb-1.5">
+                    Event Coverage Scope <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProposalFieldErrors({});
+                        setProposalForm(prev => ({ ...prev, event_scope: 'district' }));
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                        proposalForm.event_scope !== 'statewide'
+                          ? 'border-brand-green bg-brand-green-tint/40 ring-1 ring-brand-green'
+                          : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-neutral-ink">District-wise Event</div>
+                      <div className="text-[0.6875rem] text-neutral-muted">Single district &amp; venue (Default)</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProposalFieldErrors({});
+                        setProposalForm(prev => ({
+                          ...prev,
+                          event_scope: 'statewide',
+                          district_configs: Array.isArray(prev.district_configs) && prev.district_configs.length > 0
+                            ? prev.district_configs
+                            : [createEmptyPropDistrictConfig(true)]
+                        }));
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-left transition-all ${
+                        proposalForm.event_scope === 'statewide'
+                          ? 'border-brand-green bg-brand-green-tint/40 ring-1 ring-brand-green'
+                          : 'border-neutral-200 bg-white hover:bg-neutral-50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-neutral-ink">State-wide Event</div>
+                      <div className="text-[0.6875rem] text-neutral-muted">Multiple districts with per-district organisers</div>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
                     Event Title <span className="text-red-500">*</span>
                   </label>
@@ -1487,81 +1615,354 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-neutral-ink mb-1">
-                      District <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      required
-                      value={proposalForm.district}
-                      onChange={e => {
-                        clearPropErr('district');
-                        setProposalForm({ ...proposalForm, district: e.target.value });
-                      }}
-                      onBlur={() => validatePropField('district')}
-                      aria-invalid={Boolean(proposalFieldErrors.district)}
-                      className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
-                        proposalFieldErrors.district ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
-                      }`}
-                    >
-                      <option value="">-- Select District --</option>
-                      {TN_DISTRICTS_LIST.filter(d => d !== 'All Districts').map(d => (
-                        <option key={d} value={d}>{d}</option>
+                {proposalForm.event_scope === 'statewide' ? (
+                  <div className="pt-2 border-t border-neutral-100 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-ink">
+                          Participating Districts &amp; Organisers (Min. 1 district) <span className="text-red-500">*</span>
+                        </label>
+                        <p className="text-[0.6875rem] text-neutral-muted">
+                          Add each district with its venue and at least 1 organiser.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setProposalForm({
+                          ...proposalForm,
+                          district_configs: [...(proposalForm.district_configs || []), createEmptyPropDistrictConfig(false)]
+                        })}
+                        className="text-xs font-bold text-brand-green hover:underline shrink-0"
+                      >
+                        + Add District
+                      </button>
+                    </div>
+
+                    {proposalFieldErrors.district_configs && (
+                      <p className="text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.district_configs}</p>
+                    )}
+
+                    <div className="space-y-3">
+                      {(proposalForm.district_configs || []).map((dc, dIdx) => (
+                        <div key={dIdx} className="p-3.5 rounded-xl border border-brand-green/25 bg-brand-green-tint/15 space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-brand-green-dark">
+                              District #{dIdx + 1} {dc.district ? `— ${dc.district}` : ''}
+                            </span>
+                            {(proposalForm.district_configs || []).length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProposalFieldErrors({});
+                                  setProposalForm({
+                                    ...proposalForm,
+                                    district_configs: proposalForm.district_configs.filter((_, i) => i !== dIdx)
+                                  });
+                                }}
+                                className="text-[0.6875rem] font-semibold text-red-600 hover:text-red-800"
+                              >
+                                Remove District
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">District *</label>
+                              <select
+                                value={dc.district}
+                                onChange={e => {
+                                  clearPropErr(`district_configs.${dIdx}.district`);
+                                  const updated = [...proposalForm.district_configs];
+                                  updated[dIdx] = { ...updated[dIdx], district: e.target.value };
+                                  setProposalForm({ ...proposalForm, district_configs: updated });
+                                }}
+                                className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
+                                  proposalFieldErrors[`district_configs.${dIdx}.district`] ? 'border-red-400 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                                }`}
+                              >
+                                <option value="">-- Select District --</option>
+                                {TN_DISTRICTS_LIST.filter(d => d !== 'All Districts').map(d => (
+                                  <option key={d} value={d}>{d}</option>
+                                ))}
+                              </select>
+                              {proposalFieldErrors[`district_configs.${dIdx}.district`] && (
+                                <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.district`]}</p>
+                              )}
+                            </div>
+
+                            <div>
+                              <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Venue Address *</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. Vaigai Riverbank, Madurai"
+                                value={dc.venue}
+                                onChange={e => {
+                                  clearPropErr(`district_configs.${dIdx}.venue`);
+                                  const updated = [...proposalForm.district_configs];
+                                  updated[dIdx] = { ...updated[dIdx], venue: e.target.value };
+                                  setProposalForm({ ...proposalForm, district_configs: updated });
+                                }}
+                                className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
+                                  proposalFieldErrors[`district_configs.${dIdx}.venue`] ? 'border-red-400 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                                }`}
+                              />
+                              {proposalFieldErrors[`district_configs.${dIdx}.venue`] && (
+                                <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.venue`]}</p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Google Maps Location Link</label>
+                            <input
+                              type="url"
+                              placeholder="https://maps.google.com/?q=..."
+                              value={dc.location_url || ''}
+                              onChange={e => {
+                                clearPropErr(`district_configs.${dIdx}.location_url`);
+                                const updated = [...proposalForm.district_configs];
+                                updated[dIdx] = { ...updated[dIdx], location_url: e.target.value };
+                                setProposalForm({ ...proposalForm, district_configs: updated });
+                              }}
+                              className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
+                                proposalFieldErrors[`district_configs.${dIdx}.location_url`] ? 'border-red-400 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                              }`}
+                            />
+                            {proposalFieldErrors[`district_configs.${dIdx}.location_url`] && (
+                              <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.location_url`]}</p>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-neutral-200/60 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[0.6875rem] font-bold text-neutral-700">District Organisers (Min. 1 required) *</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = [...proposalForm.district_configs];
+                                  updated[dIdx] = {
+                                    ...updated[dIdx],
+                                    organisers: [...(updated[dIdx].organisers || []), createEmptyPropOrganiser('District Co-Organiser', false)]
+                                  };
+                                  setProposalForm({ ...proposalForm, district_configs: updated });
+                                }}
+                                className="text-[0.6875rem] font-bold text-brand-green hover:underline"
+                              >
+                                + Add Organiser
+                              </button>
+                            </div>
+                            {proposalFieldErrors[`district_configs.${dIdx}.organisers`] && (
+                              <p className="text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.organisers`]}</p>
+                            )}
+                            {(dc.organisers || []).map((person, oIdx) => (
+                              <div key={oIdx} className="p-2.5 rounded-lg border border-neutral-200 bg-white space-y-2">
+                                <div className="flex items-center justify-between text-[0.6875rem] font-bold text-neutral-500">
+                                  <span>Organiser #{oIdx + 1}</span>
+                                  {(dc.organisers || []).length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setProposalFieldErrors({});
+                                        const updated = [...proposalForm.district_configs];
+                                        updated[dIdx] = {
+                                          ...updated[dIdx],
+                                          organisers: updated[dIdx].organisers.filter((_, i) => i !== oIdx)
+                                        };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                      className="text-red-600 hover:text-red-800"
+                                    >
+                                      Remove
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  <div>
+                                    <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Full Name *</label>
+                                    <OrganiserSearchInput
+                                      required
+                                      value={person.name}
+                                      onChange={val => {
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.name`);
+                                        clearPropErr(`district_configs.${dIdx}.organisers`);
+                                        const updated = [...proposalForm.district_configs];
+                                        const orgs = [...updated[dIdx].organisers];
+                                        orgs[oIdx] = { ...orgs[oIdx], name: val };
+                                        updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                      onSelectMember={member => {
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.name`);
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.phone`);
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.email`);
+                                        clearPropErr(`district_configs.${dIdx}.organisers`);
+                                        const updated = [...proposalForm.district_configs];
+                                        const orgs = [...updated[dIdx].organisers];
+                                        orgs[oIdx] = {
+                                          ...orgs[oIdx],
+                                          name: member.name || '',
+                                          designation: member.designation || orgs[oIdx].designation || 'District Organiser',
+                                          phone: member.phone || orgs[oIdx].phone || '',
+                                          email: member.email || orgs[oIdx].email || '',
+                                          user_id: member.id || ''
+                                        };
+                                        updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                    />
+                                    {proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.name`] && (
+                                      <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.name`]}</p>
+                                    )}
+                                  </div>
+                                  <div>
+                                    <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Role / Designation</label>
+                                    <input
+                                      type="text"
+                                      placeholder="e.g. District Lead"
+                                      value={person.designation}
+                                      onChange={e => {
+                                        const updated = [...proposalForm.district_configs];
+                                        const orgs = [...updated[dIdx].organisers];
+                                        orgs[oIdx] = { ...orgs[oIdx], designation: e.target.value };
+                                        updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                      className="w-full rounded-lg border border-neutral-300 px-2.5 py-1.5 text-xs bg-white focus:border-brand-green focus:outline-none"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Phone Number (10-digit) *</label>
+                                    <input
+                                      type="tel"
+                                      placeholder="10-digit Indian mobile *"
+                                      value={person.phone || ''}
+                                      onChange={e => {
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.phone`);
+                                        clearPropErr(`district_configs.${dIdx}.organisers`);
+                                        const updated = [...proposalForm.district_configs];
+                                        const orgs = [...updated[dIdx].organisers];
+                                        orgs[oIdx] = { ...orgs[oIdx], phone: e.target.value };
+                                        updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
+                                        proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] ? 'border-red-400 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                                      }`}
+                                    />
+                                    {proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.phone`] && (
+                                      <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.phone`]}</p>
+                                    )}
+                                  </div>
+                                  <div>
+                                    <label className="block text-[0.6875rem] font-semibold text-neutral-600 mb-1">Email ID</label>
+                                    <input
+                                      type="email"
+                                      placeholder="organiser@example.com"
+                                      value={person.email || ''}
+                                      onChange={e => {
+                                        clearPropErr(`district_configs.${dIdx}.organisers.${oIdx}.email`);
+                                        const updated = [...proposalForm.district_configs];
+                                        const orgs = [...updated[dIdx].organisers];
+                                        orgs[oIdx] = { ...orgs[oIdx], email: e.target.value };
+                                        updated[dIdx] = { ...updated[dIdx], organisers: orgs };
+                                        setProposalForm({ ...proposalForm, district_configs: updated });
+                                      }}
+                                      className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white focus:outline-none ${
+                                        proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.email`] ? 'border-red-400 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                                      }`}
+                                    />
+                                    {proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.email`] && (
+                                      <p className="mt-1 text-[0.625rem] font-medium text-red-600">{proposalFieldErrors[`district_configs.${dIdx}.organisers.${oIdx}.email`]}</p>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       ))}
-                    </select>
-                    {proposalFieldErrors.district && (
-                      <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.district}</p>
-                    )}
+                    </div>
                   </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-ink mb-1">
+                          District <span className="text-red-500">*</span>
+                        </label>
+                        <select
+                          required
+                          value={proposalForm.district}
+                          onChange={e => {
+                            clearPropErr('district');
+                            setProposalForm({ ...proposalForm, district: e.target.value });
+                          }}
+                          onBlur={() => validatePropField('district')}
+                          aria-invalid={Boolean(proposalFieldErrors.district)}
+                          className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                            proposalFieldErrors.district ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                          }`}
+                        >
+                          <option value="">-- Select District --</option>
+                          {TN_DISTRICTS_LIST.filter(d => d !== 'All Districts').map(d => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                        {proposalFieldErrors.district && (
+                          <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.district}</p>
+                        )}
+                      </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-neutral-ink mb-1">
-                      Venue Address <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Vaigai Riverbank, Madurai"
-                      value={proposalForm.venue}
-                      onChange={e => {
-                        clearPropErr('venue');
-                        setProposalForm({ ...proposalForm, venue: e.target.value });
-                      }}
-                      onBlur={() => validatePropField('venue')}
-                      aria-invalid={Boolean(proposalFieldErrors.venue)}
-                      className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
-                        proposalFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
-                      }`}
-                    />
-                    {proposalFieldErrors.venue && (
-                      <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.venue}</p>
-                    )}
-                  </div>
-                </div>
+                      <div>
+                        <label className="block text-xs font-bold text-neutral-ink mb-1">
+                          Venue Address <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Vaigai Riverbank, Madurai"
+                          value={proposalForm.venue}
+                          onChange={e => {
+                            clearPropErr('venue');
+                            setProposalForm({ ...proposalForm, venue: e.target.value });
+                          }}
+                          onBlur={() => validatePropField('venue')}
+                          aria-invalid={Boolean(proposalFieldErrors.venue)}
+                          className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                            proposalFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                          }`}
+                        />
+                        {proposalFieldErrors.venue && (
+                          <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.venue}</p>
+                        )}
+                      </div>
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-neutral-ink mb-1">
-                    Google Maps Location Link
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://maps.google.com/?q=..."
-                    value={proposalForm.location_url}
-                    onChange={e => {
-                      clearPropErr('location_url');
-                      setProposalForm({ ...proposalForm, location_url: e.target.value });
-                    }}
-                    onBlur={() => validatePropField('location_url')}
-                    aria-invalid={Boolean(proposalFieldErrors.location_url)}
-                    className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
-                      proposalFieldErrors.location_url ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
-                    }`}
-                  />
-                  {proposalFieldErrors.location_url && (
-                    <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.location_url}</p>
-                  )}
-                </div>
+                    <div>
+                      <label className="block text-xs font-bold text-neutral-ink mb-1">
+                        Google Maps Location Link
+                      </label>
+                      <input
+                        type="url"
+                        placeholder="https://maps.google.com/?q=..."
+                        value={proposalForm.location_url}
+                        onChange={e => {
+                          clearPropErr('location_url');
+                          setProposalForm({ ...proposalForm, location_url: e.target.value });
+                        }}
+                        onBlur={() => validatePropField('location_url')}
+                        aria-invalid={Boolean(proposalFieldErrors.location_url)}
+                        className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none ${
+                          proposalFieldErrors.location_url ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                        }`}
+                      />
+                      {proposalFieldErrors.location_url && (
+                        <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{proposalFieldErrors.location_url}</p>
+                      )}
+                    </div>
+                  </>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
@@ -1657,7 +2058,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   </div>
                 </div>
 
-                {/* Organisers Section (Min 2 required) */}
+                {/* Organisers Section (Min 2 required for District-wise events) */}
+                {proposalForm.event_scope !== 'statewide' && (
                 <div className="space-y-3 pt-2 border-t border-neutral-200">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1798,6 +2200,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                     ))}
                   </div>
                 </div>
+                )}
 
                 {/* Special Guests Section */}
                 <div className="space-y-3 pt-2 border-t border-neutral-200">
@@ -2148,6 +2551,63 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                   </div>
                 )}
 
+                {editEventForm.is_district_scoped ? (
+                  <div className="space-y-4">
+                    <div className="rounded-lg border border-brand-green/30 bg-brand-green-tint/20 p-3 text-xs text-brand-green-dark">
+                      As a District Organiser for this state-wide event, you can update the Venue and Google Maps Location Link for your assigned district(s).
+                    </div>
+                    {(editEventForm.district_updates || []).map((du, idx) => (
+                      <div key={du.district || idx} className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-3">
+                        <div className="text-xs font-bold text-brand-green-dark">{du.district}</div>
+                        <div>
+                          <label className="block text-xs font-bold text-neutral-ink mb-1">
+                            Venue / Assembly Point *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={du.venue}
+                            onChange={e => {
+                              clearEditErr(`district_updates.${idx}.venue`);
+                              const next = [...editEventForm.district_updates];
+                              next[idx] = { ...next[idx], venue: e.target.value };
+                              setEditEventForm({ ...editEventForm, district_updates: next });
+                            }}
+                            className={`w-full rounded-lg border px-3 py-2 text-xs bg-white focus:outline-none ${
+                              editEventFieldErrors[`district_updates.${idx}.venue`] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                            }`}
+                          />
+                          {editEventFieldErrors[`district_updates.${idx}.venue`] && (
+                            <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{editEventFieldErrors[`district_updates.${idx}.venue`]}</p>
+                          )}
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-neutral-ink mb-1">
+                            Google Maps URL
+                          </label>
+                          <input
+                            type="url"
+                            placeholder="https://maps.app.goo.gl/..."
+                            value={du.location_url || ''}
+                            onChange={e => {
+                              clearEditErr(`district_updates.${idx}.location_url`);
+                              const next = [...editEventForm.district_updates];
+                              next[idx] = { ...next[idx], location_url: e.target.value };
+                              setEditEventForm({ ...editEventForm, district_updates: next });
+                            }}
+                            className={`w-full rounded-lg border px-3 py-2 text-xs bg-white focus:outline-none ${
+                              editEventFieldErrors[`district_updates.${idx}.location_url`] ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-300 focus:border-brand-green'
+                            }`}
+                          />
+                          {editEventFieldErrors[`district_updates.${idx}.location_url`] && (
+                            <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{editEventFieldErrors[`district_updates.${idx}.location_url`]}</p>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
                 <div>
                   <label className="block text-xs font-bold text-neutral-ink mb-1">
                     Event Title *
@@ -2334,6 +2794,8 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                     )}
                   </div>
                 </div>
+                  </>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-4 border-t border-neutral-100 bg-neutral-50/80 shrink-0">

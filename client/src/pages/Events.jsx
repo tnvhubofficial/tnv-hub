@@ -370,12 +370,16 @@ export default function Events() {
     }
     const profile = user?.profile || {};
     const mappedCat = normalizeParticipantCategory(profile.work_study_status || '') || '';
+    const isStatewide = evt.event_scope === 'statewide' && Array.isArray(evt.district_configs) && evt.district_configs.length > 0;
+    const defaultDistrict = isStatewide
+      ? (evt.district_configs.find(dc => dc.district.toLowerCase() === (profile.district_name || '').toLowerCase())?.district || '')
+      : (profile.district_name || '');
     setIsMemberRegMode(true);
     setRegForm({
       name: profile.full_name || user?.full_name || '',
       phone: profile.phone || '',
       email: profile.email || '',
-      district: profile.district_name || '',
+      district: defaultDistrict,
       category: mappedCat,
       emergency_phone: '',
       address: profile.address || '',
@@ -784,9 +788,16 @@ export default function Events() {
     return tabs[statusFilter].filter(e => {
       // District filter
       if (selectedDistrict !== 'All Districts') {
-        const d = (e.district || '').toLowerCase();
-        if (d !== 'all districts' && d !== 'statewide' && d !== selectedDistrict.toLowerCase()) {
-          return false;
+        const sdLow = selectedDistrict.toLowerCase();
+        if (e.event_scope === 'statewide' && Array.isArray(e.district_configs)) {
+          if (!e.district_configs.some(dc => String(dc.district || '').trim().toLowerCase() === sdLow)) {
+            return false;
+          }
+        } else {
+          const d = (e.district || '').toLowerCase();
+          if (d !== 'all districts' && d !== 'statewide' && d !== sdLow) {
+            return false;
+          }
         }
       }
 
@@ -1569,7 +1580,7 @@ export default function Events() {
 
                     <div>
                       <label className="block text-xs font-bold text-neutral-ink mb-1">
-                        District <span className="text-red-500">*</span>
+                        {registerModalEvent.event_scope === 'statewide' ? 'Participating District' : 'District'} <span className="text-red-500">*</span>
                       </label>
                       <select
                         required
@@ -1584,13 +1595,36 @@ export default function Events() {
                         }`}
                       >
                         <option value="">-- Select District --</option>
-                        {TN_DISTRICTS.filter(d => d !== 'All Districts').map(d => (
+                        {(registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0
+                          ? registerModalEvent.district_configs.map(dc => dc.district)
+                          : TN_DISTRICTS.filter(d => d !== 'All Districts')
+                        ).map(d => (
                           <option key={d} value={d}>{d}</option>
                         ))}
                       </select>
                       {regFieldErrors.district && (
                         <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.district}</p>
                       )}
+                      {registerModalEvent.event_scope === 'statewide' && regForm.district && (() => {
+                        const dc = (registerModalEvent.district_configs || []).find(c => c.district === regForm.district);
+                        if (!dc) return null;
+                        const lead = dc.organisers?.[0];
+                        return (
+                          <div className="mt-2 p-2.5 rounded-lg bg-brand-green-tint/30 border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
+                            <div><span className="font-bold text-brand-green-dark">Venue:</span> {dc.venue}</div>
+                            {dc.location_url && (
+                              <div>
+                                <a href={dc.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
+                                  📍 Open Google Maps &rarr;
+                                </a>
+                              </div>
+                            )}
+                            {lead && (
+                              <div><span className="font-bold">Organiser:</span> {lead.name}{lead.phone ? ` (${lead.phone})` : ''}</div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
 
                     <div>
