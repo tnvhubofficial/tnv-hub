@@ -974,19 +974,48 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
 
                       <div className="text-[0.6875rem] text-neutral-500 space-y-0.5 pt-1">
                         <div>📅 {evt.start_date} ({formatEventTimeRange(evt)})</div>
-                        <div className="truncate">📍 {evt.venue}</div>
-                        {evt.location_url && (
-                          <a href={evt.location_url} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline font-semibold block">
-                            🗺️ Open Google Maps
-                          </a>
+                        {evt.event_scope === 'statewide' && Array.isArray(evt.district_configs) && evt.district_configs.length > 0 ? (
+                          <div className="space-y-1.5 pt-1">
+                            <div className="font-bold text-neutral-700">Participating Districts, Locations &amp; Organisers:</div>
+                            {evt.district_configs.map((dc, dIdx) => (
+                              <div key={dIdx} className="rounded-lg border border-neutral-200 bg-neutral-50/80 p-2 space-y-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-brand-green-dark">{dc.district}</span>
+                                  {dc.location_url && (
+                                    <a href={dc.location_url} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline font-semibold shrink-0">
+                                      🗺️ Map
+                                    </a>
+                                  )}
+                                </div>
+                                <div className="text-neutral-700 break-words">📍 {dc.venue}</div>
+                                {(dc.organisers || []).map((org, oi) => (
+                                  <div key={oi} className="text-neutral-600 break-words">
+                                    <span className="font-semibold text-neutral-800">{org.name}</span>
+                                    {org.designation ? `, ${org.designation}` : ''}
+                                    {org.phone ? ` · ${org.phone}` : ''}
+                                    {org.email ? ` · ${org.email}` : ''}
+                                  </div>
+                                ))}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="truncate">📍 {evt.venue}</div>
+                            {evt.location_url && (
+                              <a href={evt.location_url} target="_blank" rel="noopener noreferrer" className="text-brand-green hover:underline font-semibold block">
+                                🗺️ Open Google Maps
+                              </a>
+                            )}
+                          </>
                         )}
                         <div>
                           👥 {evt.registered_count || 0}{evt.capacity > 0 ? ` / ${evt.capacity}` : ''} Volunteers Signed Up
                         </div>
                       </div>
 
-                      {/* Organisers Display */}
-                      {Array.isArray(evt.organisers) && evt.organisers.length > 0 && (
+                      {/* Organisers Display (District-wise) */}
+                      {evt.event_scope !== 'statewide' && Array.isArray(evt.organisers) && evt.organisers.length > 0 && (
                         <div className="text-[0.6875rem] text-neutral-600 pt-1">
                           <span className="font-bold text-neutral-700">Organisers: </span>
                           {evt.organisers.map((org, i) => (

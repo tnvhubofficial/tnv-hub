@@ -2411,10 +2411,18 @@ export default function Events() {
                         </span>
                       </div>
                       <div>
-                        <span className="font-bold text-neutral-muted block mb-0.5 text-xs">Venue & Location</span>
-                        <span className="font-semibold text-neutral-ink">{selectedEvent.venue}</span>
+                        <span className="font-bold text-neutral-muted block mb-0.5 text-xs">
+                          {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
+                            ? 'Participating Districts & Locations'
+                            : 'Venue & Location'}
+                        </span>
+                        <span className="font-semibold text-neutral-ink">
+                          {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0
+                            ? `${[...new Set(selectedEvent.district_configs.map(dc => dc.district).filter(Boolean))].join(', ')} (${selectedEvent.district_configs.length} location${selectedEvent.district_configs.length > 1 ? 's' : ''})`
+                            : selectedEvent.venue}
+                        </span>
                       </div>
-                      {getEventMapsUrl(selectedEvent) && (
+                      {selectedEvent.event_scope !== 'statewide' && getEventMapsUrl(selectedEvent) && (
                         <div className="sm:col-span-2 pt-2 border-t border-neutral-200">
                           <a
                             href={getEventMapsUrl(selectedEvent)}
@@ -2427,6 +2435,52 @@ export default function Events() {
                         </div>
                       )}
                     </div>
+
+                    {/* State-wide Participating Districts, Locations & Organisers */}
+                    {selectedEvent.event_scope === 'statewide' && Array.isArray(selectedEvent.district_configs) && selectedEvent.district_configs.length > 0 && (
+                      <div className="space-y-3">
+                        <h4 className="font-bold text-xs uppercase tracking-wider text-brand-green-dark">
+                          Participating Districts, Locations &amp; Organisers ({selectedEvent.district_configs.length})
+                        </h4>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          {selectedEvent.district_configs.map((dc, dIdx) => (
+                            <div key={dIdx} className="p-3.5 rounded-xl border border-neutral-200 bg-neutral-50/70 text-xs space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-brand-green-dark text-sm">{dc.district}</span>
+                                {dc.location_url && (
+                                  <a
+                                    href={dc.location_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-[0.6875rem] font-bold text-brand-green hover:underline shrink-0"
+                                  >
+                                    📍 Open Map &rarr;
+                                  </a>
+                                )}
+                              </div>
+                              <div className="text-neutral-700 break-words">
+                                <strong className="text-neutral-900">Location / Venue:</strong> {dc.venue}
+                              </div>
+                              <div className="space-y-1.5 pt-1.5 border-t border-neutral-200/70">
+                                <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500">Organisers</div>
+                                {(dc.organisers || []).map((org, oIdx) => (
+                                  <div key={oIdx} className="p-2 rounded-lg bg-white border border-neutral-200/60 space-y-0.5">
+                                    <div className="font-semibold text-neutral-ink">
+                                      {org.name}{' '}
+                                      {org.designation && <span className="text-neutral-500 font-normal">({org.designation})</span>}
+                                    </div>
+                                    <div className="font-mono text-neutral-700">📱 {org.phone || 'N/A'}</div>
+                                    {org.email && (
+                                      <div className="text-[0.6875rem] text-neutral-500 break-all">✉️ {org.email}</div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Distinguished Guests Section */}
                     {Array.isArray(selectedEvent.guests) && selectedEvent.guests.some(g => g?.name) && (
