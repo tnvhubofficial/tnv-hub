@@ -247,6 +247,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
   const [participantFieldErrors, setParticipantFieldErrors] = useState({});
   const [togglingAttKey, setTogglingAttKey] = useState('');
   const [deletingParticipantId, setDeletingParticipantId] = useState('');
+  const [confirmDeleteParticipant, setConfirmDeleteParticipant] = useState(null);
   // user id -> 'present' | 'absent', as marked by the volunteers themselves
   const [rosterAttendance, setRosterAttendance] = useState({});
   // Accompanying persons expanded registration IDs (inline row expansion)
@@ -445,10 +446,10 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
 
   const handleDeleteParticipant = async (reg) => {
     if (!rosterEvent || !reg) return;
-    if (!window.confirm(`Delete registration for "${reg.volunteer_name}"? This cannot be undone.`)) return;
     setDeletingParticipantId(reg.id);
     const res = await deleteEventParticipant(rosterEvent.id, reg.id);
     setDeletingParticipantId('');
+    setConfirmDeleteParticipant(null);
     if (res.ok) {
       setRosterParticipants(prev => prev.filter(p => p.id !== reg.id));
       loadEvents();
@@ -1604,7 +1605,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                 <button
                                   type="button"
                                   disabled={deletingParticipantId === p.id}
-                                  onClick={() => handleDeleteParticipant(p)}
+                                  onClick={() => setConfirmDeleteParticipant(p)}
                                   title="Delete participant"
                                   aria-label={`Delete ${p.volunteer_name}`}
                                   className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 inline-flex items-center justify-center shrink-0 disabled:opacity-50 transition-colors"
@@ -1695,7 +1696,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
           : [];
 
         return (
-          <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center">
+          <div className="fixed inset-0 !mt-0 z-[100] overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center">
             <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-brand-green-tint my-auto max-h-[92vh] flex flex-col overflow-hidden">
               <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4 shrink-0">
                 <div>
@@ -2006,6 +2007,54 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
           </div>
         );
       })()}
+      {/* Master Admin Delete Participant Confirmation Pop-up */}
+      {confirmDeleteParticipant && (
+        <div className="fixed inset-0 !mt-0 z-[100] overflow-y-auto bg-black/60 backdrop-blur-xs p-4 flex items-center justify-center">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-red-200 overflow-hidden animate-fade-in">
+            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
+              <h3 className="text-base font-bold font-display text-neutral-ink">
+                Confirm Delete Participant
+              </h3>
+              <button
+                type="button"
+                disabled={Boolean(deletingParticipantId)}
+                onClick={() => setConfirmDeleteParticipant(null)}
+                className="text-neutral-400 hover:text-neutral-700 text-2xl font-bold leading-none p-1"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="p-6 space-y-2 text-xs sm:text-sm text-neutral-700">
+              <p>
+                Are you sure you want to delete the registration for{' '}
+                <strong className="text-neutral-ink">{confirmDeleteParticipant.volunteer_name}</strong>?
+              </p>
+              <p className="text-xs text-red-600 font-medium">
+                This will permanently remove their registration and passes from this event and cannot be undone.
+              </p>
+            </div>
+            <div className="px-6 py-4 border-t border-neutral-100 bg-neutral-50/80 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={Boolean(deletingParticipantId)}
+                onClick={() => setConfirmDeleteParticipant(null)}
+                className="px-4 py-2 text-xs font-semibold rounded-lg text-neutral-700 bg-white border border-neutral-200 hover:bg-neutral-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingParticipantId)}
+                onClick={() => handleDeleteParticipant(confirmDeleteParticipant)}
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-red-600 hover:bg-red-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {deletingParticipantId && <Spinner className="w-3.5 h-3.5" />}
+                Delete Participant
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     );
   }
