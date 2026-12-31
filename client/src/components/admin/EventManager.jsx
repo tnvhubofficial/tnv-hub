@@ -1053,7 +1053,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
 
     const filteredRoster = rosterParticipants.filter(p => {
       if (isStatewideRoster && rosterDistrictFilter !== 'all') {
-        if (String(p.district || '').trim().toLowerCase() !== rosterDistrictFilter.toLowerCase()) return false;
+        if (String(p.attending_district || p.district || '').trim().toLowerCase() !== rosterDistrictFilter.toLowerCase()) return false;
       }
       if (isStatewideRoster && rosterVenueFilter !== 'all') {
         if (String(p.venue || '').trim().toLowerCase() !== rosterVenueFilter.toLowerCase()) return false;
@@ -1393,7 +1393,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       All Districts ({rosterParticipants.length})
                     </button>
                     {rosterDistricts.map(dName => {
-                      const dCount = rosterParticipants.filter(p => String(p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
+                      const dCount = rosterParticipants.filter(p => String(p.attending_district || p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
                       const active = rosterDistrictFilter.toLowerCase() === dName.toLowerCase();
                       return (
                         <button
@@ -1431,7 +1431,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       </button>
                       {rosterVenuesForSelectedDistrict.map(vName => {
                         const vCount = rosterParticipants.filter(p =>
-                          String(p.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase() &&
+                          String(p.attending_district || p.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase() &&
                           String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
                         ).length;
                         const active = rosterVenueFilter.toLowerCase() === vName.toLowerCase();

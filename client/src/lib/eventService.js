@@ -274,10 +274,8 @@ export function eventPhase(evt) {
   if (evt.status === 'Cancelled') return 'cancelled';
   if (evt.status === 'Completed') return 'completed';
   const start = String(evt.start_date || '').slice(0, 10);
-  const end = String(evt.end_date || evt.start_date || '').slice(0, 10);
   const today = todayIST();
   if (!start) return evt.status === 'Ongoing' ? 'live' : 'upcoming';
-  if (end && today > end) return 'completed';
   if (today >= start) return 'live';
   return 'upcoming';
 }

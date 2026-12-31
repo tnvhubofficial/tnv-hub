@@ -119,6 +119,7 @@ export default function Events() {
     phone: '',
     email: '',
     district: '',
+    attending_district: '',
     venue: '',
     category: '',
     emergency_phone: '',
@@ -372,11 +373,11 @@ export default function Events() {
     const profile = user?.profile || {};
     const mappedCat = normalizeParticipantCategory(profile.work_study_status || '') || '';
     const isStatewide = evt.event_scope === 'statewide' && Array.isArray(evt.district_configs) && evt.district_configs.length > 0;
-    const defaultDistrict = isStatewide
+    const defaultAttendingDistrict = isStatewide
       ? (evt.district_configs.find(dc => dc.district.toLowerCase() === (profile.district_name || '').toLowerCase())?.district || '')
-      : (profile.district_name || '');
-    const defaultDistrictVenues = isStatewide && defaultDistrict
-      ? evt.district_configs.filter(dc => dc.district.toLowerCase() === defaultDistrict.toLowerCase())
+      : '';
+    const defaultDistrictVenues = isStatewide && defaultAttendingDistrict
+      ? evt.district_configs.filter(dc => dc.district.toLowerCase() === defaultAttendingDistrict.toLowerCase())
       : [];
     const defaultVenue = defaultDistrictVenues.length === 1 ? defaultDistrictVenues[0].venue : '';
     setIsMemberRegMode(true);
@@ -384,7 +385,8 @@ export default function Events() {
       name: profile.full_name || user?.full_name || '',
       phone: profile.phone || '',
       email: profile.email || '',
-      district: defaultDistrict,
+      district: profile.district_name || '',
+      attending_district: defaultAttendingDistrict,
       venue: defaultVenue,
       category: mappedCat,
       emergency_phone: '',
@@ -408,6 +410,7 @@ export default function Events() {
       phone: '',
       email: '',
       district: '',
+      attending_district: '',
       venue: '',
       category: '',
       emergency_phone: '',
@@ -529,22 +532,27 @@ export default function Events() {
     e.preventDefault();
     if (!registerModalEvent) return;
 
-    const validation = validateRegistrationForm(regForm);
-    if (!validation.valid) {
-      setRegFieldErrors(validation.errors);
-      setRegError(validation.firstError || 'Please fix the highlighted fields below.');
-      return;
-    }
-
-    if (registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs)) {
+    if (registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0) {
+      if (!String(regForm.attending_district || '').trim()) {
+        setRegFieldErrors({ attending_district: 'Please select a participating district to attend.' });
+        setRegError('Please select a participating district to attend.');
+        return;
+      }
       const districtVenues = registerModalEvent.district_configs.filter(
-        dc => String(dc.district || '').trim().toLowerCase() === regForm.district.trim().toLowerCase()
+        dc => String(dc.district || '').trim().toLowerCase() === regForm.attending_district.trim().toLowerCase()
       );
       if (districtVenues.length > 1 && !String(regForm.venue || '').trim()) {
         setRegFieldErrors({ venue: 'Please select a venue for the chosen district.' });
         setRegError('Please select a venue for the chosen district.');
         return;
       }
+    }
+
+    const validation = validateRegistrationForm(regForm);
+    if (!validation.valid) {
+      setRegFieldErrors(validation.errors);
+      setRegError(validation.firstError || 'Please fix the highlighted fields below.');
+      return;
     }
 
     setSubmittingReg(true);
@@ -556,6 +564,7 @@ export default function Events() {
       phone: regForm.phone.trim(),
       email: regForm.email.trim(),
       district: regForm.district.trim(),
+      attending_district: String(regForm.attending_district || '').trim(),
       venue: String(regForm.venue || '').trim(),
       category: regForm.category,
       participant_category: regForm.category,
@@ -1510,6 +1519,119 @@ export default function Events() {
                       {regError}
                     </div>
                   )}
+
+                  {/* State-wide Event: Select Attending District Grid & Venue before Personal Details */}
+                  {registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0 && (() => {
+                    const uniqueDistricts = [...new Set(registerModalEvent.district_configs.map(dc => dc.district).filter(Boolean))];
+                    const selectedDistrictConfigs = regForm.attending_district
+                      ? registerModalEvent.district_configs.filter(
+                          dc => String(dc.district || '').trim().toLowerCase() === regForm.attending_district.trim().toLowerCase()
+                        )
+                      : [];
+                    const activeConfig = selectedDistrictConfigs.length === 1
+                      ? selectedDistrictConfigs[0]
+                      : selectedDistrictConfigs.find(dc => dc.venue === regForm.venue) || null;
+
+                    return (
+                      <div className="p-4 rounded-2xl border border-brand-green/25 bg-brand-green-tint/20 space-y-3">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-brand-green-dark">
+                            Select Event District to Attend <span className="text-red-500">*</span>
+                          </label>
+                          <p className="text-[0.6875rem] text-neutral-600 mt-0.5">
+                            Choose which participating district you will attend this state-wide event in.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                          {uniqueDistricts.map(dName => {
+                            const dConfigs = registerModalEvent.district_configs.filter(
+                              dc => String(dc.district || '').trim().toLowerCase() === dName.toLowerCase()
+                            );
+                            const isSelected = String(regForm.attending_district || '').trim().toLowerCase() === dName.toLowerCase();
+                            return (
+                              <button
+                                key={dName}
+                                type="button"
+                                onClick={() => {
+                                  clearRegFieldError('attending_district');
+                                  clearRegFieldError('venue');
+                                  setRegError('');
+                                  const autoVenue = dConfigs.length === 1 ? (dConfigs[0].venue || '') : '';
+                                  setRegForm(prev => ({
+                                    ...prev,
+                                    attending_district: dName,
+                                    venue: autoVenue
+                                  }));
+                                }}
+                                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'border-brand-green bg-brand-green text-white shadow-sm ring-2 ring-brand-green/30'
+                                    : 'border-neutral-200 bg-white text-neutral-ink hover:border-brand-green/50 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="text-xs font-bold">{dName}</div>
+                                <div className={`text-[0.625rem] mt-0.5 truncate ${isSelected ? 'text-white/90' : 'text-neutral-500'}`}>
+                                  {dConfigs.length === 1 ? dConfigs[0].venue : `${dConfigs.length} Venues`}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {regFieldErrors.attending_district && (
+                          <p className="text-[0.6875rem] font-medium text-red-600">{regFieldErrors.attending_district}</p>
+                        )}
+
+                        {regForm.attending_district && selectedDistrictConfigs.length > 1 && (
+                          <div>
+                            <label className="block text-xs font-bold text-neutral-ink mb-1">
+                              Select Venue in {regForm.attending_district} <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                              required
+                              value={regForm.venue}
+                              onChange={e => {
+                                clearRegFieldError('venue');
+                                setRegForm(prev => ({ ...prev, venue: e.target.value }));
+                              }}
+                              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
+                                regFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
+                              }`}
+                            >
+                              <option value="">-- Select Venue --</option>
+                              {selectedDistrictConfigs.map((m, mi) => (
+                                <option key={mi} value={m.venue}>{m.venue}</option>
+                              ))}
+                            </select>
+                            {regFieldErrors.venue && (
+                              <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.venue}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {activeConfig && (
+                          <div className="p-3 rounded-xl bg-white border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
+                            <div><span className="font-bold text-brand-green-dark">Assigned Venue:</span> {activeConfig.venue}</div>
+                            {activeConfig.location_url && (
+                              <div>
+                                <a href={activeConfig.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
+                                  📍 Open Google Maps &rarr;
+                                </a>
+                              </div>
+                            )}
+                            {(activeConfig.organisers || []).map((org, oi) => (
+                              <div key={oi}>
+                                <span className="font-bold">{org.designation || 'Organiser'}:</span> {org.name}
+                                {org.phone ? ` · ${org.phone}` : ''}
+                                {org.email ? ` · ${org.email}` : ''}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <p className="text-sm text-neutral-600">
                     Already registered for this event? Enter your registered mobile phone number to view your QR check-in pass(es).
                   </p>
@@ -1564,6 +1686,119 @@ export default function Events() {
                       {regError}
                     </div>
                   )}
+
+                  {/* State-wide Event: Select Attending District Grid & Venue before Personal Details */}
+                  {registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0 && (() => {
+                    const uniqueDistricts = [...new Set(registerModalEvent.district_configs.map(dc => dc.district).filter(Boolean))];
+                    const selectedDistrictConfigs = regForm.attending_district
+                      ? registerModalEvent.district_configs.filter(
+                          dc => String(dc.district || '').trim().toLowerCase() === regForm.attending_district.trim().toLowerCase()
+                        )
+                      : [];
+                    const activeConfig = selectedDistrictConfigs.length === 1
+                      ? selectedDistrictConfigs[0]
+                      : selectedDistrictConfigs.find(dc => dc.venue === regForm.venue) || null;
+
+                    return (
+                      <div className="p-4 rounded-2xl border border-brand-green/25 bg-brand-green-tint/20 space-y-3">
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-brand-green-dark">
+                            Select Event District to Attend <span className="text-red-500">*</span>
+                          </label>
+                          <p className="text-[0.6875rem] text-neutral-600 mt-0.5">
+                            Choose which participating district you will attend this state-wide event in.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                          {uniqueDistricts.map(dName => {
+                            const dConfigs = registerModalEvent.district_configs.filter(
+                              dc => String(dc.district || '').trim().toLowerCase() === dName.toLowerCase()
+                            );
+                            const isSelected = String(regForm.attending_district || '').trim().toLowerCase() === dName.toLowerCase();
+                            return (
+                              <button
+                                key={dName}
+                                type="button"
+                                onClick={() => {
+                                  clearRegFieldError('attending_district');
+                                  clearRegFieldError('venue');
+                                  setRegError('');
+                                  const autoVenue = dConfigs.length === 1 ? (dConfigs[0].venue || '') : '';
+                                  setRegForm(prev => ({
+                                    ...prev,
+                                    attending_district: dName,
+                                    venue: autoVenue
+                                  }));
+                                }}
+                                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'border-brand-green bg-brand-green text-white shadow-sm ring-2 ring-brand-green/30'
+                                    : 'border-neutral-200 bg-white text-neutral-ink hover:border-brand-green/50 hover:bg-neutral-50'
+                                }`}
+                              >
+                                <div className="text-xs font-bold">{dName}</div>
+                                <div className={`text-[0.625rem] mt-0.5 truncate ${isSelected ? 'text-white/90' : 'text-neutral-500'}`}>
+                                  {dConfigs.length === 1 ? dConfigs[0].venue : `${dConfigs.length} Venues`}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {regFieldErrors.attending_district && (
+                          <p className="text-[0.6875rem] font-medium text-red-600">{regFieldErrors.attending_district}</p>
+                        )}
+
+                        {regForm.attending_district && selectedDistrictConfigs.length > 1 && (
+                          <div>
+                            <label className="block text-xs font-bold text-neutral-ink mb-1">
+                              Select Venue in {regForm.attending_district} <span className="text-red-500">*</span>
+                            </label>
+                            <select
+                              required
+                              value={regForm.venue}
+                              onChange={e => {
+                                clearRegFieldError('venue');
+                                setRegForm(prev => ({ ...prev, venue: e.target.value }));
+                              }}
+                              className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
+                                regFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
+                              }`}
+                            >
+                              <option value="">-- Select Venue --</option>
+                              {selectedDistrictConfigs.map((m, mi) => (
+                                <option key={mi} value={m.venue}>{m.venue}</option>
+                              ))}
+                            </select>
+                            {regFieldErrors.venue && (
+                              <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.venue}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {activeConfig && (
+                          <div className="p-3 rounded-xl bg-white border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
+                            <div><span className="font-bold text-brand-green-dark">Assigned Venue:</span> {activeConfig.venue}</div>
+                            {activeConfig.location_url && (
+                              <div>
+                                <a href={activeConfig.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
+                                  📍 Open Google Maps &rarr;
+                                </a>
+                              </div>
+                            )}
+                            {(activeConfig.organisers || []).map((org, oi) => (
+                              <div key={oi}>
+                                <span className="font-bold">{org.designation || 'Organiser'}:</span> {org.name}
+                                {org.phone ? ` · ${org.phone}` : ''}
+                                {org.email ? ` · ${org.email}` : ''}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div>
@@ -1638,25 +1873,14 @@ export default function Events() {
 
                     <div>
                       <label className="block text-xs font-bold text-neutral-ink mb-1">
-                        {registerModalEvent.event_scope === 'statewide' ? 'Participating District' : 'District'} <span className="text-red-500">*</span>
+                        District <span className="text-red-500">*</span>
                       </label>
                       <select
                         required
                         value={regForm.district}
                         onChange={e => {
-                          const nextDistrict = e.target.value;
                           clearRegFieldError('district');
-                          clearRegFieldError('venue');
-                          let nextVenue = '';
-                          if (registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs)) {
-                            const matches = registerModalEvent.district_configs.filter(
-                              dc => String(dc.district || '').trim().toLowerCase() === nextDistrict.trim().toLowerCase()
-                            );
-                            if (matches.length === 1) {
-                              nextVenue = matches[0].venue || '';
-                            }
-                          }
-                          setRegForm({ ...regForm, district: nextDistrict, venue: nextVenue });
+                          setRegForm({ ...regForm, district: e.target.value });
                         }}
                         onBlur={() => validateRegSingleField('district')}
                         aria-invalid={Boolean(regFieldErrors.district)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
@@ -1664,75 +1888,13 @@ export default function Events() {
                         }`}
                       >
                         <option value="">-- Select District --</option>
-                        {(registerModalEvent.event_scope === 'statewide' && Array.isArray(registerModalEvent.district_configs) && registerModalEvent.district_configs.length > 0
-                          ? [...new Set(registerModalEvent.district_configs.map(dc => dc.district))]
-                          : TN_DISTRICTS.filter(d => d !== 'All Districts')
-                        ).map(d => (
+                        {TN_DISTRICTS.filter(d => d !== 'All Districts').map(d => (
                           <option key={d} value={d}>{d}</option>
                         ))}
                       </select>
                       {regFieldErrors.district && (
                         <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.district}</p>
                       )}
-                      {registerModalEvent.event_scope === 'statewide' && regForm.district && (() => {
-                        const matches = (registerModalEvent.district_configs || []).filter(
-                          c => String(c.district || '').trim().toLowerCase() === regForm.district.trim().toLowerCase()
-                        );
-                        if (matches.length === 0) return null;
-                        const activeConfig = matches.length === 1
-                          ? matches[0]
-                          : matches.find(c => c.venue === regForm.venue) || null;
-                        return (
-                          <div className="mt-2 space-y-2">
-                            {matches.length > 1 ? (
-                              <div>
-                                <label className="block text-xs font-bold text-neutral-ink mb-1">
-                                  Select Venue in {regForm.district} <span className="text-red-500">*</span>
-                                </label>
-                                <select
-                                  required
-                                  value={regForm.venue}
-                                  onChange={e => {
-                                    clearRegFieldError('venue');
-                                    setRegForm({ ...regForm, venue: e.target.value });
-                                  }}
-                                  className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none bg-white ${
-                                    regFieldErrors.venue ? 'border-red-400 focus:border-red-500 ring-1 ring-red-200' : 'border-neutral-muted/30 focus:border-brand-green'
-                                  }`}
-                                >
-                                  <option value="">-- Select Venue --</option>
-                                  {matches.map((m, mi) => (
-                                    <option key={mi} value={m.venue}>{m.venue}</option>
-                                  ))}
-                                </select>
-                                {regFieldErrors.venue && (
-                                  <p className="mt-1 text-[0.6875rem] font-medium text-red-600">{regFieldErrors.venue}</p>
-                                )}
-                              </div>
-                            ) : null}
-
-                            {activeConfig && (
-                              <div className="p-2.5 rounded-lg bg-brand-green-tint/30 border border-brand-green/20 text-[0.6875rem] text-neutral-700 space-y-1">
-                                <div><span className="font-bold text-brand-green-dark">Venue:</span> {activeConfig.venue}</div>
-                                {activeConfig.location_url && (
-                                  <div>
-                                    <a href={activeConfig.location_url} target="_blank" rel="noreferrer" className="font-semibold text-brand-green hover:underline">
-                                      📍 Open Google Maps &rarr;
-                                    </a>
-                                  </div>
-                                )}
-                                {(activeConfig.organisers || []).map((org, oi) => (
-                                  <div key={oi}>
-                                    <span className="font-bold">{org.designation || 'Organiser'}:</span> {org.name}
-                                    {org.phone ? ` · ${org.phone}` : ''}
-                                    {org.email ? ` · ${org.email}` : ''}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
                     </div>
 
                     <div>

@@ -534,4 +534,68 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
     authorization: `Bearer ${adminToken}`
   });
   assert.equal(afterDelList.data.participants.some(p => p.id === addedRegId), false);
+
+  // 12. Registration with separate attending_district vs native TN district
+  const crossDistReg = await mockRequest('POST', `/api/events/${evtId}/register-public`, {
+    name: 'Kanchipuram Resident',
+    email: 'kpm_res@example.com',
+    phone: '9840500001',
+    district: 'Kanchipuram',
+    attending_district: 'Chennai',
+    venue: 'Adyar Signal',
+    category: 'Student'
+  });
+  assert.equal(crossDistReg.status, 200, JSON.stringify(crossDistReg.data));
+  assert.equal(crossDistReg.data.registration.district, 'Kanchipuram');
+  assert.equal(crossDistReg.data.registration.attending_district, 'Chennai');
+
+  // Chennai organiser still sees Kanchipuram resident attending Chennai
+  const partVolAAfter = await mockRequest('GET', `/api/events/${evtId}/participants`, null, {
+    authorization: `Bearer ${volAToken}`
+  });
+  assert.equal(partVolAAfter.data.participants.some(p => p.volunteer_email === 'kpm_res@example.com'), true);
+
+  // 13. Past event does NOT auto-transition to Completed; stays Ongoing until Master Admin marks Completed
+  const pastEvtRes = await mockRequest(
+    'POST',
+    '/api/events',
+    {
+      event_scope: 'district',
+      title: 'Past Date Ongoing Check',
+      category: 'Palm seed plantation',
+      department: 'Field Operations Department',
+      description: 'Testing that past end_date stays Ongoing until Master Admin completes it.',
+      district: 'Chennai',
+      venue: 'Marina Beach',
+      start_date: '2020-01-01',
+      end_date: '2020-01-01',
+      start_time: '08:00',
+      end_time: '12:00',
+      status: 'Published',
+      isEdit: true
+    },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  // Note: create validation blocks past start_date unless status === 'Completed', so update an existing event's dates via PUT
+  const pastUpd = await mockRequest(
+    'PUT',
+    `/api/events/${evtId}`,
+    { start_date: '2020-01-01', end_date: '2020-01-01', status: 'Published' },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(pastUpd.status, 200);
+  const fetchedPast = await mockRequest('GET', `/api/events/${evtId}`);
+  assert.equal(fetchedPast.status, 200);
+  assert.equal(fetchedPast.data.event.status, 'Ongoing');
+
+  // Master Admin explicitly marks Completed
+  const markComp = await mockRequest(
+    'PATCH',
+    `/api/events/${evtId}/status`,
+    { status: 'Completed' },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(markComp.status, 200);
+  const fetchedComp = await mockRequest('GET', `/api/events/${evtId}`);
+  assert.equal(fetchedComp.data.event.status, 'Completed');
 });

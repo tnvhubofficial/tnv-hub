@@ -241,16 +241,8 @@ function resolveEventStatus(evt) {
   if (today < startDate || (today === startDate && nowTime < startTime)) {
     return 'Published'; // Upcoming
   }
-  if ((today > startDate || (today === startDate && nowTime >= startTime)) &&
-    (today < endDate || (today === endDate && nowTime <= endTime))) {
-    return 'Ongoing'; // Live now
-  }
-  // Same-day registration stays open until midnight IST unless explicitly concluded.
-  if (today === startDate) return 'Published';
-  if (today > endDate || (today === endDate && nowTime > endTime)) {
-    return 'Completed'; // Concluded
-  }
-  return st || 'Published';
+  // Once start date/time has arrived, remain Ongoing until Master Admin marks it Completed (or report is submitted).
+  return 'Ongoing';
 }
 
 // Helper: evaluate if checkout is open automatically (1 hr before end_time strictly until end_time) or manually
@@ -2731,7 +2723,7 @@ async function routeRequest(req, res) {
 
           const access = getUserEventAccess(authUser, currentEvent);
           if (!isScannerToken && !access.isFullAccess && currentEvent.event_scope === 'statewide') {
-            const regDistrict = String(matchedReg.district || '').trim().toLowerCase();
+            const regDistrict = String(matchedReg.attending_district || matchedReg.district || '').trim().toLowerCase();
             const allowed = (access.assignedDistricts || []).some(d => d.toLowerCase() === regDistrict);
             if (!allowed) {
               return sendJson(res, 403, {
@@ -3091,7 +3083,7 @@ async function routeRequest(req, res) {
           // Count checked in / checked out attendees
           let regs = inMemoryEventRegistrations.filter(r => r.event_id === eventId);
           if (targetDistrict) {
-            regs = regs.filter(r => String(r.district || '').trim().toLowerCase() === targetDistrict.toLowerCase());
+            regs = regs.filter(r => String(r.attending_district || r.district || '').trim().toLowerCase() === targetDistrict.toLowerCase());
           }
           let checkedInCount = 0;
           let checkedOutCount = 0;
@@ -3186,7 +3178,7 @@ async function routeRequest(req, res) {
       let { regs: participants, count: totalAttendees, checkedInCount } = computeEventHeadcount(eventId);
       if (!isScannerToken && !access.isFullAccess && currentEvent.event_scope === 'statewide') {
         const allowedSet = new Set((access.assignedDistricts || []).map(d => d.toLowerCase()));
-        participants = participants.filter(r => allowedSet.has(String(r.district || '').trim().toLowerCase()));
+        participants = participants.filter(r => allowedSet.has(String(r.attending_district || r.district || '').trim().toLowerCase()));
         totalAttendees = 0;
         checkedInCount = 0;
         participants.forEach(r => {
@@ -3897,27 +3889,29 @@ async function routeRequest(req, res) {
           const cleanPhone = normalizeIndianMobile(rawPhone).normalized;
           const volunteerPhone = cleanPhone;
           let volunteerDistrict = rawDistrict;
+          let attendingDistrict = String(body.attending_district || rawDistrict || '').trim();
           let volunteerVenue = currentEvent.venue || '';
           if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs) && currentEvent.district_configs.length > 0) {
             const matchingConfigs = currentEvent.district_configs.filter(
-              dc => String(dc.district || '').trim().toLowerCase() === rawDistrict.toLowerCase()
+              dc => String(dc.district || '').trim().toLowerCase() === attendingDistrict.toLowerCase()
             );
             if (matchingConfigs.length === 0) {
               const uniqueDistricts = [...new Set(currentEvent.district_configs.map(dc => dc.district))];
               return sendJson(res, 400, {
                 ok: false,
-                field: 'district',
+                field: 'attending_district',
                 error: `Please select a participating district (${uniqueDistricts.join(', ')}).`
               });
             }
-            volunteerDistrict = matchingConfigs[0].district;
+            attendingDistrict = matchingConfigs[0].district;
+            if (!volunteerDistrict) volunteerDistrict = attendingDistrict;
             const rawVenue = String(body.venue || '').trim();
             if (matchingConfigs.length === 1) {
               if (rawVenue && rawVenue.toLowerCase() !== matchingConfigs[0].venue.toLowerCase()) {
                 return sendJson(res, 400, {
                   ok: false,
                   field: 'venue',
-                  error: `Invalid venue for ${volunteerDistrict}. Expected "${matchingConfigs[0].venue}".`
+                  error: `Invalid venue for ${attendingDistrict}. Expected "${matchingConfigs[0].venue}".`
                 });
               }
               volunteerVenue = matchingConfigs[0].venue;
@@ -3929,7 +3923,7 @@ async function routeRequest(req, res) {
                 return sendJson(res, 400, {
                   ok: false,
                   field: 'venue',
-                  error: `Please select a venue for ${volunteerDistrict} (${matchingConfigs.map(dc => dc.venue).join(', ')}).`
+                  error: `Please select a venue for ${attendingDistrict} (${matchingConfigs.map(dc => dc.venue).join(', ')}).`
                 });
               }
               volunteerVenue = matchedVenueCfg.venue;
@@ -4026,6 +4020,7 @@ async function routeRequest(req, res) {
             emergency_phone: emergencyPhone,
             address: volunteerAddress,
             district: volunteerDistrict,
+            attending_district: currentEvent.event_scope === 'statewide' ? attendingDistrict : volunteerDistrict,
             venue: volunteerVenue,
             participant_category: participantCategory,
             wing: volunteerWing,
