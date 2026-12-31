@@ -321,6 +321,49 @@ export async function getEventParticipants(id, scannerToken = null, { fresh = tr
 }
 
 /**
+ * Master Admin: Create a participant registration manually
+ */
+export async function createEventParticipant(eventId, data) {
+  return await api(`/api/events/${encodeURIComponent(eventId)}/participants`, {
+    method: 'POST',
+    token: getToken(),
+    body: data
+  });
+}
+
+/**
+ * Master Admin: Update a participant registration
+ */
+export async function updateEventParticipant(eventId, regId, data) {
+  return await api(`/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(regId)}`, {
+    method: 'PUT',
+    token: getToken(),
+    body: data
+  });
+}
+
+/**
+ * Master Admin: Toggle check-in / check-out status for a participant or companion
+ */
+export async function toggleParticipantAttendance(eventId, regId, payload) {
+  return await api(`/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(regId)}/attendance`, {
+    method: 'PATCH',
+    token: getToken(),
+    body: payload
+  });
+}
+
+/**
+ * Master Admin: Delete a participant registration
+ */
+export async function deleteEventParticipant(eventId, regId) {
+  return await api(`/api/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(regId)}`, {
+    method: 'DELETE',
+    token: getToken()
+  });
+}
+
+/**
  * Look up existing event registration QR passes by phone number or ticket_id
  */
 export async function lookupEventPasses(id, phoneOrQuery) {

@@ -3213,6 +3213,518 @@ async function routeRequest(req, res) {
       });
     }
 
+    // POST /api/events/:id/participants (Master Admin Create Participant Manually)
+    if (req.method === 'POST' && subAction === 'participants' && !subSubAction) {
+      const authUser = await getAuthUser(req);
+      if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required to add participants.' });
+      }
+
+      let bodyStr = '';
+      req.on('data', chunk => { bodyStr += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = bodyStr ? JSON.parse(bodyStr) : {};
+          await syncEventsFromStorage({ bypassCache: true });
+
+          const rawName = (body.name || '').trim();
+          const rawEmail = (body.email || '').trim();
+          const rawPhone = (body.phone || '').trim();
+          const rawDistrict = (body.district || '').trim();
+          const rawEmergencyPhone = (body.emergency_phone || '').trim();
+          const rawAddress = (body.address || '').trim();
+          const rawCategory = (body.participant_category ?? body.category ?? '').toString().trim();
+
+          const regValidation = validateRegistrationInput({
+            name: rawName,
+            email: rawEmail,
+            phone: rawPhone,
+            district: rawDistrict,
+            emergency_phone: rawEmergencyPhone,
+            address: rawAddress,
+            participant_category: rawCategory,
+            extra_members: body.extra_members
+          });
+          if (!regValidation.ok) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: regValidation.error,
+              field: regValidation.field,
+              fieldErrors: regValidation.fieldErrors
+            });
+          }
+
+          let volunteerDistrict = rawDistrict;
+          let volunteerVenue = currentEvent.venue || '';
+          if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs) && currentEvent.district_configs.length > 0) {
+            const matchingConfigs = currentEvent.district_configs.filter(
+              dc => String(dc.district || '').trim().toLowerCase() === rawDistrict.toLowerCase()
+            );
+            if (matchingConfigs.length === 0) {
+              const uniqueDistricts = [...new Set(currentEvent.district_configs.map(dc => dc.district))];
+              return sendJson(res, 400, {
+                ok: false,
+                field: 'district',
+                error: `Please select a participating district (${uniqueDistricts.join(', ')}).`
+              });
+            }
+            volunteerDistrict = matchingConfigs[0].district;
+            const rawVenue = String(body.venue || '').trim();
+            if (matchingConfigs.length === 1) {
+              volunteerVenue = matchingConfigs[0].venue;
+            } else {
+              const matchedVenueCfg = rawVenue
+                ? matchingConfigs.find(dc => String(dc.venue || '').trim().toLowerCase() === rawVenue.toLowerCase())
+                : null;
+              if (!matchedVenueCfg) {
+                return sendJson(res, 400, {
+                  ok: false,
+                  field: 'venue',
+                  error: `Please select a venue for ${volunteerDistrict} (${matchingConfigs.map(dc => dc.venue).join(', ')}).`
+                });
+              }
+              volunteerVenue = matchedVenueCfg.venue;
+            }
+          }
+
+          const cleanPhone = normalizeIndianMobile(rawPhone).normalized;
+          const cleanEmail = rawEmail.toLowerCase();
+          const alreadyRegistered = inMemoryEventRegistrations.some(r =>
+            r.event_id === eventId && (
+              (cleanEmail && r.volunteer_email && r.volunteer_email.toLowerCase() === cleanEmail) ||
+              (cleanPhone && r.volunteer_phone && r.volunteer_phone.replace(/\D/g, '').slice(-10) === cleanPhone)
+            )
+          );
+          if (alreadyRegistered) {
+            return sendJson(res, 409, { ok: false, error: 'A participant with this email or mobile number is already registered for this event.' });
+          }
+
+          const participantCategory = normalizeParticipantCategory(rawCategory) || '';
+          const emergencyPhone = rawEmergencyPhone ? normalizeIndianMobile(rawEmergencyPhone).normalized : '';
+          const rawExtra = Array.isArray(body.extra_members) ? body.extra_members : [];
+          const validExtra = rawExtra
+            .filter(m => m && typeof m.name === 'string' && m.name.trim().length > 0)
+            .map(m => ({
+              name: m.name.trim(),
+              phone: normalizeIndianMobile(m.phone || cleanPhone).normalized || cleanPhone,
+              email: (m.email || '').trim(),
+              participant_category: normalizeParticipantCategory(m.category ?? m.participant_category ?? '') || participantCategory || ''
+            }));
+
+          const totalNewParticipants = 1 + validExtra.length;
+          const { count: currentHeadcount } = computeEventHeadcount(eventId);
+          const cap = parseEventCapacity(currentEvent.capacity);
+          if (cap > 0 && (currentHeadcount + totalNewParticipants) > cap) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: `Capacity limit (${cap}) would be exceeded. Remaining spots: ${Math.max(0, cap - currentHeadcount)}.`
+            });
+          }
+
+          const timestamp = Date.now();
+          const attendees = [
+            {
+              ticket_id: `tkt-${eventId.slice(-4)}-${timestamp}-0`,
+              name: rawName,
+              phone: cleanPhone,
+              email: rawEmail,
+              emergency_phone: emergencyPhone,
+              participant_category: participantCategory,
+              is_primary: true,
+              checked_in: false,
+              checked_out: false
+            }
+          ];
+          validExtra.forEach((m, idx) => {
+            attendees.push({
+              ticket_id: `tkt-${eventId.slice(-4)}-${timestamp}-${idx + 1}`,
+              name: m.name,
+              phone: m.phone,
+              email: m.email || '',
+              emergency_phone: emergencyPhone,
+              participant_category: m.participant_category || '',
+              is_primary: false,
+              checked_in: false,
+              checked_out: false
+            });
+          });
+
+          const registration = {
+            id: `reg-${timestamp}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`,
+            event_id: eventId,
+            user_id: null,
+            is_temporary: true,
+            volunteer_name: rawName,
+            volunteer_email: rawEmail,
+            volunteer_phone: cleanPhone,
+            emergency_phone: emergencyPhone,
+            address: rawAddress,
+            district: volunteerDistrict,
+            venue: volunteerVenue,
+            participant_category: participantCategory,
+            wing: currentEvent.wing || '',
+            attendees,
+            registered_count: attendees.length,
+            status: 'REGISTERED',
+            registered_at: new Date().toISOString()
+          };
+
+          inMemoryEventRegistrations.push(registration);
+          const hc = computeEventHeadcount(eventId);
+          currentEvent.registered_count = hc.count;
+          currentEvent.checked_in_count = hc.checkedInCount;
+          currentEvent.updated_at = new Date().toISOString();
+          if (!await syncEventsToStorage()) return storageFailure();
+
+          if (body.send_email !== false) {
+            const portalBase = siteUrl();
+            notify({
+              to: rawEmail,
+              toName: rawName,
+              kind: 'event_tickets',
+              ...mailTemplates.eventTicketsConfirmation({
+                primary_name: rawName,
+                event_title: currentEvent.title,
+                event_date: currentEvent.start_date,
+                event_time: formatEventTimeRange(currentEvent),
+                venue: volunteerVenue || currentEvent.venue,
+                district: volunteerDistrict,
+                attendees,
+                is_temporary: true,
+                event_id: currentEvent.id,
+                portal_base_url: portalBase
+              })
+            });
+          }
+
+          return sendJson(res, 201, {
+            ok: true,
+            registration,
+            message: 'Participant added successfully.'
+          });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: 'Invalid JSON: ' + err.message });
+        }
+      });
+      return;
+    }
+
+    // PATCH /api/events/:id/participants/:regId/attendance (Master Admin Check-In / Check-Out toggle)
+    if (req.method === 'PATCH' && subAction === 'participants' && subSubAction && segments[3] === 'attendance') {
+      const authUser = await getAuthUser(req);
+      if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required to edit check-in or check-out status.' });
+      }
+      const regId = decodeURIComponent(subSubAction);
+
+      let bodyStr = '';
+      req.on('data', chunk => { bodyStr += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = bodyStr ? JSON.parse(bodyStr) : {};
+          await syncEventsFromStorage({ bypassCache: true });
+
+          const reg = inMemoryEventRegistrations.find(r => r.event_id === eventId && r.id === regId);
+          if (!reg) {
+            return sendJson(res, 404, { ok: false, error: 'Participant registration not found.' });
+          }
+
+          const nowIso = new Date().toISOString();
+          if (!Array.isArray(reg.attendees) || reg.attendees.length === 0) {
+            reg.attendees = [{
+              ticket_id: `tkt-${reg.id}`,
+              name: reg.volunteer_name,
+              phone: reg.volunteer_phone,
+              email: reg.volunteer_email,
+              participant_category: reg.participant_category || '',
+              is_primary: true,
+              checked_in: Boolean(reg.checked_in || reg.status === 'ATTENDED'),
+              checked_out: Boolean(reg.checked_out)
+            }];
+          }
+
+          const targetTicketId = String(body.ticket_id || '').trim();
+          const targets = targetTicketId
+            ? reg.attendees.filter(a => a.ticket_id === targetTicketId)
+            : reg.attendees;
+          if (targetTicketId && targets.length === 0) {
+            return sendJson(res, 404, { ok: false, error: 'Attendee ticket not found.' });
+          }
+
+          targets.forEach(att => {
+            if (typeof body.checked_in === 'boolean') {
+              att.checked_in = body.checked_in;
+              att.checked_in_at = body.checked_in ? (att.checked_in_at || nowIso) : null;
+              if (!body.checked_in) {
+                att.checked_out = false;
+                att.checked_out_at = null;
+              }
+            }
+            if (typeof body.checked_out === 'boolean') {
+              att.checked_out = body.checked_out;
+              att.checked_out_at = body.checked_out ? (att.checked_out_at || nowIso) : null;
+              if (body.checked_out && !att.checked_in) {
+                att.checked_in = true;
+                att.checked_in_at = att.checked_in_at || nowIso;
+              }
+            }
+          });
+
+          const anyIn = reg.attendees.some(a => a.checked_in);
+          const anyOut = reg.attendees.some(a => a.checked_out);
+          reg.checked_in = anyIn;
+          reg.checked_in_at = anyIn ? (reg.checked_in_at || nowIso) : null;
+          reg.checked_out = anyOut;
+          reg.checked_out_at = anyOut ? (reg.checked_out_at || nowIso) : null;
+          reg.status = anyIn ? 'ATTENDED' : 'REGISTERED';
+          reg.updated_at = nowIso;
+
+          const hc = computeEventHeadcount(eventId);
+          currentEvent.registered_count = hc.count;
+          currentEvent.checked_in_count = hc.checkedInCount;
+          currentEvent.updated_at = nowIso;
+          if (!await syncEventsToStorage()) return storageFailure();
+
+          return sendJson(res, 200, { ok: true, registration: reg });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: 'Invalid JSON: ' + err.message });
+        }
+      });
+      return;
+    }
+
+    // PUT /api/events/:id/participants/:regId (Master Admin Update Participant & Check-In/Out)
+    if (req.method === 'PUT' && subAction === 'participants' && subSubAction && !segments[3]) {
+      const authUser = await getAuthUser(req);
+      if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required to edit participants.' });
+      }
+      const regId = decodeURIComponent(subSubAction);
+
+      let bodyStr = '';
+      req.on('data', chunk => { bodyStr += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = bodyStr ? JSON.parse(bodyStr) : {};
+          await syncEventsFromStorage({ bypassCache: true });
+
+          const regIdx = inMemoryEventRegistrations.findIndex(r => r.event_id === eventId && r.id === regId);
+          if (regIdx === -1) {
+            return sendJson(res, 404, { ok: false, error: 'Participant registration not found.' });
+          }
+          const existingReg = inMemoryEventRegistrations[regIdx];
+
+          const rawName = (body.name !== undefined ? body.name : existingReg.volunteer_name || '').trim();
+          const rawEmail = (body.email !== undefined ? body.email : existingReg.volunteer_email || '').trim();
+          const rawPhone = (body.phone !== undefined ? body.phone : existingReg.volunteer_phone || '').trim();
+          const rawDistrict = (body.district !== undefined ? body.district : existingReg.district || '').trim();
+          const rawEmergencyPhone = (body.emergency_phone !== undefined ? body.emergency_phone : existingReg.emergency_phone || '').trim();
+          const rawAddress = (body.address !== undefined ? body.address : existingReg.address || '').trim();
+          const rawCategory = (body.participant_category ?? body.category ?? existingReg.participant_category ?? '').toString().trim();
+
+          const regValidation = validateRegistrationInput({
+            name: rawName,
+            email: rawEmail,
+            phone: rawPhone,
+            district: rawDistrict,
+            emergency_phone: rawEmergencyPhone,
+            address: rawAddress,
+            participant_category: rawCategory,
+            extra_members: body.extra_members
+          });
+          if (!regValidation.ok) {
+            return sendJson(res, 400, {
+              ok: false,
+              error: regValidation.error,
+              field: regValidation.field,
+              fieldErrors: regValidation.fieldErrors
+            });
+          }
+
+          let volunteerDistrict = rawDistrict;
+          let volunteerVenue = body.venue !== undefined ? String(body.venue || '').trim() : (existingReg.venue || currentEvent.venue || '');
+          if (currentEvent.event_scope === 'statewide' && Array.isArray(currentEvent.district_configs) && currentEvent.district_configs.length > 0) {
+            const matchingConfigs = currentEvent.district_configs.filter(
+              dc => String(dc.district || '').trim().toLowerCase() === rawDistrict.toLowerCase()
+            );
+            if (matchingConfigs.length === 0) {
+              const uniqueDistricts = [...new Set(currentEvent.district_configs.map(dc => dc.district))];
+              return sendJson(res, 400, {
+                ok: false,
+                field: 'district',
+                error: `Please select a participating district (${uniqueDistricts.join(', ')}).`
+              });
+            }
+            volunteerDistrict = matchingConfigs[0].district;
+            if (matchingConfigs.length === 1) {
+              volunteerVenue = matchingConfigs[0].venue;
+            } else {
+              const matchedVenueCfg = volunteerVenue
+                ? matchingConfigs.find(dc => String(dc.venue || '').trim().toLowerCase() === volunteerVenue.toLowerCase())
+                : null;
+              if (!matchedVenueCfg) {
+                return sendJson(res, 400, {
+                  ok: false,
+                  field: 'venue',
+                  error: `Please select a venue for ${volunteerDistrict} (${matchingConfigs.map(dc => dc.venue).join(', ')}).`
+                });
+              }
+              volunteerVenue = matchedVenueCfg.venue;
+            }
+          }
+
+          const cleanPhone = normalizeIndianMobile(rawPhone).normalized;
+          const cleanEmail = rawEmail.toLowerCase();
+          const duplicateOther = inMemoryEventRegistrations.some((r, idx) =>
+            idx !== regIdx &&
+            r.event_id === eventId && (
+              (cleanEmail && r.volunteer_email && r.volunteer_email.toLowerCase() === cleanEmail) ||
+              (cleanPhone && r.volunteer_phone && r.volunteer_phone.replace(/\D/g, '').slice(-10) === cleanPhone)
+            )
+          );
+          if (duplicateOther) {
+            return sendJson(res, 409, { ok: false, error: 'Another participant already uses this email or mobile number in this event.' });
+          }
+
+          const participantCategory = normalizeParticipantCategory(rawCategory) || '';
+          const emergencyPhone = rawEmergencyPhone ? normalizeIndianMobile(rawEmergencyPhone).normalized : '';
+          const nowIso = new Date().toISOString();
+
+          const existingAttendees = Array.isArray(existingReg.attendees) ? existingReg.attendees : [];
+          const existingPrimary = existingAttendees.find(a => a.is_primary) || existingAttendees[0] || {};
+          const primaryCheckedIn = typeof body.primary_checked_in === 'boolean'
+            ? body.primary_checked_in
+            : Boolean(existingPrimary.checked_in ?? existingReg.checked_in);
+          const primaryCheckedOut = primaryCheckedIn
+            ? (typeof body.primary_checked_out === 'boolean' ? body.primary_checked_out : Boolean(existingPrimary.checked_out ?? existingReg.checked_out))
+            : false;
+
+          const nextAttendees = [
+            {
+              ...existingPrimary,
+              ticket_id: existingPrimary.ticket_id || `tkt-${existingReg.id}-0`,
+              name: rawName,
+              phone: cleanPhone,
+              email: rawEmail,
+              emergency_phone: emergencyPhone,
+              participant_category: participantCategory,
+              is_primary: true,
+              checked_in: primaryCheckedIn,
+              checked_in_at: primaryCheckedIn ? (existingPrimary.checked_in_at || nowIso) : null,
+              checked_out: primaryCheckedOut,
+              checked_out_at: primaryCheckedOut ? (existingPrimary.checked_out_at || nowIso) : null
+            }
+          ];
+
+          if (Array.isArray(body.extra_members)) {
+            const existingCompanions = existingAttendees.filter(a => !a.is_primary);
+            body.extra_members
+              .filter(m => m && typeof m.name === 'string' && m.name.trim().length > 0)
+              .forEach((m, idx) => {
+                const prev = (m.ticket_id && existingCompanions.find(c => c.ticket_id === m.ticket_id)) || existingCompanions[idx] || {};
+                const cIn = typeof m.checked_in === 'boolean' ? m.checked_in : Boolean(prev.checked_in);
+                const cOut = cIn ? (typeof m.checked_out === 'boolean' ? m.checked_out : Boolean(prev.checked_out)) : false;
+                nextAttendees.push({
+                  ...prev,
+                  ticket_id: prev.ticket_id || m.ticket_id || `tkt-${eventId.slice(-4)}-${Date.now()}-${idx + 1}`,
+                  name: m.name.trim(),
+                  phone: normalizeIndianMobile(m.phone || cleanPhone).normalized || cleanPhone,
+                  email: (m.email || '').trim(),
+                  emergency_phone: emergencyPhone,
+                  participant_category: normalizeParticipantCategory(m.category ?? m.participant_category ?? '') || participantCategory || '',
+                  is_primary: false,
+                  checked_in: cIn,
+                  checked_in_at: cIn ? (prev.checked_in_at || nowIso) : null,
+                  checked_out: cOut,
+                  checked_out_at: cOut ? (prev.checked_out_at || nowIso) : null
+                });
+              });
+          } else {
+            existingAttendees.filter(a => !a.is_primary).forEach(c => nextAttendees.push(c));
+          }
+
+          const anyIn = nextAttendees.some(a => a.checked_in);
+          const anyOut = nextAttendees.some(a => a.checked_out);
+          const updatedReg = {
+            ...existingReg,
+            volunteer_name: rawName,
+            volunteer_email: rawEmail,
+            volunteer_phone: cleanPhone,
+            emergency_phone: emergencyPhone,
+            address: rawAddress,
+            district: volunteerDistrict,
+            venue: volunteerVenue,
+            participant_category: participantCategory,
+            attendees: nextAttendees,
+            registered_count: nextAttendees.length,
+            checked_in: anyIn,
+            checked_in_at: anyIn ? (existingReg.checked_in_at || nowIso) : null,
+            checked_out: anyOut,
+            checked_out_at: anyOut ? (existingReg.checked_out_at || nowIso) : null,
+            status: anyIn ? 'ATTENDED' : 'REGISTERED',
+            updated_at: nowIso
+          };
+
+          inMemoryEventRegistrations[regIdx] = updatedReg;
+          const hc = computeEventHeadcount(eventId);
+          currentEvent.registered_count = hc.count;
+          currentEvent.checked_in_count = hc.checkedInCount;
+          currentEvent.updated_at = nowIso;
+          if (!await syncEventsToStorage()) return storageFailure();
+
+          if (body.send_email === true) {
+            const portalBase = siteUrl();
+            notify({
+              to: rawEmail,
+              toName: rawName,
+              kind: 'event_tickets',
+              ...mailTemplates.eventTicketsConfirmation({
+                primary_name: rawName,
+                event_title: currentEvent.title,
+                event_date: currentEvent.start_date,
+                event_time: formatEventTimeRange(currentEvent),
+                venue: volunteerVenue || currentEvent.venue,
+                district: volunteerDistrict,
+                attendees: nextAttendees,
+                is_temporary: Boolean(updatedReg.is_temporary),
+                event_id: currentEvent.id,
+                portal_base_url: portalBase
+              })
+            });
+          }
+
+          return sendJson(res, 200, { ok: true, registration: updatedReg });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: 'Invalid JSON: ' + err.message });
+        }
+      });
+      return;
+    }
+
+    // DELETE /api/events/:id/participants/:regId (Master Admin Delete Participant)
+    if (req.method === 'DELETE' && subAction === 'participants' && subSubAction && !segments[3]) {
+      const authUser = await getAuthUser(req);
+      if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required to delete participants.' });
+      }
+      const regId = decodeURIComponent(subSubAction);
+      await syncEventsFromStorage({ bypassCache: true });
+
+      const regIdx = inMemoryEventRegistrations.findIndex(r => r.event_id === eventId && r.id === regId);
+      if (regIdx === -1) {
+        return sendJson(res, 404, { ok: false, error: 'Participant registration not found.' });
+      }
+      inMemoryEventRegistrations.splice(regIdx, 1);
+
+      const hc = computeEventHeadcount(eventId);
+      currentEvent.registered_count = hc.count;
+      currentEvent.checked_in_count = hc.checkedInCount;
+      currentEvent.updated_at = new Date().toISOString();
+      if (!await syncEventsToStorage()) return storageFailure();
+
+      return sendJson(res, 200, { ok: true, message: 'Participant registration deleted.' });
+    }
+
     // GET /api/events/:id/pass-lookup?phone=... or ?ticket_id=... (Show QR passes if already registered)
     if (req.method === 'GET' && subAction === 'pass-lookup') {
       const ticketIdQuery = (parsedUrl.query.ticket_id || '').toString().trim();

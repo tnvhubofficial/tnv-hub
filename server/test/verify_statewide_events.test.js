@@ -423,4 +423,115 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
   assert.equal(getReportRes.status, 200);
   assert.equal(getReportRes.data.report, null);
   assert.equal(getReportRes.data.district_reports.Chennai.overview, 'Chennai drive completed with 100 saplings.');
+
+  // 11. Master Admin Participant CRUD & Check-In/Check-Out Editing (only Master Admin)
+  // Non-admin organiser must be denied (403) on all CRUD / attendance-edit endpoints
+  const nonAdminAdd = await mockRequest(
+    'POST',
+    `/api/events/${evtId}/participants`,
+    {
+      name: 'Blocked User',
+      email: 'blocked@example.com',
+      phone: '9840400001',
+      district: 'Chennai',
+      venue: 'Adyar Signal',
+      category: 'Student',
+      send_email: false
+    },
+    { authorization: `Bearer ${volAToken}` }
+  );
+  assert.equal(nonAdminAdd.status, 403);
+
+  // Master Admin adds participant manually
+  const adminAdd = await mockRequest(
+    'POST',
+    `/api/events/${evtId}/participants`,
+    {
+      name: 'Admin Added Participant',
+      email: 'admin_added@example.com',
+      phone: '9840400002',
+      district: 'Chennai',
+      venue: 'Marina Beach Lighthouse',
+      category: 'Working',
+      send_email: false
+    },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(adminAdd.status, 201, JSON.stringify(adminAdd.data));
+  const addedRegId = adminAdd.data.registration.id;
+  const addedTicketId = adminAdd.data.registration.attendees[0].ticket_id;
+
+  // Non-admin organiser cannot toggle attendance or edit or delete
+  const nonAdminToggle = await mockRequest(
+    'PATCH',
+    `/api/events/${evtId}/participants/${addedRegId}/attendance`,
+    { ticket_id: addedTicketId, checked_in: true },
+    { authorization: `Bearer ${volAToken}` }
+  );
+  assert.equal(nonAdminToggle.status, 403);
+
+  // Master Admin toggles Check-In ON and Check-Out ON
+  const toggleIn = await mockRequest(
+    'PATCH',
+    `/api/events/${evtId}/participants/${addedRegId}/attendance`,
+    { ticket_id: addedTicketId, checked_in: true },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(toggleIn.status, 200);
+  assert.equal(toggleIn.data.registration.attendees[0].checked_in, true);
+
+  const toggleOut = await mockRequest(
+    'PATCH',
+    `/api/events/${evtId}/participants/${addedRegId}/attendance`,
+    { ticket_id: addedTicketId, checked_out: true },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(toggleOut.status, 200);
+  assert.equal(toggleOut.data.registration.attendees[0].checked_out, true);
+
+  // Master Admin edits participant details & resets check-out
+  const adminEdit = await mockRequest(
+    'PUT',
+    `/api/events/${evtId}/participants/${addedRegId}`,
+    {
+      name: 'Admin Edited Participant',
+      phone: '9840400002',
+      email: 'admin_added@example.com',
+      district: 'Chennai',
+      venue: 'Adyar Signal',
+      category: 'Student',
+      primary_checked_in: true,
+      primary_checked_out: false,
+      send_email: false
+    },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(adminEdit.status, 200, JSON.stringify(adminEdit.data));
+  assert.equal(adminEdit.data.registration.volunteer_name, 'Admin Edited Participant');
+  assert.equal(adminEdit.data.registration.venue, 'Adyar Signal');
+  assert.equal(adminEdit.data.registration.attendees[0].checked_in, true);
+  assert.equal(adminEdit.data.registration.attendees[0].checked_out, false);
+
+  // Non-admin organiser cannot delete participant
+  const nonAdminDel = await mockRequest(
+    'DELETE',
+    `/api/events/${evtId}/participants/${addedRegId}`,
+    null,
+    { authorization: `Bearer ${volAToken}` }
+  );
+  assert.equal(nonAdminDel.status, 403);
+
+  // Master Admin deletes participant
+  const adminDel = await mockRequest(
+    'DELETE',
+    `/api/events/${evtId}/participants/${addedRegId}`,
+    null,
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(adminDel.status, 200);
+
+  const afterDelList = await mockRequest('GET', `/api/events/${evtId}/participants`, null, {
+    authorization: `Bearer ${adminToken}`
+  });
+  assert.equal(afterDelList.data.participants.some(p => p.id === addedRegId), false);
 });

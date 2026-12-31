@@ -14,6 +14,10 @@ import {
   deleteEvent,
   getEventParticipants,
   getEventAttendance,
+  createEventParticipant,
+  updateEventParticipant,
+  toggleParticipantAttendance,
+  deleteEventParticipant,
   reviewEventProposal,
   toggleCheckout,
   toggleEventRatingVisibility,
@@ -29,11 +33,12 @@ import {
   downloadEventRegistrationTemplate,
   parseEventRegistrationSheet
 } from '../../lib/eventExcelTemplate.js';
-import { validateEventForm } from '../../lib/eventValidation.js';
+import { validateEventForm, validateRegistrationForm } from '../../lib/eventValidation.js';
 import {
   TN_DISTRICTS as BASE_DISTRICTS,
   EVENT_CATEGORIES,
   EVENT_DEPARTMENTS,
+  PARTICIPANT_CATEGORIES,
   WINGS as BASE_WINGS,
   matchesCategory,
   matchesDepartment
@@ -219,6 +224,29 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterDistrictFilter, setRosterDistrictFilter] = useState('all');
   const [rosterVenueFilter, setRosterVenueFilter] = useState('all');
+
+  // Master Admin Participant CRUD & Attendance Editing State
+  const [participantModalMode, setParticipantModalMode] = useState(null); // null | 'create' | 'edit'
+  const [editingParticipantReg, setEditingParticipantReg] = useState(null);
+  const [participantForm, setParticipantForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    district: '',
+    venue: '',
+    category: 'Student',
+    emergency_phone: '',
+    address: '',
+    primary_checked_in: false,
+    primary_checked_out: false,
+    send_email: true,
+    extra_members: []
+  });
+  const [savingParticipant, setSavingParticipant] = useState(false);
+  const [participantModalError, setParticipantModalError] = useState('');
+  const [participantFieldErrors, setParticipantFieldErrors] = useState({});
+  const [togglingAttKey, setTogglingAttKey] = useState('');
+  const [deletingParticipantId, setDeletingParticipantId] = useState('');
   // user id -> 'present' | 'absent', as marked by the volunteers themselves
   const [rosterAttendance, setRosterAttendance] = useState({});
   // Accompanying persons expanded registration IDs (inline row expansion)
@@ -267,7 +295,167 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
     setImportProgress(null);
     setImportResult(null);
     setImportError('');
+    setParticipantModalMode(null);
+    setEditingParticipantReg(null);
     await loadRosterData(evt.id, true);
+  };
+
+  const handleOpenAddParticipant = () => {
+    if (!rosterEvent) return;
+    const isStatewide = rosterEvent.event_scope === 'statewide' && Array.isArray(rosterEvent.district_configs) && rosterEvent.district_configs.length > 0;
+    const defaultDist = isStatewide
+      ? (rosterDistrictFilter !== 'all' ? rosterDistrictFilter : rosterEvent.district_configs[0].district)
+      : (rosterEvent.district && rosterEvent.district !== 'Statewide' && rosterEvent.district !== 'All Districts' ? rosterEvent.district : '');
+    const matchingConfigs = isStatewide && defaultDist
+      ? rosterEvent.district_configs.filter(dc => String(dc.district || '').trim().toLowerCase() === defaultDist.toLowerCase())
+      : [];
+    const defaultVenue = isStatewide
+      ? (matchingConfigs.length === 1 ? matchingConfigs[0].venue : (rosterVenueFilter !== 'all' ? rosterVenueFilter : ''))
+      : (rosterEvent.venue || '');
+    setParticipantModalMode('create');
+    setEditingParticipantReg(null);
+    setParticipantForm({
+      name: '',
+      phone: '',
+      email: '',
+      district: defaultDist,
+      venue: defaultVenue,
+      category: 'Student',
+      emergency_phone: '',
+      address: '',
+      primary_checked_in: false,
+      primary_checked_out: false,
+      send_email: true,
+      extra_members: []
+    });
+    setParticipantModalError('');
+    setParticipantFieldErrors({});
+  };
+
+  const handleOpenEditParticipant = (reg) => {
+    if (!rosterEvent || !reg) return;
+    const attendees = Array.isArray(reg.attendees) ? reg.attendees : [];
+    const primaryAtt = attendees.find(a => a.is_primary) || attendees[0] || {};
+    const companions = attendees.filter(a => !a.is_primary);
+    setParticipantModalMode('edit');
+    setEditingParticipantReg(reg);
+    setParticipantForm({
+      name: reg.volunteer_name || primaryAtt.name || '',
+      phone: reg.volunteer_phone || primaryAtt.phone || '',
+      email: reg.volunteer_email || primaryAtt.email || '',
+      district: reg.district || '',
+      venue: reg.venue || '',
+      category: reg.participant_category || primaryAtt.participant_category || 'Student',
+      emergency_phone: reg.emergency_phone || '',
+      address: reg.address || '',
+      primary_checked_in: Boolean(primaryAtt.checked_in ?? reg.checked_in ?? reg.status === 'ATTENDED'),
+      primary_checked_out: Boolean(primaryAtt.checked_out ?? reg.checked_out),
+      send_email: false,
+      extra_members: companions.map(c => ({
+        ticket_id: c.ticket_id || '',
+        name: c.name || '',
+        phone: c.phone || '',
+        email: c.email || '',
+        category: c.participant_category || reg.participant_category || 'Student',
+        checked_in: Boolean(c.checked_in),
+        checked_out: Boolean(c.checked_out)
+      }))
+    });
+    setParticipantModalError('');
+    setParticipantFieldErrors({});
+  };
+
+  const handleSaveParticipant = async (e) => {
+    e.preventDefault();
+    if (!rosterEvent) return;
+    const validation = validateRegistrationForm(participantForm);
+    if (!validation.valid) {
+      setParticipantFieldErrors(validation.errors);
+      setParticipantModalError(validation.firstError || 'Please fix the highlighted fields.');
+      return;
+    }
+
+    const isStatewide = rosterEvent.event_scope === 'statewide' && Array.isArray(rosterEvent.district_configs) && rosterEvent.district_configs.length > 0;
+    if (isStatewide) {
+      const matches = rosterEvent.district_configs.filter(
+        dc => String(dc.district || '').trim().toLowerCase() === participantForm.district.trim().toLowerCase()
+      );
+      if (matches.length > 1 && !String(participantForm.venue || '').trim()) {
+        setParticipantFieldErrors({ venue: 'Please select a venue for this district.' });
+        setParticipantModalError('Please select a venue for this district.');
+        return;
+      }
+    }
+
+    setSavingParticipant(true);
+    setParticipantModalError('');
+    setParticipantFieldErrors({});
+
+    const payload = {
+      name: participantForm.name.trim(),
+      phone: participantForm.phone.trim(),
+      email: participantForm.email.trim(),
+      district: participantForm.district.trim(),
+      venue: String(participantForm.venue || '').trim(),
+      category: participantForm.category,
+      participant_category: participantForm.category,
+      emergency_phone: participantForm.emergency_phone.trim(),
+      address: participantForm.address.trim(),
+      send_email: Boolean(participantForm.send_email),
+      extra_members: (participantForm.extra_members || []).filter(m => m.name && m.name.trim()),
+      ...(participantModalMode === 'edit' ? {
+        primary_checked_in: Boolean(participantForm.primary_checked_in),
+        primary_checked_out: Boolean(participantForm.primary_checked_out)
+      } : {})
+    };
+
+    const res = participantModalMode === 'edit' && editingParticipantReg
+      ? await updateEventParticipant(rosterEvent.id, editingParticipantReg.id, payload)
+      : await createEventParticipant(rosterEvent.id, payload);
+
+    setSavingParticipant(false);
+    if (res.ok) {
+      setParticipantModalMode(null);
+      setEditingParticipantReg(null);
+      await loadRosterData(rosterEvent.id, false);
+      loadEvents();
+      showToast(participantModalMode === 'edit' ? 'Participant updated.' : 'Participant added.');
+    } else {
+      if (res.data?.fieldErrors) setParticipantFieldErrors(res.data.fieldErrors);
+      setParticipantModalError(res.data?.error || 'Failed to save participant.');
+    }
+  };
+
+  const handleToggleAttStatus = async (reg, ticketId, field, nextVal) => {
+    if (!rosterEvent || !reg) return;
+    const key = `${reg.id}:${ticketId || 'all'}:${field}`;
+    setTogglingAttKey(key);
+    const res = await toggleParticipantAttendance(rosterEvent.id, reg.id, {
+      ...(ticketId ? { ticket_id: ticketId } : {}),
+      [field]: nextVal
+    });
+    setTogglingAttKey('');
+    if (res.ok && res.data?.registration) {
+      setRosterParticipants(prev => prev.map(p => (p.id === reg.id ? res.data.registration : p)));
+      loadEvents();
+    } else {
+      setRosterError(res.data?.error || 'Failed to update check-in/check-out status.');
+    }
+  };
+
+  const handleDeleteParticipant = async (reg) => {
+    if (!rosterEvent || !reg) return;
+    if (!window.confirm(`Delete registration for "${reg.volunteer_name}"? This cannot be undone.`)) return;
+    setDeletingParticipantId(reg.id);
+    const res = await deleteEventParticipant(rosterEvent.id, reg.id);
+    setDeletingParticipantId('');
+    if (res.ok) {
+      setRosterParticipants(prev => prev.filter(p => p.id !== reg.id));
+      loadEvents();
+      showToast('Participant registration deleted.');
+    } else {
+      setRosterError(res.data?.error || 'Failed to delete participant.');
+    }
   };
 
   const handleSelectImportFile = async (e) => {
@@ -925,6 +1113,13 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={handleOpenAddParticipant}
+              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-brand-green hover:bg-brand-green-dark text-white shadow-xs transition-colors"
+            >
+              + Add Participant
+            </button>
+            <button
+              type="button"
               onClick={() => downloadEventRegistrationTemplate(rosterEvent).catch(err => setError(err.message))}
               className="px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition-colors"
             >
@@ -1280,8 +1475,9 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                       <th className="py-3 px-4">Contact & Emergency</th>
                       <th className="py-3 px-4">District & Address</th>
                       <th className="py-3 px-4">Registered At</th>
-                      <th className="py-3 px-4">Gate Check-In</th>
+                      <th className="py-3 px-4">Gate Check-In / Out</th>
                       <th className="py-3 px-4">Self Attendance</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
@@ -1332,7 +1528,12 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                               )}
                             </td>
                             <td data-label="District & Address" className="py-3 px-4 text-neutral-600">
-                              <div>{p.district || '—'}</div>
+                              <div className="font-medium text-neutral-800">{p.district || '—'}</div>
+                              {p.venue && (
+                                <div className="text-[0.625rem] text-brand-green-dark font-medium max-w-[220px] truncate" title={p.venue}>
+                                  📍 {p.venue}
+                                </div>
+                              )}
                               {p.address && (
                                 <div className="text-[0.625rem] text-neutral-400 max-w-[220px]" title={p.address}>
                                   {p.address}
@@ -1342,22 +1543,40 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                             <td data-label="Registered At" className="py-3 px-4 text-neutral-500">
                               {p.registered_at ? new Date(p.registered_at).toLocaleString('en-IN', { dateStyle: 'short', hour12: true, timeStyle: 'short' }) : '—'}
                             </td>
-                            <td data-label="Gate Check-In" className="py-3 px-4">
-                              {anyCheckedIn ? (
-                                <div className="space-y-0.5">
-                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                    ✓ Checked In{totalCount > 1 ? ` (${checkedCount}/${totalCount})` : ''}
-                                  </span>
-                                  {primaryAtt?.checked_in_at && (
-                                    <div className="text-[0.625rem] text-neutral-500">
-                                      {new Date(primaryAtt.checked_in_at).toLocaleTimeString('en-IN', { hour12: true })}
-                                    </div>
-                                  )}
+                            <td data-label="Gate Check-In / Out" className="py-3 px-4">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={togglingAttKey === `${p.id}:${primaryAtt?.ticket_id || 'all'}:checked_in`}
+                                  onClick={() => handleToggleAttStatus(p, primaryAtt?.ticket_id || '', 'checked_in', !anyCheckedIn)}
+                                  title="Click to toggle Gate Check-In (Master Admin)"
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold border transition-colors cursor-pointer ${
+                                    anyCheckedIn
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  {anyCheckedIn ? `✓ Checked In${totalCount > 1 ? ` (${checkedCount}/${totalCount})` : ''}` : 'Pending Gate'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={togglingAttKey === `${p.id}:${primaryAtt?.ticket_id || 'all'}:checked_out`}
+                                  onClick={() => handleToggleAttStatus(p, primaryAtt?.ticket_id || '', 'checked_out', !Boolean(primaryAtt?.checked_out ?? p.checked_out))}
+                                  title="Click to toggle Check-Out (Master Admin)"
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold border transition-colors cursor-pointer ${
+                                    (primaryAtt?.checked_out ?? p.checked_out)
+                                      ? 'bg-indigo-100 text-indigo-800 border-indigo-300 hover:bg-indigo-200'
+                                      : 'bg-neutral-100 text-neutral-600 border-neutral-200 hover:bg-neutral-200'
+                                  }`}
+                                >
+                                  {(primaryAtt?.checked_out ?? p.checked_out) ? '✓ Checked Out' : 'Check Out'}
+                                </button>
+                              </div>
+                              {primaryAtt?.checked_in_at && (
+                                <div className="text-[0.625rem] text-neutral-500 mt-0.5">
+                                  In: {new Date(primaryAtt.checked_in_at).toLocaleTimeString('en-IN', { hour12: true })}
+                                  {primaryAtt?.checked_out_at ? ` • Out: ${new Date(primaryAtt.checked_out_at).toLocaleTimeString('en-IN', { hour12: true })}` : ''}
                                 </div>
-                              ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[0.625rem] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                  Pending Gate
-                                </span>
                               )}
                             </td>
                             <td data-label="Self Attendance" className="py-3 px-4">
@@ -1369,10 +1588,29 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                 <span className="text-[0.6875rem] text-neutral-400">Not marked</span>
                               )}
                             </td>
+                            <td data-label="Actions" className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditParticipant(p)}
+                                  className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingParticipantId === p.id}
+                                  onClick={() => handleDeleteParticipant(p)}
+                                  className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 disabled:opacity-50"
+                                >
+                                  {deletingParticipantId === p.id ? '...' : 'Delete'}
+                                </button>
+                              </div>
+                            </td>
                           </tr>
                           {isExpanded && accompanying.length > 0 && (
                             <tr key={`${regKey}-companions`} className="bg-indigo-50/40">
-                              <td colSpan={6} className="px-4 py-3">
+                              <td colSpan={7} className="px-4 py-3">
                                 <div className="text-[0.6875rem] font-bold uppercase tracking-wider text-indigo-900 mb-2">
                                   Accompanying Persons with <MemberName person={p} lookup guest>{p.volunteer_name}</MemberName> ({accompanying.length})
                                 </div>
@@ -1394,13 +1632,30 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                                           <div className="text-[0.625rem] font-mono text-neutral-400">{att.ticket_id}</div>
                                         )}
                                       </div>
-                                      <span className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold shrink-0 ${
-                                        att.checked_in
-                                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                                          : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                      }`}>
-                                        {att.checked_in ? '✓ Checked In' : 'Pending'}
-                                      </span>
+                                      <div className="flex flex-col items-end gap-1 shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleAttStatus(p, att.ticket_id, 'checked_in', !att.checked_in)}
+                                          className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold border cursor-pointer ${
+                                            att.checked_in
+                                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                                          }`}
+                                        >
+                                          {att.checked_in ? '✓ Checked In' : 'Pending'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleAttStatus(p, att.ticket_id, 'checked_out', !att.checked_out)}
+                                          className={`px-2 py-0.5 rounded-full text-[0.625rem] font-bold border cursor-pointer ${
+                                            att.checked_out
+                                              ? 'bg-indigo-100 text-indigo-800 border-indigo-300'
+                                              : 'bg-neutral-100 text-neutral-600 border-neutral-200'
+                                          }`}
+                                        >
+                                          {att.checked_out ? '✓ Checked Out' : 'Check Out'}
+                                        </button>
+                                      </div>
                                     </div>
                                   ))}
                                 </div>
@@ -1416,6 +1671,330 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
             </div>
           )}
         </div>
+      </div>
+
+      {/* Master Admin Add / Edit Participant Modal */}
+      {participantModalMode && (() => {
+        const isStatewideModal = rosterEvent.event_scope === 'statewide' && Array.isArray(rosterEvent.district_configs) && rosterEvent.district_configs.length > 0;
+        const modalDistricts = isStatewideModal
+          ? [...new Set(rosterEvent.district_configs.map(dc => dc.district).filter(Boolean))]
+          : SELECTABLE_DISTRICTS;
+        const modalVenueOptions = isStatewideModal && participantForm.district
+          ? rosterEvent.district_configs.filter(dc => String(dc.district || '').trim().toLowerCase() === participantForm.district.trim().toLowerCase())
+          : [];
+
+        return (
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center">
+            <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-brand-green-tint my-auto max-h-[92vh] flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4 shrink-0">
+                <div>
+                  <h3 className="text-lg font-bold font-display text-neutral-ink">
+                    {participantModalMode === 'edit' ? 'Edit Participant & Check-In/Out' : 'Add Participant'}
+                  </h3>
+                  <p className="text-xs text-neutral-muted mt-0.5">{rosterEvent.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setParticipantModalMode(null)}
+                  className="text-neutral-400 hover:text-neutral-700 text-2xl font-bold leading-none p-1"
+                >
+                  &times;
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveParticipant} noValidate className="flex flex-col flex-1 overflow-hidden">
+                <div className="p-6 overflow-y-auto space-y-4 flex-1 text-xs">
+                  {participantModalError && (
+                    <div className="rounded-lg border border-red-300 bg-red-50 p-3 font-semibold text-red-800">
+                      {participantModalError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Full Name *</label>
+                      <input
+                        type="text"
+                        value={participantForm.name}
+                        onChange={e => setParticipantForm({ ...participantForm, name: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.name && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.name}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Mobile Number (10-digit) *</label>
+                      <input
+                        type="tel"
+                        value={participantForm.phone}
+                        onChange={e => setParticipantForm({ ...participantForm, phone: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.phone && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.phone}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Email Address *</label>
+                      <input
+                        type="email"
+                        value={participantForm.email}
+                        onChange={e => setParticipantForm({ ...participantForm, email: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.email && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.email}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Category *</label>
+                      <select
+                        value={participantForm.category}
+                        onChange={e => setParticipantForm({ ...participantForm, category: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                      >
+                        <option value="">-- Select Category --</option>
+                        {PARTICIPANT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      {participantFieldErrors.category && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.category}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">District *</label>
+                      <select
+                        value={participantForm.district}
+                        onChange={e => {
+                          const nextDist = e.target.value;
+                          let nextVenue = participantForm.venue;
+                          if (isStatewideModal) {
+                            const matches = rosterEvent.district_configs.filter(dc => String(dc.district || '').trim().toLowerCase() === nextDist.trim().toLowerCase());
+                            nextVenue = matches.length === 1 ? matches[0].venue : '';
+                          }
+                          setParticipantForm({ ...participantForm, district: nextDist, venue: nextVenue });
+                        }}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                      >
+                        <option value="">-- Select District --</option>
+                        {modalDistricts.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      {participantFieldErrors.district && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.district}</p>}
+                    </div>
+                    {isStatewideModal && modalVenueOptions.length > 0 && (
+                      <div>
+                        <label className="block font-bold text-neutral-ink mb-1">Venue {modalVenueOptions.length > 1 ? '*' : ''}</label>
+                        {modalVenueOptions.length > 1 ? (
+                          <select
+                            value={participantForm.venue}
+                            onChange={e => setParticipantForm({ ...participantForm, venue: e.target.value })}
+                            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                          >
+                            <option value="">-- Select Venue --</option>
+                            {modalVenueOptions.map((m, mi) => <option key={mi} value={m.venue}>{m.venue}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            readOnly
+                            value={participantForm.venue}
+                            className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-700"
+                          />
+                        )}
+                        {participantFieldErrors.venue && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.venue}</p>}
+                      </div>
+                    )}
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Emergency Phone</label>
+                      <input
+                        type="tel"
+                        value={participantForm.emergency_phone}
+                        onChange={e => setParticipantForm({ ...participantForm, emergency_phone: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.emergency_phone && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.emergency_phone}</p>}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-neutral-ink mb-1">Address</label>
+                    <input
+                      type="text"
+                      value={participantForm.address}
+                      onChange={e => setParticipantForm({ ...participantForm, address: e.target.value })}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                    />
+                  </div>
+
+                  {participantModalMode === 'edit' && (
+                    <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap items-center gap-4">
+                      <span className="font-bold text-neutral-700">Primary Attendance:</span>
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(participantForm.primary_checked_in)}
+                          onChange={e => {
+                            const checked = e.target.checked;
+                            setParticipantForm(prev => ({
+                              ...prev,
+                              primary_checked_in: checked,
+                              primary_checked_out: checked ? prev.primary_checked_out : false
+                            }));
+                          }}
+                        />
+                        Checked In
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(participantForm.primary_checked_out)}
+                          onChange={e => {
+                            const checked = e.target.checked;
+                            setParticipantForm(prev => ({
+                              ...prev,
+                              primary_checked_out: checked,
+                              primary_checked_in: checked ? true : prev.primary_checked_in
+                            }));
+                          }}
+                        />
+                        Checked Out
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 pt-2 border-t border-neutral-100">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-neutral-700">Accompanying Members ({participantForm.extra_members.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => setParticipantForm(prev => ({
+                          ...prev,
+                          extra_members: [...prev.extra_members, { name: '', phone: '', email: '', category: prev.category || 'Student', checked_in: false, checked_out: false }]
+                        }))}
+                        className="font-bold text-brand-green hover:underline"
+                      >
+                        + Add Companion
+                      </button>
+                    </div>
+                    {participantForm.extra_members.map((m, mi) => (
+                      <div key={mi} className="p-3 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-2">
+                        <div className="flex items-center justify-between font-bold text-neutral-500">
+                          <span>Companion #{mi + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => setParticipantForm(prev => ({
+                              ...prev,
+                              extra_members: prev.extra_members.filter((_, idx) => idx !== mi)
+                            }))}
+                            className="text-red-600 hover:text-red-800"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Full Name *"
+                            value={m.name}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], name: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <input
+                            type="tel"
+                            placeholder="10-digit Phone *"
+                            value={m.phone}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], phone: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <input
+                            type="email"
+                            placeholder="Email (optional)"
+                            value={m.email}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], email: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <select
+                            value={m.category}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], category: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          >
+                            {PARTICIPANT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </div>
+                        {participantModalMode === 'edit' && (
+                          <div className="flex items-center gap-4 pt-1">
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(m.checked_in)}
+                                onChange={e => {
+                                  const checked = e.target.checked;
+                                  const next = [...participantForm.extra_members];
+                                  next[mi] = { ...next[mi], checked_in: checked, checked_out: checked ? next[mi].checked_out : false };
+                                  setParticipantForm({ ...participantForm, extra_members: next });
+                                }}
+                              />
+                              Checked In
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(m.checked_out)}
+                                onChange={e => {
+                                  const checked = e.target.checked;
+                                  const next = [...participantForm.extra_members];
+                                  next[mi] = { ...next[mi], checked_out: checked, checked_in: checked ? true : next[mi].checked_in };
+                                  setParticipantForm({ ...participantForm, extra_members: next });
+                                }}
+                              />
+                              Checked Out
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 font-semibold text-neutral-700 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(participantForm.send_email)}
+                      onChange={e => setParticipantForm({ ...participantForm, send_email: e.target.checked })}
+                    />
+                    Send QR pass email
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-neutral-100 bg-neutral-50/80 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setParticipantModalMode(null)}
+                    className="px-4 py-2 text-xs font-semibold rounded-lg text-neutral-600 hover:bg-neutral-200/70"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingParticipant}
+                    className="btn-primary px-5 py-2 text-xs font-bold inline-flex items-center gap-2"
+                  >
+                    {savingParticipant && <Spinner className="w-3.5 h-3.5" />}
+                    {participantModalMode === 'edit' ? 'Save Changes' : 'Add Participant'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
       </div>
     );
   }
@@ -1553,6 +2132,330 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Master Admin Add / Edit Participant Modal */}
+      {participantModalMode && (() => {
+        const isStatewideModal = rosterEvent.event_scope === 'statewide' && Array.isArray(rosterEvent.district_configs) && rosterEvent.district_configs.length > 0;
+        const modalDistricts = isStatewideModal
+          ? [...new Set(rosterEvent.district_configs.map(dc => dc.district).filter(Boolean))]
+          : SELECTABLE_DISTRICTS;
+        const modalVenueOptions = isStatewideModal && participantForm.district
+          ? rosterEvent.district_configs.filter(dc => String(dc.district || '').trim().toLowerCase() === participantForm.district.trim().toLowerCase())
+          : [];
+
+        return (
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center">
+            <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-brand-green-tint my-auto max-h-[92vh] flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4 shrink-0">
+                <div>
+                  <h3 className="text-lg font-bold font-display text-neutral-ink">
+                    {participantModalMode === 'edit' ? 'Edit Participant & Check-In/Out' : 'Add Participant'}
+                  </h3>
+                  <p className="text-xs text-neutral-muted mt-0.5">{rosterEvent.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setParticipantModalMode(null)}
+                  className="text-neutral-400 hover:text-neutral-700 text-2xl font-bold leading-none p-1"
+                >
+                  &times;
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveParticipant} noValidate className="flex flex-col flex-1 overflow-hidden">
+                <div className="p-6 overflow-y-auto space-y-4 flex-1 text-xs">
+                  {participantModalError && (
+                    <div className="rounded-lg border border-red-300 bg-red-50 p-3 font-semibold text-red-800">
+                      {participantModalError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Full Name *</label>
+                      <input
+                        type="text"
+                        value={participantForm.name}
+                        onChange={e => setParticipantForm({ ...participantForm, name: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.name && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.name}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Mobile Number (10-digit) *</label>
+                      <input
+                        type="tel"
+                        value={participantForm.phone}
+                        onChange={e => setParticipantForm({ ...participantForm, phone: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.phone && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.phone}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Email Address *</label>
+                      <input
+                        type="email"
+                        value={participantForm.email}
+                        onChange={e => setParticipantForm({ ...participantForm, email: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.email && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.email}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Category *</label>
+                      <select
+                        value={participantForm.category}
+                        onChange={e => setParticipantForm({ ...participantForm, category: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                      >
+                        <option value="">-- Select Category --</option>
+                        {PARTICIPANT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                      {participantFieldErrors.category && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.category}</p>}
+                    </div>
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">District *</label>
+                      <select
+                        value={participantForm.district}
+                        onChange={e => {
+                          const nextDist = e.target.value;
+                          let nextVenue = participantForm.venue;
+                          if (isStatewideModal) {
+                            const matches = rosterEvent.district_configs.filter(dc => String(dc.district || '').trim().toLowerCase() === nextDist.trim().toLowerCase());
+                            nextVenue = matches.length === 1 ? matches[0].venue : '';
+                          }
+                          setParticipantForm({ ...participantForm, district: nextDist, venue: nextVenue });
+                        }}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                      >
+                        <option value="">-- Select District --</option>
+                        {modalDistricts.map(d => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                      {participantFieldErrors.district && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.district}</p>}
+                    </div>
+                    {isStatewideModal && modalVenueOptions.length > 0 && (
+                      <div>
+                        <label className="block font-bold text-neutral-ink mb-1">Venue {modalVenueOptions.length > 1 ? '*' : ''}</label>
+                        {modalVenueOptions.length > 1 ? (
+                          <select
+                            value={participantForm.venue}
+                            onChange={e => setParticipantForm({ ...participantForm, venue: e.target.value })}
+                            className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs bg-white focus:border-brand-green focus:outline-none"
+                          >
+                            <option value="">-- Select Venue --</option>
+                            {modalVenueOptions.map((m, mi) => <option key={mi} value={m.venue}>{m.venue}</option>)}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            readOnly
+                            value={participantForm.venue}
+                            className="w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-700"
+                          />
+                        )}
+                        {participantFieldErrors.venue && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.venue}</p>}
+                      </div>
+                    )}
+                    <div>
+                      <label className="block font-bold text-neutral-ink mb-1">Emergency Phone</label>
+                      <input
+                        type="tel"
+                        value={participantForm.emergency_phone}
+                        onChange={e => setParticipantForm({ ...participantForm, emergency_phone: e.target.value })}
+                        className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                      />
+                      {participantFieldErrors.emergency_phone && <p className="mt-1 text-[0.625rem] text-red-600">{participantFieldErrors.emergency_phone}</p>}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-neutral-ink mb-1">Address</label>
+                    <input
+                      type="text"
+                      value={participantForm.address}
+                      onChange={e => setParticipantForm({ ...participantForm, address: e.target.value })}
+                      className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs focus:border-brand-green focus:outline-none"
+                    />
+                  </div>
+
+                  {participantModalMode === 'edit' && (
+                    <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 flex flex-wrap items-center gap-4">
+                      <span className="font-bold text-neutral-700">Primary Attendance:</span>
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(participantForm.primary_checked_in)}
+                          onChange={e => {
+                            const checked = e.target.checked;
+                            setParticipantForm(prev => ({
+                              ...prev,
+                              primary_checked_in: checked,
+                              primary_checked_out: checked ? prev.primary_checked_out : false
+                            }));
+                          }}
+                        />
+                        Checked In
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(participantForm.primary_checked_out)}
+                          onChange={e => {
+                            const checked = e.target.checked;
+                            setParticipantForm(prev => ({
+                              ...prev,
+                              primary_checked_out: checked,
+                              primary_checked_in: checked ? true : prev.primary_checked_in
+                            }));
+                          }}
+                        />
+                        Checked Out
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="space-y-2 pt-2 border-t border-neutral-100">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-neutral-700">Accompanying Members ({participantForm.extra_members.length})</span>
+                      <button
+                        type="button"
+                        onClick={() => setParticipantForm(prev => ({
+                          ...prev,
+                          extra_members: [...prev.extra_members, { name: '', phone: '', email: '', category: prev.category || 'Student', checked_in: false, checked_out: false }]
+                        }))}
+                        className="font-bold text-brand-green hover:underline"
+                      >
+                        + Add Companion
+                      </button>
+                    </div>
+                    {participantForm.extra_members.map((m, mi) => (
+                      <div key={mi} className="p-3 rounded-xl border border-neutral-200 bg-neutral-50/70 space-y-2">
+                        <div className="flex items-center justify-between font-bold text-neutral-500">
+                          <span>Companion #{mi + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => setParticipantForm(prev => ({
+                              ...prev,
+                              extra_members: prev.extra_members.filter((_, idx) => idx !== mi)
+                            }))}
+                            className="text-red-600 hover:text-red-800"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Full Name *"
+                            value={m.name}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], name: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <input
+                            type="tel"
+                            placeholder="10-digit Phone *"
+                            value={m.phone}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], phone: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <input
+                            type="email"
+                            placeholder="Email (optional)"
+                            value={m.email}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], email: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          />
+                          <select
+                            value={m.category}
+                            onChange={e => {
+                              const next = [...participantForm.extra_members];
+                              next[mi] = { ...next[mi], category: e.target.value };
+                              setParticipantForm({ ...participantForm, extra_members: next });
+                            }}
+                            className="rounded-lg border border-neutral-300 px-2.5 py-1.5 bg-white"
+                          >
+                            {PARTICIPANT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                        </div>
+                        {participantModalMode === 'edit' && (
+                          <div className="flex items-center gap-4 pt-1">
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(m.checked_in)}
+                                onChange={e => {
+                                  const checked = e.target.checked;
+                                  const next = [...participantForm.extra_members];
+                                  next[mi] = { ...next[mi], checked_in: checked, checked_out: checked ? next[mi].checked_out : false };
+                                  setParticipantForm({ ...participantForm, extra_members: next });
+                                }}
+                              />
+                              Checked In
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 font-semibold text-indigo-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(m.checked_out)}
+                                onChange={e => {
+                                  const checked = e.target.checked;
+                                  const next = [...participantForm.extra_members];
+                                  next[mi] = { ...next[mi], checked_out: checked, checked_in: checked ? true : next[mi].checked_in };
+                                  setParticipantForm({ ...participantForm, extra_members: next });
+                                }}
+                              />
+                              Checked Out
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 font-semibold text-neutral-700 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(participantForm.send_email)}
+                      onChange={e => setParticipantForm({ ...participantForm, send_email: e.target.checked })}
+                    />
+                    Send QR pass email
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-neutral-100 bg-neutral-50/80 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setParticipantModalMode(null)}
+                    className="px-4 py-2 text-xs font-semibold rounded-lg text-neutral-600 hover:bg-neutral-200/70"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingParticipant}
+                    className="btn-primary px-5 py-2 text-xs font-bold inline-flex items-center gap-2"
+                  >
+                    {savingParticipant && <Spinner className="w-3.5 h-3.5" />}
+                    {participantModalMode === 'edit' ? 'Save Changes' : 'Add Participant'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
       </div>
     );
   }
