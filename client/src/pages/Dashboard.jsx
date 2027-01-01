@@ -4471,10 +4471,9 @@ export default function Dashboard() {
 
                         <div className="flex items-center gap-2 pt-3 border-t border-neutral-100">
                           {(() => {
-                            const matchedEvt = events.find(e => e.id === cert.event_id);
-                            const checkedIn = matchedEvt ? Boolean(matchedEvt.is_checked_in) : Boolean(cert.is_checked_in);
-                            const checkedOut = matchedEvt ? Boolean(matchedEvt.is_checked_out) : Boolean(cert.is_checked_out);
-                            const checkoutOpen = matchedEvt ? Boolean(matchedEvt.is_checkout_open) : Boolean(cert.is_checkout_open);
+                            const checkedIn = Boolean(cert.is_checked_in);
+                            const checkedOut = Boolean(cert.is_checked_out);
+                            const checkoutOpen = Boolean(cert.is_checkout_open);
                             if (!checkedIn) {
                               return (
                                 <div className="w-full py-2 px-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
@@ -4486,7 +4485,7 @@ export default function Dashboard() {
                               return checkoutOpen ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenDashCheckout(matchedEvt || { id: cert.event_id, title: cert.event_title, user_ticket_id: cert.user_ticket_id })}
+                                  onClick={() => switchTab('events')}
                                   className="w-full py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
                                 >
                                   ★ Submit Checkout &amp; Feedback
