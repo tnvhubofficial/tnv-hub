@@ -6304,9 +6304,18 @@ async function routeRequest(req, res) {
         });
         if (seenCertKeys.has(dedupKey)) continue;
         seenCertKeys.add(dedupKey);
+        const primaryAtt = Array.isArray(reg.attendees) && reg.attendees.length > 0
+          ? (reg.attendees.find(a => a.is_primary) || reg.attendees[0])
+          : null;
+        const isCheckedIn = Boolean(primaryAtt ? primaryAtt.checked_in : (reg.checked_in || reg.status === 'ATTENDED'));
+        const isCheckedOut = Boolean(primaryAtt ? primaryAtt.checked_out : reg.checked_out);
         publishedCertificates.push({
           registration_id: reg.id,
           event_id: reg.event_id,
+          is_checked_in: isCheckedIn,
+          is_checked_out: isCheckedOut,
+          is_checkout_open: isCheckoutAutoOpen(evt),
+          user_ticket_id: primaryAtt?.ticket_id || null,
           event_title: evt.title || tmpl.event_title || 'TNV Event',
           event_date: evt.start_date || tmpl.event_date || '',
           event_venue: evt.venue || 'Tamil Nadu',

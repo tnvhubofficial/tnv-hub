@@ -329,6 +329,9 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     });
     setSubmittingDashCheckout(false);
     if (res.ok) {
+      const checkedOutEvtId = dashCheckoutEvt.id;
+      setMyCertificates(prev => prev.map(c => c.event_id === checkedOutEvtId ? { ...c, is_checked_out: true } : c));
+      setOverviewCertificates(prev => prev.map(c => c.event_id === checkedOutEvtId ? { ...c, is_checked_out: true } : c));
       setMsg('Checkout & feedback submitted! You can now download your certificate.');
       setDashCheckoutEvt(null);
       fetchFeed(false);
@@ -944,13 +947,43 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-neutral-100">
-                  <button
-                    type="button"
-                    onClick={() => handlePreviewCertificate(cert)}
-                    className="w-full py-1.5 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
-                  >
-                    Preview &amp; Download Certificate
-                  </button>
+                  {(() => {
+                    const matchedEvt = events.find(e => e.id === cert.event_id);
+                    const checkedIn = matchedEvt ? Boolean(matchedEvt.is_checked_in) : Boolean(cert.is_checked_in);
+                    const checkedOut = matchedEvt ? Boolean(matchedEvt.is_checked_out) : Boolean(cert.is_checked_out);
+                    const checkoutOpen = matchedEvt ? Boolean(matchedEvt.is_checkout_open) : Boolean(cert.is_checkout_open);
+                    if (!checkedIn) {
+                      return (
+                        <div className="w-full py-1.5 px-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[0.6875rem] font-semibold text-center">
+                          ⏳ Check-in required before checkout &amp; certificate
+                        </div>
+                      );
+                    }
+                    if (!checkedOut) {
+                      return checkoutOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDashCheckout(matchedEvt || { id: cert.event_id, title: cert.event_title, user_ticket_id: cert.user_ticket_id })}
+                          className="w-full py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
+                        >
+                          ★ Submit Checkout &amp; Feedback
+                        </button>
+                      ) : (
+                        <div className="w-full py-1.5 px-2.5 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-600 text-[0.6875rem] font-semibold text-center">
+                          Checkout closed — submit checkout when open to download
+                        </div>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handlePreviewCertificate(cert)}
+                        className="w-full py-1.5 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
+                      >
+                        Preview &amp; Download Certificate
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
             ))}
@@ -4437,13 +4470,43 @@ export default function Dashboard() {
                         </div>
 
                         <div className="flex items-center gap-2 pt-3 border-t border-neutral-100">
-                          <button
-                            type="button"
-                            onClick={() => handleOverviewPreviewCertificate(cert)}
-                            className="w-full py-2 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
-                          >
-                            Preview &amp; Download Certificate
-                          </button>
+                          {(() => {
+                            const matchedEvt = events.find(e => e.id === cert.event_id);
+                            const checkedIn = matchedEvt ? Boolean(matchedEvt.is_checked_in) : Boolean(cert.is_checked_in);
+                            const checkedOut = matchedEvt ? Boolean(matchedEvt.is_checked_out) : Boolean(cert.is_checked_out);
+                            const checkoutOpen = matchedEvt ? Boolean(matchedEvt.is_checkout_open) : Boolean(cert.is_checkout_open);
+                            if (!checkedIn) {
+                              return (
+                                <div className="w-full py-2 px-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-center">
+                                  ⏳ Check-in required before checkout &amp; certificate
+                                </div>
+                              );
+                            }
+                            if (!checkedOut) {
+                              return checkoutOpen ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDashCheckout(matchedEvt || { id: cert.event_id, title: cert.event_title, user_ticket_id: cert.user_ticket_id })}
+                                  className="w-full py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
+                                >
+                                  ★ Submit Checkout &amp; Feedback
+                                </button>
+                              ) : (
+                                <div className="w-full py-2 px-3 rounded-lg bg-neutral-100 border border-neutral-200 text-neutral-600 text-xs font-semibold text-center">
+                                  Checkout closed — submit checkout when open to download
+                                </div>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => handleOverviewPreviewCertificate(cert)}
+                                className="w-full py-2 rounded-lg bg-brand-green hover:bg-brand-green-dark text-white text-xs font-bold transition-colors shadow-xs text-center flex items-center justify-center gap-1.5"
+                              >
+                                Preview &amp; Download Certificate
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                     ))}
