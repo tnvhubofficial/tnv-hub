@@ -587,12 +587,22 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   }, []);
   usePolling(() => Promise.all([fetchFeed(false), fetchCertificates()]), 30000);
 
-  const handleJoin = async (id, title) => {
+  const handleJoin = async (evtOrId, titleArg) => {
+    const evtObj = evtOrId && typeof evtOrId === 'object' ? evtOrId : null;
+    const id = evtObj ? evtObj.id : evtOrId;
+    const title = evtObj ? evtObj.title : titleArg;
+
     const token = getToken();
     if (!token) {
       navigate('/login');
       return;
     }
+
+    if (evtObj && evtObj.event_scope === 'statewide') {
+      navigate(`/events/${encodeURIComponent(id)}?register=1`);
+      return;
+    }
+
     setRegisteringId(id);
     const res = await registerForEvent(id);
     setRegisteringId(null);
@@ -609,9 +619,11 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
       setRegisteredIds(prev => new Set([...prev, id]));
       setEvents(prev => prev.map(e => e.id === id ? { ...e, is_registered: true } : e));
       setMsg(res.data?.error || 'You are already registered for this event.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       setTimeout(() => setMsg(''), 4000);
     } else {
       setMsg(res.data?.error || 'Registration failed. Please try again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       setTimeout(() => setMsg(''), 4000);
     }
   };
@@ -1183,7 +1195,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       </div>
                       <button
                         disabled={evt.status === 'Completed' || isRegistered || registeringId === evt.id || (evt.is_full && !isRegistered)}
-                        onClick={() => handleJoin(evt.id, evt.title)}
+                        onClick={() => handleJoin(evt)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all ${
                           isRegistered
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default'

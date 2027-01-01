@@ -266,6 +266,24 @@ export default function Events() {
     })();
   }, [events, searchParams]);
 
+  // Deep-link support from Dashboard "Volunteer Now" on state-wide events (/events/:id?register=1)
+  useEffect(() => {
+    if (searchParams.get('register') !== '1' || events.length === 0) return;
+    const targetId = selectedEventId || (searchParams.get('event') || '').trim();
+    if (!targetId) return;
+    const matchedEvt = events.find(e => String(e.id) === String(targetId));
+    if (!matchedEvt) return;
+
+    const next = new URLSearchParams(searchParams);
+    next.delete('register');
+    setSearchParams(next, { replace: true });
+    if (user) {
+      handleOpenMemberRegister(matchedEvt);
+    } else {
+      handleOpenVisitorRegister(matchedEvt);
+    }
+  }, [events, searchParams, selectedEventId, user]);
+
   useEffect(() => {
     const closeOnEscape = (e) => {
       if (e.key === 'Escape') {
