@@ -1390,10 +1390,12 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                           : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
                       }`}
                     >
-                      All Districts ({rosterParticipants.length})
+                      All Districts ({totalRegistered})
                     </button>
                     {rosterDistricts.map(dName => {
-                      const dCount = rosterParticipants.filter(p => String(p.attending_district || p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
+                      const dCount = rosterParticipants
+                        .filter(p => String(p.attending_district || p.district || '').trim().toLowerCase() === dName.toLowerCase())
+                        .reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0);
                       const active = rosterDistrictFilter.toLowerCase() === dName.toLowerCase();
                       return (
                         <button
@@ -1430,10 +1432,12 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                         All Venues
                       </button>
                       {rosterVenuesForSelectedDistrict.map(vName => {
-                        const vCount = rosterParticipants.filter(p =>
-                          String(p.attending_district || p.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase() &&
-                          String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
-                        ).length;
+                        const vCount = rosterParticipants
+                          .filter(p =>
+                            String(p.attending_district || p.district || '').trim().toLowerCase() === rosterDistrictFilter.toLowerCase() &&
+                            String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
+                          )
+                          .reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0);
                         const active = rosterVenueFilter.toLowerCase() === vName.toLowerCase();
                         return (
                           <button
@@ -1464,7 +1468,7 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   className="w-full sm:max-w-md text-xs sm:text-sm rounded-xl border border-neutral-200 px-3.5 py-2 focus:border-brand-green focus:outline-none"
                 />
                 <span className="text-xs text-neutral-muted font-medium">
-                  Showing {filteredRoster.length} of {rosterParticipants.length} registration(s)
+                  Showing {filteredRoster.reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0)} of {totalRegistered} participant(s) ({filteredRoster.length} registration(s))
                 </span>
               </div>
 

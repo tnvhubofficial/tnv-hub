@@ -417,10 +417,26 @@ export default function CertificateManager({ initialTab = 'issue' }) {
       return;
     }
 
-    // Participants list
-    const participants = registeredParticipants.length > 0
-      ? registeredParticipants
-      : [{ id: 'sample-1', volunteer_name: 'Volunteer Participant' }];
+    // Flatten registrations into individual attendees (primary + accompanying members)
+    const flattenedAttendees = [];
+    registeredParticipants.forEach((p, idx) => {
+      if (Array.isArray(p.attendees) && p.attendees.length > 0) {
+        p.attendees.forEach((att, ai) => {
+          flattenedAttendees.push({
+            id: att.ticket_id || `${p.id || idx}-${ai}`,
+            name: att.name || p.volunteer_name || `Participant_${idx + 1}_${ai + 1}`
+          });
+        });
+      } else {
+        flattenedAttendees.push({
+          id: p.id || `reg-${idx}`,
+          name: p.volunteer_name || `Participant_${idx + 1}`
+        });
+      }
+    });
+    const participants = flattenedAttendees.length > 0
+      ? flattenedAttendees
+      : [{ id: 'sample-1', name: 'Volunteer Participant' }];
 
     setGenerating(true);
     setError('');
@@ -435,12 +451,12 @@ export default function CertificateManager({ initialTab = 'issue' }) {
 
       for (let i = 0; i < participants.length; i++) {
         const p = participants[i];
-        const pName = p.volunteer_name || `Volunteer_${i + 1}`;
+        const pName = p.name || `Participant_${i + 1}`;
         setGenerateProgress(`Generating certificate ${i + 1} of ${participants.length}: ${pName}...`);
 
         const certBlob = await renderCertificateOnCanvas(pName, p.id || `TNV-CERT-${i + 1}`);
         if (certBlob) {
-          const filename = `${pName.replace(/[^a-zA-Z0-9]/g, '_')}_Certificate.png`;
+          const filename = `${String(i + 1).padStart(2, '0')}_${pName.replace(/[^a-zA-Z0-9]/g, '_')}_Certificate.png`;
           zip.file(filename, certBlob);
         }
       }
@@ -569,7 +585,7 @@ export default function CertificateManager({ initialTab = 'issue' }) {
                 <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-100 text-[0.6875rem] text-emerald-900 flex items-center justify-between">
                   <span>📍 {selectedEvent.district} &bull; {selectedEvent.venue}</span>
                   <span className="font-bold bg-white px-2 py-0.5 rounded shadow-xs text-brand-green-dark">
-                    👥 {registeredParticipants.length} Registered
+                    👥 {registeredParticipants.reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0)} Registered
                   </span>
                 </div>
               )}

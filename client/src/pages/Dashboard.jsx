@@ -1281,10 +1281,12 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                                 : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
                             }`}
                           >
-                            All ({orgRosterList.length})
+                            All ({orgRosterList.reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0)})
                           </button>
                           {orgRosterDistricts.map(dName => {
-                            const dCount = orgRosterList.filter(p => String(p.attending_district || p.district || '').trim().toLowerCase() === dName.toLowerCase()).length;
+                            const dCount = orgRosterList
+                              .filter(p => String(p.attending_district || p.district || '').trim().toLowerCase() === dName.toLowerCase())
+                              .reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0);
                             const active = orgRosterDistrictFilter.toLowerCase() === dName.toLowerCase();
                             return (
                               <button
@@ -1320,10 +1322,12 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                               All Venues
                             </button>
                             {orgRosterVenues.map(vName => {
-                              const vCount = orgRosterList.filter(p =>
-                                String(p.attending_district || p.district || '').trim().toLowerCase() === orgRosterDistrictFilter.toLowerCase() &&
-                                String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
-                              ).length;
+                              const vCount = orgRosterList
+                                .filter(p =>
+                                  String(p.attending_district || p.district || '').trim().toLowerCase() === orgRosterDistrictFilter.toLowerCase() &&
+                                  String(p.venue || '').trim().toLowerCase() === vName.toLowerCase()
+                                )
+                                .reduce((sum, p) => sum + (Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees.length : 1), 0);
                               const active = orgRosterVenueFilter.toLowerCase() === vName.toLowerCase();
                               return (
                                 <button
