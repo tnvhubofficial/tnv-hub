@@ -599,7 +599,7 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
     }
 
     if (evtObj && evtObj.event_scope === 'statewide') {
-      navigate(`/events/${encodeURIComponent(id)}?register=1`);
+      navigate(`/events/${encodeURIComponent(id)}`);
       return;
     }
 

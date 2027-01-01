@@ -2492,7 +2492,7 @@ export default function Events() {
                   <svg aria-hidden="true" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                     <path d="M4 20h16M6 17V9m6 8V4m6 13v-6" />
                   </svg>
-                  {showPolls ? 'Hide polls' : 'Event polls'}
+                  {showPolls ? 'View Event Details' : 'Event polls'}
                 </button>
                 {selectedEvent.status !== 'Completed' && (
                   selectedEvent.is_checkout_open ? (
@@ -2519,8 +2519,9 @@ export default function Events() {
               </div>
             </div>
 
-            {showPolls && <EventPolls key={selectedEvent.id} event={selectedEvent} />}
-
+            {showPolls ? (
+              <EventPolls key={selectedEvent.id} event={selectedEvent} />
+            ) : (
             <div className="bg-white rounded-2xl border border-brand-green-tint shadow-sm overflow-hidden">
               {/* Hero Banner: shows full uploaded image uncropped, resizes smoothly and scrolls up on scroll */}
               {(() => {
@@ -2838,6 +2839,7 @@ export default function Events() {
                 </div>
               </div>
             </div>
+            )}
           </div>
         ) : null}
       </div>
