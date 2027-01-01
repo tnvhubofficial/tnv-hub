@@ -1275,19 +1275,31 @@ export default function Events() {
                         ) : (
                           <>
                             {evt.is_checkout_open && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleOpenVisitorRegister(evt, true);
-                                }}
-                                className="px-3 py-1.5 text-xs font-bold rounded-lg border border-brand-green/40 bg-emerald-50 text-brand-green-dark hover:bg-emerald-100 transition-colors inline-flex items-center gap-1"
-                              >
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6" />
-                                </svg>
-                                Show QR
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openCheckoutView(evt);
+                                  }}
+                                  className="px-3 py-1.5 text-xs font-bold rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 border border-amber-500/40 shadow-xs transition-colors inline-flex items-center gap-1"
+                                >
+                                  ★ Submit Checkout
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenVisitorRegister(evt, true);
+                                  }}
+                                  className="px-3 py-1.5 text-xs font-bold rounded-lg border border-brand-green/40 bg-emerald-50 text-brand-green-dark hover:bg-emerald-100 transition-colors inline-flex items-center gap-1"
+                                >
+                                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6" />
+                                  </svg>
+                                  Show QR
+                                </button>
+                              </>
                             )}
                             <button
                               type="button"
@@ -2735,19 +2747,31 @@ export default function Events() {
                 <div className="flex flex-wrap items-center gap-2">
                   <WhatsAppShare event={selectedEvent} />
                   {selectedEvent.status !== 'Completed' && selectedEvent.is_checkout_open && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleOpenVisitorRegister(selectedEvent, true);
-                        closeEventDetails();
-                      }}
-                      className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-brand-green/40 bg-emerald-50 text-brand-green-dark hover:bg-emerald-100 inline-flex items-center gap-1.5"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6" />
-                      </svg>
-                      Show QR
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openCheckoutView(selectedEvent);
+                          closeEventDetails();
+                        }}
+                        className="px-3.5 py-2 text-xs font-bold rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 border border-amber-500/40 inline-flex items-center gap-1.5 shadow-xs"
+                      >
+                        ★ Submit Checkout
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleOpenVisitorRegister(selectedEvent, true);
+                          closeEventDetails();
+                        }}
+                        className="px-3.5 py-2 text-xs font-semibold rounded-xl border border-brand-green/40 bg-emerald-50 text-brand-green-dark hover:bg-emerald-100 inline-flex items-center gap-1.5"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h6v6H3V4zm12 0h6v6h-6V4zM3 14h6v6H3v-6zm12 3h2m2 0h2m-6 3h6" />
+                        </svg>
+                        Show QR
+                      </button>
+                    </>
                   )}
                 </div>
 

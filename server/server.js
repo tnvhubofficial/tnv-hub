@@ -255,11 +255,14 @@ function isCheckoutAutoOpen(evt) {
     return false;
   }
 
-  // 2. Strictly enforce date & time window (Asia/Kolkata): checkout is NEVER open after the event ends or before it starts
+  // 2. Manual operator override (valid until closed or event marked Completed)
+  if (evt.checkout_open === false) return false;
+  if (evt.checkout_open === true) return true;
+
+  // 3. Automatic window (Asia/Kolkata): Strictly on the event end date, 1 hour before end time up to end time
   try {
     const now = new Date();
     const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-    const startDate = String(evt.start_date || today).slice(0, 10);
     const endDate = String(evt.end_date || evt.start_date || today).slice(0, 10);
     const endTime = evt.end_time || '23:59';
     const [endH, endM] = endTime.split(':').map(Number);
@@ -269,21 +272,6 @@ function isCheckoutAutoOpen(evt) {
     const [nowH, nowM] = nowIST.split(':').map(Number);
     const nowMinutes = (nowH || 0) * 60 + (nowM || 0);
 
-    // If past the end date, or on the end date past the end time: checkout is strictly closed
-    if (today > endDate || (today === endDate && nowMinutes > endMinutes)) {
-      return false;
-    }
-
-    // If before the event start date: checkout is strictly closed
-    if (today < startDate) {
-      return false;
-    }
-
-    // 3. Operator manual toggle during active event (valid strictly up to event end time)
-    if (evt.checkout_open === false) return false;
-    if (evt.checkout_open === true) return true;
-
-    // 4. Automatic window: Strictly on the event end date, 1 hour before end time up to end time
     if (today === endDate) {
       return nowMinutes >= (endMinutes - 60) && nowMinutes <= endMinutes;
     }
@@ -2118,11 +2106,17 @@ async function routeRequest(req, res) {
       const { regs, count, checkedInCount } = computeEventHeadcount(evt.id, registrations.get(evt.id) || []);
       const cap = parseEventCapacity(evt.capacity);
 
-      const isRegistered = Boolean(authUser && regs.some(r =>
+      const userReg = authUser ? regs.find(r =>
         (r.user_id && r.user_id === authUser.id) ||
         (r.volunteer_email && authUser.email && r.volunteer_email.toLowerCase() === authUser.email.toLowerCase()) ||
         (r.volunteer_phone && authUser.phone && r.volunteer_phone.replace(/\D/g, '') === authUser.phone.replace(/\D/g, ''))
-      ));
+      ) : null;
+      const isRegistered = Boolean(userReg);
+      const userPrimaryAtt = userReg && Array.isArray(userReg.attendees) && userReg.attendees.length > 0
+        ? (userReg.attendees.find(a => a.is_primary) || userReg.attendees[0])
+        : null;
+      const isUserCheckedIn = Boolean(userReg && (userPrimaryAtt ? userPrimaryAtt.checked_in : (userReg.checked_in || userReg.status === 'ATTENDED')));
+      const isUserCheckedOut = Boolean(userReg && (userPrimaryAtt ? userPrimaryAtt.checked_out : userReg.checked_out));
 
       const access = getUserEventAccess(authUser, evt);
       const isOrganiser = access.isOrganiser;
@@ -2138,6 +2132,9 @@ async function routeRequest(req, res) {
         registered_count: count,
         checked_in_count: checkedInCount,
         is_registered: isRegistered,
+        is_checked_in: isUserCheckedIn,
+        is_checked_out: isUserCheckedOut,
+        user_ticket_id: userPrimaryAtt?.ticket_id || null,
         is_organiser: isOrganiser,
         is_full_organiser: access.isFullAccess,
         assigned_districts: access.assignedDistricts,
@@ -2445,11 +2442,17 @@ async function routeRequest(req, res) {
       const { regs, count, checkedInCount } = computeEventHeadcount(eventId);
       const cap = parseEventCapacity(currentEvent.capacity);
 
-      const isRegistered = Boolean(authUser && regs.some(r =>
+      const userReg = authUser ? regs.find(r =>
         (r.user_id && r.user_id === authUser.id) ||
         (r.volunteer_email && authUser.email && r.volunteer_email.toLowerCase() === authUser.email.toLowerCase()) ||
         (r.volunteer_phone && authUser.phone && r.volunteer_phone.replace(/\D/g, '') === authUser.phone.replace(/\D/g, ''))
-      ));
+      ) : null;
+      const isRegistered = Boolean(userReg);
+      const userPrimaryAtt = userReg && Array.isArray(userReg.attendees) && userReg.attendees.length > 0
+        ? (userReg.attendees.find(a => a.is_primary) || userReg.attendees[0])
+        : null;
+      const isUserCheckedIn = Boolean(userReg && (userPrimaryAtt ? userPrimaryAtt.checked_in : (userReg.checked_in || userReg.status === 'ATTENDED')));
+      const isUserCheckedOut = Boolean(userReg && (userPrimaryAtt ? userPrimaryAtt.checked_out : userReg.checked_out));
 
       const access = getUserEventAccess(authUser, currentEvent);
       const isOrganiser = access.isOrganiser;
@@ -2468,6 +2471,9 @@ async function routeRequest(req, res) {
         registered_count: count,
         checked_in_count: checkedInCount,
         is_registered: isRegistered,
+        is_checked_in: isUserCheckedIn,
+        is_checked_out: isUserCheckedOut,
+        user_ticket_id: userPrimaryAtt?.ticket_id || null,
         is_organiser: isOrganiser,
         is_full_organiser: access.isFullAccess,
         assigned_districts: access.assignedDistricts,
@@ -2915,12 +2921,20 @@ async function routeRequest(req, res) {
           const matchedAttendee = target.att;
           const matchedReg = target.reg;
 
+          if (!matchedAttendee.checked_in) {
+            return sendJson(res, 403, {
+              ok: false,
+              error: 'Check-in required: You can only submit checkout after checking in at the event.'
+            });
+          }
+
           // Mark checked out
-          matchedAttendee.checked_in = true; // Auto-validate presence if gate scanning was missed
           matchedAttendee.checked_out = true;
           matchedAttendee.checked_out_at = new Date().toISOString();
           matchedAttendee.rating = rating;
           matchedAttendee.feedback = feedback;
+          matchedReg.checked_out = true;
+          matchedReg.checked_out_at = matchedReg.checked_out_at || matchedAttendee.checked_out_at;
 
           matchedReg.updated_at = new Date().toISOString();
 
@@ -3203,6 +3217,77 @@ async function routeRequest(req, res) {
         total_attendees: totalAttendees,
         checked_in_count: checkedInCount
       });
+    }
+
+    // POST /api/events/:id/participants/bulk-checkin (Master Admin Bulk Check-In All Pending)
+    if (req.method === 'POST' && subAction === 'participants' && subSubAction === 'bulk-checkin') {
+      const authUser = await getAuthUser(req);
+      if (!authUser || (authUser.role !== 'master_admin' && authUser.role !== 'admin')) {
+        return sendJson(res, 403, { ok: false, error: 'Access denied: Master Admin role required for bulk check-in.' });
+      }
+
+      let bodyStr = '';
+      req.on('data', chunk => { bodyStr += chunk; });
+      req.on('end', async () => {
+        try {
+          const body = bodyStr ? JSON.parse(bodyStr) : {};
+          await syncEventsFromStorage({ bypassCache: true });
+
+          const targetRegIds = Array.isArray(body.reg_ids) ? new Set(body.reg_ids) : null;
+          const nowIso = new Date().toISOString();
+          let updatedAttendees = 0;
+
+          inMemoryEventRegistrations.forEach(reg => {
+            if (reg.event_id !== eventId) return;
+            if (targetRegIds && !targetRegIds.has(reg.id)) return;
+            if (!Array.isArray(reg.attendees) || reg.attendees.length === 0) {
+              reg.attendees = [{
+                ticket_id: `tkt-${reg.id}`,
+                name: reg.volunteer_name,
+                phone: reg.volunteer_phone,
+                email: reg.volunteer_email,
+                participant_category: reg.participant_category || '',
+                is_primary: true,
+                checked_in: Boolean(reg.checked_in || reg.status === 'ATTENDED'),
+                checked_out: Boolean(reg.checked_out)
+              }];
+            }
+            let regModified = false;
+            reg.attendees.forEach(att => {
+              if (!att.checked_in) {
+                att.checked_in = true;
+                att.checked_in_at = nowIso;
+                updatedAttendees += 1;
+                regModified = true;
+              }
+            });
+            if (regModified) {
+              reg.checked_in = true;
+              reg.checked_in_at = reg.checked_in_at || nowIso;
+              reg.status = 'ATTENDED';
+              reg.updated_at = nowIso;
+            }
+          });
+
+          const hc = computeEventHeadcount(eventId);
+          currentEvent.registered_count = hc.count;
+          currentEvent.checked_in_count = hc.checkedInCount;
+          currentEvent.updated_at = nowIso;
+          if (!await syncEventsToStorage()) return storageFailure();
+
+          return sendJson(res, 200, {
+            ok: true,
+            updated_count: updatedAttendees,
+            checked_in_count: hc.checkedInCount,
+            message: updatedAttendees > 0
+              ? `Checked in ${updatedAttendees} pending participant(s).`
+              : 'All selected participants are already checked in.'
+          });
+        } catch (err) {
+          return sendJson(res, 400, { ok: false, error: 'Invalid JSON: ' + err.message });
+        }
+      });
+      return;
     }
 
     // POST /api/events/:id/participants (Master Admin Create Participant Manually)

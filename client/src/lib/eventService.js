@@ -362,6 +362,17 @@ export async function deleteEventParticipant(eventId, regId) {
 }
 
 /**
+ * Master Admin: Bulk check in all pending participants (optionally scoped to reg_ids)
+ */
+export async function bulkCheckinParticipants(eventId, regIds = null) {
+  return await api(`/api/events/${encodeURIComponent(eventId)}/participants/bulk-checkin`, {
+    method: 'POST',
+    token: getToken(),
+    body: regIds ? { reg_ids: regIds } : {}
+  });
+}
+
+/**
  * Look up existing event registration QR passes by phone number or ticket_id
  */
 export async function lookupEventPasses(id, phoneOrQuery) {

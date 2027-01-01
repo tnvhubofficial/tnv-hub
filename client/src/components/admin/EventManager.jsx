@@ -18,6 +18,7 @@ import {
   updateEventParticipant,
   toggleParticipantAttendance,
   deleteEventParticipant,
+  bulkCheckinParticipants,
   reviewEventProposal,
   toggleCheckout,
   toggleEventRatingVisibility,
@@ -224,6 +225,9 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
   const [rosterSearch, setRosterSearch] = useState('');
   const [rosterDistrictFilter, setRosterDistrictFilter] = useState('all');
   const [rosterVenueFilter, setRosterVenueFilter] = useState('all');
+  const [rosterAttendanceFilter, setRosterAttendanceFilter] = useState('all');
+  const [bulkCheckingIn, setBulkCheckingIn] = useState(false);
+  const [confirmBulkCheckinOpen, setConfirmBulkCheckinOpen] = useState(false);
 
   // Master Admin Participant CRUD & Attendance Editing State
   const [participantModalMode, setParticipantModalMode] = useState(null); // null | 'create' | 'edit'
@@ -289,6 +293,8 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
     setRosterSearch('');
     setRosterDistrictFilter('all');
     setRosterVenueFilter('all');
+    setRosterAttendanceFilter('all');
+    setConfirmBulkCheckinOpen(false);
     setRosterAttendance({});
     setExpandedCompanionIds({});
     setShowImportPanel(Boolean(openImport));
@@ -1051,13 +1057,39 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
           .filter(Boolean)
       : [];
 
-    const filteredRoster = rosterParticipants.filter(p => {
+    const matchesDistrictAndVenue = (p) => {
       if (isStatewideRoster && rosterDistrictFilter !== 'all') {
         if (String(p.attending_district || p.district || '').trim().toLowerCase() !== rosterDistrictFilter.toLowerCase()) return false;
       }
       if (isStatewideRoster && rosterVenueFilter !== 'all') {
         if (String(p.venue || '').trim().toLowerCase() !== rosterVenueFilter.toLowerCase()) return false;
       }
+      return true;
+    };
+
+    const getRegAttStats = (p) => {
+      const atts = Array.isArray(p.attendees) && p.attendees.length > 0 ? p.attendees : null;
+      const total = atts ? atts.length : 1;
+      const checkedIn = atts ? atts.filter(a => a && a.checked_in).length : (p.status === 'ATTENDED' || p.checked_in ? 1 : 0);
+      const checkedOut = atts ? atts.filter(a => a && a.checked_out).length : (p.checked_out ? 1 : 0);
+      return { total, checkedIn, checkedOut, pending: Math.max(0, total - checkedIn) };
+    };
+
+    const scopedParticipants = rosterParticipants.filter(matchesDistrictAndVenue);
+    const attCounts = scopedParticipants.reduce((acc, p) => {
+      const s = getRegAttStats(p);
+      acc.all += s.total;
+      acc.pending += s.pending;
+      acc.checked_in += s.checkedIn;
+      acc.checked_out += s.checkedOut;
+      return acc;
+    }, { all: 0, pending: 0, checked_in: 0, checked_out: 0 });
+
+    const filteredRoster = scopedParticipants.filter(p => {
+      const s = getRegAttStats(p);
+      if (rosterAttendanceFilter === 'pending' && s.pending === 0) return false;
+      if (rosterAttendanceFilter === 'checked_in' && s.checkedIn === 0) return false;
+      if (rosterAttendanceFilter === 'checked_out' && s.checkedOut === 0) return false;
       if (!rosterSearch.trim()) return true;
       const q = rosterSearch.toLowerCase();
       const inPrimary =
@@ -1071,6 +1103,24 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
       );
       return inPrimary || inCompanions;
     });
+
+    const pendingRegIdsInView = filteredRoster.filter(p => getRegAttStats(p).pending > 0).map(p => p.id);
+    const pendingCountInView = filteredRoster.reduce((sum, p) => sum + getRegAttStats(p).pending, 0);
+
+    const handleBulkCheckinConfirmed = async () => {
+      if (!rosterEvent || pendingRegIdsInView.length === 0) return;
+      setBulkCheckingIn(true);
+      const res = await bulkCheckinParticipants(rosterEvent.id, pendingRegIdsInView);
+      setBulkCheckingIn(false);
+      setConfirmBulkCheckinOpen(false);
+      if (res.ok) {
+        await loadRosterData(rosterEvent.id, false);
+        loadEvents(false);
+        showToast(res.data?.message || 'Checked in all pending participants.');
+      } else {
+        setRosterError(res.data?.error || 'Failed to bulk check-in participants.');
+      }
+    };
 
     return (
       <div className="event-workbench space-y-6 w-full">
@@ -1112,6 +1162,14 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={pendingCountInView === 0 || bulkCheckingIn}
+              onClick={() => setConfirmBulkCheckinOpen(true)}
+              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              ✓ All Check-In Participants ({pendingCountInView})
+            </button>
             <button
               type="button"
               onClick={handleOpenAddParticipant}
@@ -1458,6 +1516,31 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   )}
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                <span className="text-[0.6875rem] font-bold uppercase tracking-wider text-neutral-500 mr-1">Attendance:</span>
+                {[
+                  { key: 'all', label: `All (${attCounts.all})` },
+                  { key: 'pending', label: `Check-In Pending (${attCounts.pending})` },
+                  { key: 'checked_in', label: `Checked In (${attCounts.checked_in})` },
+                  { key: 'checked_out', label: `Checked Out (${attCounts.checked_out})` }
+                ].map(tab => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setRosterAttendanceFilter(tab.key)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-all border ${
+                      rosterAttendanceFilter === tab.key
+                        ? tab.key === 'pending'
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                          : 'bg-brand-green text-white border-brand-green shadow-xs'
+                        : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <input
@@ -2054,6 +2137,51 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
               >
                 {deletingParticipantId && <Spinner className="w-3.5 h-3.5" />}
                 Delete Participant
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Master Admin Bulk Check-In Confirmation Pop-up */}
+      {confirmBulkCheckinOpen && (
+        <div className="fixed inset-0 !mt-0 z-[100] overflow-y-auto bg-black/60 backdrop-blur-xs p-4 flex items-center justify-center">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-emerald-200 overflow-hidden animate-fade-in">
+            <div className="px-6 py-4 border-b border-neutral-100 flex items-center justify-between">
+              <h3 className="text-base font-bold font-display text-neutral-ink">
+                Confirm All Check-In
+              </h3>
+              <button
+                type="button"
+                disabled={bulkCheckingIn}
+                onClick={() => setConfirmBulkCheckinOpen(false)}
+                className="text-neutral-400 hover:text-neutral-700 text-2xl font-bold leading-none p-1"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="p-6 space-y-2 text-xs sm:text-sm text-neutral-700">
+              <p>
+                Mark all <strong className="text-neutral-ink">{pendingCountInView}</strong> pending participant(s) in the current view as{' '}
+                <strong className="text-emerald-700">Checked In</strong>?
+              </p>
+            </div>
+            <div className="px-6 py-4 border-t border-neutral-100 bg-neutral-50/80 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                disabled={bulkCheckingIn}
+                onClick={() => setConfirmBulkCheckinOpen(false)}
+                className="px-4 py-2 text-xs font-semibold rounded-lg text-neutral-700 bg-white border border-neutral-200 hover:bg-neutral-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkCheckingIn}
+                onClick={handleBulkCheckinConfirmed}
+                className="px-4 py-2 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {bulkCheckingIn && <Spinner className="w-3.5 h-3.5" />}
+                Check In All ({pendingCountInView})
               </button>
             </div>
           </div>
@@ -3542,14 +3670,14 @@ export default function EventManager({ initialStatusFilter = 'all', canManagePol
                   <button
                     type="button"
                     onClick={() => handleToggleCheckout(detailEvent)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-all ${
                       detailEvent.is_checkout_open
-                        ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200'
-                        : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                        ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700 shadow-xs'
+                        : 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
                     }`}
-                    title="When open, attendees can check out with rating & feedback to get certificate"
+                    title="Green = Checkout Open, Red = Checkout Closed"
                   >
-                    {detailEvent.is_checkout_open ? '🔓 Checkout Open' : '🔒 Open Checkout'}
+                    {detailEvent.is_checkout_open ? '🔓 Checkout Open' : '🔒 Checkout Closed'}
                   </button>
                 </div>
               )}

@@ -39,6 +39,7 @@ import {
   updateEvent,
   registerForEvent,
   toggleCheckout,
+  submitCheckout,
   submitEventReport,
   getEventParticipants,
   STATUS_BADGES,
@@ -296,6 +297,46 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
   const [orgRosterSearch, setOrgRosterSearch] = useState('');
   const [orgRosterDistrictFilter, setOrgRosterDistrictFilter] = useState('all');
   const [orgRosterVenueFilter, setOrgRosterVenueFilter] = useState('all');
+
+  // Registered Member Checkout & Feedback Modal State
+  const [dashCheckoutEvt, setDashCheckoutEvt] = useState(null);
+  const [dashCheckoutRating, setDashCheckoutRating] = useState(5);
+  const [dashCheckoutFeedback, setDashCheckoutFeedback] = useState('');
+  const [submittingDashCheckout, setSubmittingDashCheckout] = useState(false);
+  const [dashCheckoutError, setDashCheckoutError] = useState('');
+
+  const handleOpenDashCheckout = (evt) => {
+    setDashCheckoutEvt(evt);
+    setDashCheckoutRating(5);
+    setDashCheckoutFeedback('');
+    setDashCheckoutError('');
+  };
+
+  const handleSubmitDashCheckout = async (e) => {
+    e.preventDefault();
+    if (!dashCheckoutEvt) return;
+    if (!dashCheckoutFeedback.trim()) {
+      setDashCheckoutError('Feedback & experience overview is required.');
+      return;
+    }
+    setSubmittingDashCheckout(true);
+    setDashCheckoutError('');
+    const res = await submitCheckout(dashCheckoutEvt.id, {
+      phone: userProfile?.phone || '',
+      ticket_id: dashCheckoutEvt.user_ticket_id || '',
+      rating: dashCheckoutRating,
+      feedback: dashCheckoutFeedback.trim()
+    });
+    setSubmittingDashCheckout(false);
+    if (res.ok) {
+      setMsg('Checkout & feedback submitted! You can now download your certificate.');
+      setDashCheckoutEvt(null);
+      fetchFeed(false);
+      setTimeout(() => setMsg(''), 5000);
+    } else {
+      setDashCheckoutError(res.data?.error || 'Failed to submit checkout.');
+    }
+  };
   const [expandedOrgCompanionIds, setExpandedOrgCompanionIds] = useState(() => new Set());
 
   const toggleOrgCompanionRow = (regId) => {
@@ -1027,22 +1068,61 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                       )}
                     </div>
 
-                    {certByEventId.has(evt.id) && (
-                      <div className="mt-2.5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 font-bold text-emerald-900">
-                          <span>🎓</span>
-                          <span>Certificate Issued!</span>
-                        </div>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handlePreviewCertificate(certByEventId.get(evt.id))}
-                            className="px-2.5 py-1 rounded-md bg-brand-green hover:bg-brand-green-dark text-white text-[0.6875rem] font-bold shadow-xs transition-colors"
-                          >
-                            Preview &amp; Download
-                          </button>
-                        </div>
-                      </div>
+                    {isRegistered && (certByEventId.has(evt.id) || evt.is_checked_in || evt.is_checkout_open) && (
+                      (() => {
+                        const hasCert = certByEventId.has(evt.id);
+                        if (!evt.is_checked_in) {
+                          return (
+                            <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs flex items-center justify-between gap-2">
+                              <span className="font-semibold text-amber-900">
+                                ⏳ Check-in required before checkout{hasCert ? ' & certificate' : ''}
+                              </span>
+                            </div>
+                          );
+                        }
+                        if (!evt.is_checked_out) {
+                          return (
+                            <div className="mt-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                              <div className="font-semibold text-amber-950">
+                                ★ {evt.is_checkout_open ? 'Submit checkout, rating & feedback' : 'Checkout is currently closed'}
+                              </div>
+                              {evt.is_checkout_open && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDashCheckout(evt)}
+                                  className="px-2.5 py-1 rounded-md bg-amber-400 hover:bg-amber-300 text-amber-950 text-[0.6875rem] font-bold shadow-xs transition-colors"
+                                >
+                                  Submit Checkout &amp; Feedback
+                                </button>
+                              )}
+                            </div>
+                          );
+                        }
+                        if (hasCert) {
+                          return (
+                            <div className="mt-2.5 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+                                <span>🎓</span>
+                                <span>Certificate Unlocked!</span>
+                              </div>
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePreviewCertificate(certByEventId.get(evt.id))}
+                                  className="px-2.5 py-1 rounded-md bg-brand-green hover:bg-brand-green-dark text-white text-[0.6875rem] font-bold shadow-xs transition-colors"
+                                >
+                                  Preview &amp; Download
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="mt-2.5 p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                            ✓ Checked out &amp; feedback submitted
+                          </div>
+                        );
+                      })()
                     )}
 
                     {/* Gate Check-in Pass status */}
@@ -2520,6 +2600,88 @@ function VolunteerEventsFeed({ userDistrict, userProfile }) {
                 </button>
               </div>
             </FeedbackForm>
+          </div>
+        </div>
+      )}
+
+      {/* REGISTERED MEMBER CHECKOUT & FEEDBACK MODAL */}
+      {dashCheckoutEvt && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs p-4 flex items-center justify-center animate-fade-in">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-amber-200 overflow-hidden">
+            <div className="flex items-center justify-between border-b border-neutral-100 px-6 py-4">
+              <div>
+                <h3 className="text-lg font-bold font-display text-neutral-ink">
+                  Submit Checkout &amp; Feedback
+                </h3>
+                <p className="text-xs text-neutral-muted mt-0.5">{dashCheckoutEvt.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDashCheckoutEvt(null)}
+                className="text-neutral-400 hover:text-neutral-700 text-2xl font-bold leading-none p-1"
+              >
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleSubmitDashCheckout} noValidate className="p-6 space-y-4 text-xs">
+              {dashCheckoutError && (
+                <div className="rounded-lg border border-red-300 bg-red-50 p-3 font-semibold text-red-800">
+                  {dashCheckoutError}
+                </div>
+              )}
+              <div>
+                <label className="block font-bold text-neutral-ink mb-1.5">
+                  Event Rating: {dashCheckoutRating} / 5 Stars
+                </label>
+                <div className="flex items-center gap-2">
+                  {[1, 2, 3, 4, 5].map(star => (
+                    <button
+                      key={star}
+                      type="button"
+                      onClick={() => setDashCheckoutRating(star)}
+                      className={`text-2xl transition-transform hover:scale-110 ${
+                        star <= dashCheckoutRating ? 'text-amber-400' : 'text-neutral-300'
+                      }`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-neutral-ink mb-1">
+                  Review &amp; Experience Feedback <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  value={dashCheckoutFeedback}
+                  onChange={e => {
+                    setDashCheckoutError('');
+                    setDashCheckoutFeedback(e.target.value);
+                  }}
+                  placeholder="Share your experience, highlights, and suggestions..."
+                  className="w-full rounded-xl border border-neutral-300 p-3 text-xs focus:border-brand-green focus:outline-none"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDashCheckoutEvt(null)}
+                  className="px-4 py-2 font-semibold rounded-lg text-neutral-600 hover:bg-neutral-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingDashCheckout}
+                  className="btn-primary px-5 py-2 font-bold inline-flex items-center gap-2"
+                >
+                  {submittingDashCheckout && <Spinner className="w-3.5 h-3.5" />}
+                  Submit Checkout
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

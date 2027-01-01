@@ -598,4 +598,53 @@ test('State-wide event lifecycle, district filtering, registration restriction, 
   assert.equal(markComp.status, 200);
   const fetchedComp = await mockRequest('GET', `/api/events/${evtId}`);
   assert.equal(fetchedComp.data.event.status, 'Completed');
+
+  // 14. Checkout requires Check-In, manual Open Checkout works even past end_date, and Bulk Check-In works
+  // Re-open event to Ongoing
+  await mockRequest('PATCH', `/api/events/${evtId}/status`, { status: 'Ongoing' }, { authorization: `Bearer ${adminToken}` });
+  const toggleOpenRes = await mockRequest(
+    'POST',
+    `/api/events/${evtId}/checkout-toggle`,
+    { open: true },
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(toggleOpenRes.status, 200);
+  const afterToggleEvt = await mockRequest('GET', `/api/events/${evtId}`);
+  assert.equal(afterToggleEvt.data.event.is_checkout_open, true);
+
+  // Madurai ticket is NOT checked in yet -> checkout must fail with 403
+  const unCheckedCheckout = await mockRequest('POST', `/api/events/${evtId}/checkout`, {
+    ticket_id: maduraiTicket,
+    rating: 5,
+    feedback: 'Trying to checkout without check-in'
+  });
+  assert.equal(unCheckedCheckout.status, 403);
+
+  // Non-admin cannot bulk check-in
+  const nonAdminBulk = await mockRequest(
+    'POST',
+    `/api/events/${evtId}/participants/bulk-checkin`,
+    {},
+    { authorization: `Bearer ${volAToken}` }
+  );
+  assert.equal(nonAdminBulk.status, 403);
+
+  // Master Admin bulk check-ins all pending participants
+  const adminBulk = await mockRequest(
+    'POST',
+    `/api/events/${evtId}/participants/bulk-checkin`,
+    {},
+    { authorization: `Bearer ${adminToken}` }
+  );
+  assert.equal(adminBulk.status, 200);
+  assert.ok(adminBulk.data.updated_count >= 1);
+
+  // Now Madurai ticket IS checked in -> checkout succeeds!
+  const checkedCheckout = await mockRequest('POST', `/api/events/${evtId}/checkout`, {
+    ticket_id: maduraiTicket,
+    rating: 5,
+    feedback: 'Great event!'
+  });
+  assert.equal(checkedCheckout.status, 200, JSON.stringify(checkedCheckout.data));
+  assert.equal(checkedCheckout.data.attendee.checked_out, true);
 });
